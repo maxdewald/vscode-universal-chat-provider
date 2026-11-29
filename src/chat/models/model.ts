@@ -84,7 +84,7 @@ export function upstreamModelId(id: string): string {
 const REASONING_NAME_SUFFIX = /\s+\((?:thinking|none|minimal|low|medium|high|extra high|xhigh|max|ultra|auto)\)$/i
 const OAUTH_OWNERS = new Set(['openai', 'anthropic', 'google', 'moonshot', 'xai', 'antigravity', 'google-antigravity-cli', 'cognition', 'meta'])
 // The effort picker replaces these; a suffix would also override the picked effort.
-const AGY_ALIAS = /^agy\/default$|-(?:low|medium|med|high)$/
+const AGY_ALIAS = /^agy\/default$|-(?:low|medium|med|high|xhigh|max)$/
 const WEB_SEARCH_TOOL_TYPES = new Set(['text', 'text_and_image'])
 const PROVIDER_ICONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/claude|anthropic/, 'chat-model-provider-claude'],
@@ -113,6 +113,7 @@ export function mapProxyModels(
   options: ModelMappingOptions,
 ): ProviderModel[] {
   const metadataById = new Map(metadata.map(model => [model.slug, model]))
+  const availableIds = new Set(available.map(model => model.id))
   const seen = new Set<string>()
   const candidates: ModelCandidate[] = []
 
@@ -122,7 +123,8 @@ export function mapProxyModels(
     seen.add(entry.id)
 
     const owner = entry.owned_by?.toLowerCase()
-    if (owner === 'google-antigravity-cli' && AGY_ALIAS.test(entry.id))
+    // The plugin's unprefixed built-ins duplicate discovered agy/ models and only stand alone when discovery fails.
+    if (owner === 'google-antigravity-cli' && (AGY_ALIAS.test(entry.id) || availableIds.has(`agy/${entry.id}`)))
       continue
     const oauth = owner !== undefined && OAUTH_OWNERS.has(owner)
     const detail = oauth ? metadataById.get(entry.id) : undefined

@@ -55,6 +55,40 @@ describe('model mapping', () => {
     expect(models[0]).toMatchObject({ proxyModelId: 'gemini-3.8-flash', detail: 'Antigravity', reasoningLevels: ['low', 'medium', 'high'] })
   })
 
+  it('names discovered agy/ models without duplicates or raw IDs', () => {
+    const owned_by = 'google-antigravity-cli'
+    const catalog = new Map([
+      ['gemini-3.8-flash', { id: 'gemini-3.8-flash', display_name: 'Gemini 3.8 Flash', context_length: 1_048_576, max_completion_tokens: 65_536 }],
+      ['gemini-4-hydrogen', { id: 'gemini-4-hydrogen', display_name: 'Gemini 4 Hydrogen', context_length: 1_048_576, max_completion_tokens: 65_536 }],
+    ])
+    const ids = [
+      'agy/default',
+      'gemini-3.8-flash',
+      'gemini-3.8-flash-high',
+      'agy/gemini-3.8-flash',
+      'agy/gemini-3.8-flash-low',
+      'agy/gemini-4-hydrogen',
+      'agy/gemini-4-hydrogen-high',
+      'agy/gemini-4-hydrogen-xhigh',
+      'agy/gemini-4-hydrogen-max',
+    ]
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map(effort => ({ effort }))
+    const collisions: string[] = []
+    const models = mapProxyModels(
+      ids.map(id => ({ id, owned_by })),
+      ids.map(slug => ({ slug, supported_reasoning_levels: levels })),
+      catalog,
+      { onCollision: message => collisions.push(message) },
+    )
+
+    expect(collisions).toEqual([])
+    expect(models.map(model => [model.proxyModelId, model.name])).toEqual([
+      ['agy/gemini-3.8-flash', 'Gemini 3.8 Flash'],
+      ['agy/gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+    ])
+    expect(models[1]!.reasoningLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  })
+
   it('uses models.dev exclusively for OpenAI-compatible models', () => {
     const [model] = mapModels(
       [{ id: 'opencode.ai/deepseek-v4-flash', owned_by: 'opencode.ai', context_length: 272_000 }],
