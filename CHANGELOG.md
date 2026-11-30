@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.1...v1.9.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **models:** deduplicate Antigravity aliases against discovered models ([97c07e4](https://github.com/maxdewald/vscode-universal-chat-provider/commit/97c07e4424435649bf0bb56625be10a1eed0a41c))
+
 ## [1.9.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.0...v1.9.1) (2026-11-27)
 
 
