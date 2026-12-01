@@ -1,19 +1,17 @@
 import type { ManagementClient } from '@src/cliproxy/api/management-client'
 import type { OutputChannel } from 'vscode'
 import { rm } from 'node:fs/promises'
-import process from 'node:process'
-import { agyAccountHome, installAgyPlugin, markAgySignIn } from '@src/cliproxy/providers/antigravity/plugin'
+import { agyAccountHome, agySignedInEmail, createAgyAccountHome, installAgyPlugin, registerAgyAccount } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { sleep } from 'moderndash'
 import { ProgressLocation, window } from 'vscode'
 
 export const AGY = 'agy'
 
-// The managed server's storage and config; undefined when the user runs their own server.
+// The managed server's storage; undefined when the user runs their own server.
 export interface ManagedServerAccess {
   root: string
   authDir: string
-  rewriteConfig: () => Promise<void>
 }
 
 export interface AntigravityDeps {
@@ -22,42 +20,75 @@ export interface AntigravityDeps {
   output: OutputChannel
 }
 
-// Antigravity accounts go through the cliproxy-antigravity plugin, which runs only while it has an account or a sign-in.
+// Antigravity accounts go through the cliproxy-antigravity plugin, which runs only while it has an account.
 export class AntigravityAccounts {
   private legacyWarned = false
 
   constructor(private readonly deps: AntigravityDeps) {}
 
-  async signIn(client: ManagementClient, startSignIn: () => Promise<void>): Promise<void> {
+  // The user signs in with agy itself in a terminal, so every login method agy offers (Google Cloud projects included) works.
+  async signIn(client: ManagementClient): Promise<void> {
+    const managed = this.deps.managed()
+    if (managed === undefined) {
+      void window.showInformationMessage('Antigravity accounts can only be added to the managed server. On your own server, sign in with agy there and add the account to its cliproxy-antigravity plugin.')
+      return
+    }
+    let home: string | undefined
     try {
-      const before = new Set((await client.listAuthFilesRaw()).map(file => file.name))
       await window.withProgress(
         { location: ProgressLocation.Notification, title: 'Setting up Antigravity…' },
-        async () => this.loadPlugin(client),
+        async () => installAgyPlugin(managed.root, this.deps.output),
       )
-      // On first use the plugin imports an agy login that already exists in the user's HOME.
-      const imported = (await client.listAuthFilesRaw()).some(file => (file.provider ?? file.type) === AGY && !before.has(file.name))
-      if (imported) {
-        await this.deps.onAccountsChanged()
-        void window.showInformationMessage('Antigravity account connected from your existing agy sign-in.')
+      home = await createAgyAccountHome(managed.root)
+      const email = await this.signInInTerminal(home)
+      if (email === undefined) {
+        void window.showWarningMessage('Antigravity sign-in did not complete. Check that the Antigravity CLI (agy) is installed, then add the account again.')
         return
       }
-      if (process.platform === 'win32') {
-        void window.showWarningMessage('On Windows, sign in by running agy in a terminal, then add the Antigravity account again.')
-        return
-      }
-      await startSignIn()
+      const name = await registerAgyAccount(managed.authDir, home, email)
+      home = undefined
+      const ready = await this.waitForModels(client, name)
+      await this.deps.onAccountsChanged()
+      if (ready)
+        void window.showInformationMessage(`Antigravity account ${email} connected.`)
+      else
+        void window.showWarningMessage(`Antigravity account ${email} was added, but its models did not load. Check Show Server Output.`)
     }
     catch (error) {
       void window.showErrorMessage(`Could not set up Antigravity: ${errorMessage(error)}`)
     }
     finally {
-      const managed = this.deps.managed()
-      if (managed !== undefined) {
-        await markAgySignIn(managed.root, false).catch(() => undefined)
-        await managed.rewriteConfig().catch(() => undefined)
-      }
+      if (home !== undefined)
+        await rm(home, { recursive: true, force: true }).catch(() => undefined)
     }
+  }
+
+  private async signInInTerminal(home: string): Promise<string | undefined> {
+    const terminal = window.createTerminal({
+      name: 'Antigravity Sign-In',
+      shellPath: 'agy',
+      cwd: home,
+      // The managed server runs agy with file token storage, so the login must land in this home rather than the keychain.
+      env: { HOME: home, USERPROFILE: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+    })
+    terminal.show()
+    return window.withProgress(
+      { location: ProgressLocation.Notification, cancellable: true, title: 'Antigravity: sign in with agy in the terminal.' },
+      async (_progress, token) => {
+        try {
+          while (terminal.exitStatus === undefined && !token.isCancellationRequested) {
+            const email = await agySignedInEmail(home)
+            if (email !== undefined)
+              return email
+            await sleep(1000)
+          }
+          return token.isCancellationRequested ? undefined : await agySignedInEmail(home)
+        }
+        finally {
+          terminal.dispose()
+        }
+      },
+    )
   }
 
   // Deletes the account's agy home too, or the plugin imports the still signed-in home again.
@@ -97,33 +128,13 @@ export class AntigravityAccounts {
     await signInAgain()
   }
 
-  private async loadPlugin(client: ManagementClient): Promise<void> {
-    const managed = this.deps.managed()
-    if (managed === undefined)
-      return
-    await installAgyPlugin(managed.root, this.deps.output)
-    await markAgySignIn(managed.root, true)
-    await managed.rewriteConfig()
-    // The server hot-reloads plugin changes from its config file.
-    for (let attempt = 0; attempt < 40; attempt++) {
-      if (await client.isPluginRegistered('cliproxy-antigravity').catch(() => false))
-        return
-      await sleep(250)
+  // The new auth file turns the plugin on through the config watcher, and the plugin then lists the account's models by running agy.
+  private async waitForModels(client: ManagementClient, name: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      if ((await client.listAuthFileModels(name).catch(() => [])).length > 0)
+        return true
+      await sleep(500)
     }
-    throw new Error('CLIProxyAPI did not load the Antigravity plugin. Check Show Server Output.')
+    return false
   }
-}
-
-// Accepts the code Google shows or the full callback URL, and returns a URL CLIProxyAPI can parse.
-export function agyCallbackUrl(input: string, state: string): string | undefined {
-  const value = input.trim()
-  const url = URL.parse(value)
-  if (url !== null)
-    return url.searchParams.get('state') === state && (url.searchParams.get('code') ?? '') !== '' ? url.href : undefined
-  if (value === '' || /\s/.test(value))
-    return undefined
-  const callback = new URL('https://antigravity.google/oauth-callback')
-  callback.searchParams.set('code', value)
-  callback.searchParams.set('state', state)
-  return callback.href
 }
