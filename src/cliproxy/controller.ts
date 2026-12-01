@@ -76,7 +76,7 @@ export class ServerController implements ProxyConnection {
       antigravity: new AntigravityAccounts({
         managed: () => this.mode() === 'external' || this.paths === undefined || this.server === undefined
           ? undefined
-          : { root: this.paths.root, authDir: this.paths.authDir, rewriteConfig: async () => this.server!.rewriteConfig() },
+          : { root: this.paths.root, authDir: this.paths.authDir },
         onAccountsChanged: async () => this.notifyAccountsChanged(),
         output,
       }),

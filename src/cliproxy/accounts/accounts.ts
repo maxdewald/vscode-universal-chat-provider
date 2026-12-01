@@ -2,10 +2,9 @@ import type { AuthFileRaw, AuthSession, ManagementEndpoint, OpenAICompatibilityP
 import type { AntigravityAccounts } from '@src/cliproxy/providers/antigravity/accounts'
 import type { CancellationToken, Memento } from 'vscode'
 import { createServer } from 'node:http'
-import process from 'node:process'
 import { buildOpenAICompatibilityProvider, promptOpenAICompatibilityEndpoint } from '@src/cliproxy/accounts/openai-compat-endpoint'
 import { LOGIN_PROVIDERS, ManagementClient } from '@src/cliproxy/api/management-client'
-import { AGY, agyCallbackUrl } from '@src/cliproxy/providers/antigravity/accounts'
+import { AGY } from '@src/cliproxy/providers/antigravity/accounts'
 import { errorMessage } from '@src/shared/errors'
 import { sleep } from 'moderndash'
 import { CancellationTokenSource, env, ProgressLocation, Uri, window } from 'vscode'
@@ -95,15 +94,13 @@ export class AccountsService {
     }
 
     const client = new ManagementClient(management.baseUrl, management.key)
-    if (picked.provider.provider === AGY && this.deps.antigravity !== undefined)
-      await this.deps.antigravity.signIn(client, async () => this.signIn(client, picked))
+    if (picked.provider.provider === AGY)
+      await this.deps.antigravity?.signIn(client)
     else
       await this.signIn(client, picked)
   }
 
   private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }): Promise<void> {
-    // agy's sign-in ends on a code page, so the relay and redirect paste never apply.
-    const agy = picked.provider.provider === AGY
     const remote = env.remoteName !== undefined
     let session: AuthSession
     let before: AuthFileRaw[]
@@ -111,17 +108,15 @@ export class AccountsService {
     try {
       before = await client.listAuthFilesRaw()
       session = await client.requestAuthUrl(picked.provider.provider, remote)
-      closeRelay = remote && !agy ? await relayCallback(client, session.url) : undefined
+      closeRelay = remote ? await relayCallback(client, session.url) : undefined
     }
     catch (error) {
-      void window.showErrorMessage(`Could not start ${picked.provider.label} login: ${errorMessage(error)}${agy ? ' Check that the Antigravity CLI (agy) is installed and runs in a terminal.' : ''}`)
+      void window.showErrorMessage(`Could not start ${picked.provider.label} login: ${errorMessage(error)}`)
       return
     }
 
     try {
-      // On macOS agy opens the sign-in page itself instead of handing it to $BROWSER.
-      const opened = (agy && !remote && process.platform === 'darwin') || await env.openExternal(Uri.parse(session.url))
-      if (!opened) {
+      if (!await env.openExternal(Uri.parse(session.url))) {
         void window.showWarningMessage(`Open this URL to finish signing in: ${session.url}`)
         return
       }
@@ -133,7 +128,7 @@ export class AccountsService {
           if (session.userCode !== undefined && session.userCode !== '')
             progress.report({ message: `Enter code ${session.userCode} in your browser.` })
           else
-            void this.promptForCallback(client, session, agy, redirectPrompt.token)
+            void this.promptForCallback(client, session, redirectPrompt.token)
           try {
             return await this.waitForLogin(client, session, picked.provider.provider, before, token)
           }
@@ -159,15 +154,13 @@ export class AccountsService {
     }
   }
 
-  // Google ends the Antigravity sign-in on a page that shows a code rather than redirecting back.
-  private async promptForCallback(client: ManagementClient, session: AuthSession, agy: boolean, token: CancellationToken): Promise<void> {
-    const toCallback = (input: string): string | undefined => agy
-      ? agyCallbackUrl(input, session.state)
-      : URL.parse(input.trim())?.searchParams.get('state') === session.state ? input.trim() : undefined
+  private async promptForCallback(client: ManagementClient, session: AuthSession, token: CancellationToken): Promise<void> {
+    const toCallback = (input: string): string | undefined =>
+      URL.parse(input.trim())?.searchParams.get('state') === session.state ? input.trim() : undefined
     const value = await window.showInputBox({
-      ...agy
-        ? { title: 'Antigravity Sign-In', prompt: 'After signing in, copy the authorization code Google shows (or the page URL) and paste it here.' }
-        : { title: 'Sign-in not finishing?', prompt: 'If the browser ends on a page that fails to load, copy the full URL from its address bar and paste it here.', placeHolder: 'http://localhost:…/callback?code=…&state=…' },
+      title: 'Sign-in not finishing?',
+      prompt: 'If the browser ends on a page that fails to load, copy the full URL from its address bar and paste it here.',
+      placeHolder: 'http://localhost:…/callback?code=…&state=…',
       ignoreFocusOut: true,
       validateInput: input => toCallback(input) === undefined ? 'Paste what this sign-in attempt showed.' : undefined,
     }, token)

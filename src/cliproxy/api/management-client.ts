@@ -113,10 +113,6 @@ const OpenAICompatibilityProviderSchema = Type.Object({
 
 const OpenAICompatibilityPayloadSchema = Type.Array(Type.Unknown())
 
-const PluginsPayloadSchema = Type.Object({
-  plugins: Type.Optional(Type.Array(Type.Object({ id: Type.String(), registered: Type.Optional(Type.Boolean()) }, { additionalProperties: true }))),
-}, { additionalProperties: true })
-
 // A non-2xx reply from a provider's API, reached through a signed-in account.
 export class UpstreamError extends Error {
   constructor(readonly status: number, readonly headers: Record<string, string[]>, readonly body: string) {
@@ -242,11 +238,6 @@ export class ManagementClient {
     if (status < 200 || status >= 300)
       throw new UpstreamError(status, json?.header ?? {}, typeof json?.body === 'string' ? json.body : JSON.stringify(json?.body ?? ''))
     return json?.body
-  }
-
-  async isPluginRegistered(pluginId: string, signal?: AbortSignal): Promise<boolean> {
-    const payload = asValue(PluginsPayloadSchema, await this.http.get('/plugins', { signal: signal ?? null }).json())
-    return payload?.plugins?.some(plugin => plugin.id === pluginId && plugin.registered === true) ?? false
   }
 
   async pluginQuota(pluginId: string, authIndex: string, signal?: AbortSignal): Promise<unknown> {

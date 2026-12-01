@@ -1,7 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { agyCallbackUrl } from '@src/cliproxy/providers/antigravity/accounts'
-import { agyAccountHome, agyDirectories, agyPluginConfig, markAgySignIn } from '@src/cliproxy/providers/antigravity/plugin'
+import { agyAccountHome, agyDirectories, agyPluginConfig, agySignedInEmail, createAgyAccountHome, registerAgyAccount } from '@src/cliproxy/providers/antigravity/plugin'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useTempDirectories } from '../../../support/temp'
 
@@ -27,13 +26,8 @@ describe('antigravity plugin', () => {
     expect(await agyPluginConfig(root, authDir)).toBeUndefined()
   })
 
-  it('enables the plugin only during a sign-in or while an agy account exists', async () => {
+  it('enables the plugin only while an agy account exists', async () => {
     await installed()
-    expect(await enabled()).toBe(false)
-
-    await markAgySignIn(root, true)
-    expect(await enabled()).toBe(true)
-    await markAgySignIn(root, false)
     expect(await enabled()).toBe(false)
 
     await writeFile(join(authDir, 'claude.json'), '{"type":"claude"}')
@@ -54,12 +48,24 @@ describe('antigravity plugin', () => {
     expect(await agyAccountHome(root, authDir, '../own.json')).toBeUndefined()
   })
 
-  it.each([
-    ['4/0AbC-def', 'https://antigravity.google/oauth-callback?code=4%2F0AbC-def&state=s1'],
-    ['https://antigravity.google/oauth-callback?code=c&state=s1', 'https://antigravity.google/oauth-callback?code=c&state=s1'],
-    ['https://antigravity.google/oauth-callback?code=c&state=other', undefined],
-    ['two words', undefined],
-  ])('turns pasted %s into a callback URL', (input, expected) => {
-    expect(agyCallbackUrl(input, 's1')).toBe(expected)
+  it('registers a terminal sign-in once agy stores its token in the new home', async () => {
+    const home = await createAgyAccountHome(root)
+    await expect(stat(join(home, '.cpa-auth-file-issued'))).resolves.toBeDefined()
+    expect(await agySignedInEmail(home)).toBeUndefined()
+
+    const tokenFile = join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+    await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+    await writeFile(tokenFile, JSON.stringify({ auth_method: 'gcp', id_token_email: 'me@corp.example' }))
+    expect(await agySignedInEmail(home)).toBeUndefined()
+
+    await writeFile(tokenFile, JSON.stringify({ auth_method: 'gcp', project_id: 'corp-project', id_token_email: 'me@corp.example' }))
+    const email = await agySignedInEmail(home)
+    expect(email).toBe('me@corp.example')
+
+    const name = await registerAgyAccount(authDir, home, email!)
+
+    expect(name).toMatch(/^antigravity-me@corp\.example-account-.+\.json$/)
+    expect(JSON.parse(await readFile(join(authDir, name), 'utf8'))).toEqual({ type: 'agy', email: 'me@corp.example', label: 'me@corp.example', home, disabled: false })
+    expect(await agyAccountHome(root, authDir, name)).toBe(home)
   })
 })
