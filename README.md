@@ -143,6 +143,8 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 | `universalChatProvider.showServerLogs`          | Universal Chat Provider: Show Server Output                                          |
 | `universalChatProvider.openSettings`            | Universal Chat Provider: Open Settings                                               |
 | `universalChatProvider.dictate`                 | Universal Chat Provider: Dictate to Chat (Start/Stop)                                |
+| `universalChatProvider.dictate.stop`            | Stop Dictation                                                                       |
+| `universalChatProvider.dictate.transcribing`    | Transcribing…                                                                        |
 | `universalChatProvider.selectMicrophone`        | Universal Chat Provider: Select Dictation Microphone                                 |
 | `universalChatProvider.selectDictationEngine`   | Universal Chat Provider: Select Dictation Engine                                     |
 | `universalChatProvider.selectDictationLanguage` | Universal Chat Provider: Select Dictation Language                                   |

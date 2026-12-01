@@ -94,6 +94,8 @@ export function registerCommands(
     commands.registerCommand('universalChatProvider.showServerLogs', () => serverOutput.show(true)),
     ...dictate.disposables,
     commands.registerCommand('universalChatProvider.dictate', dictate.run),
+    commands.registerCommand('universalChatProvider.dictate.stop', dictate.run),
+    commands.registerCommand('universalChatProvider.dictate.transcribing', dictate.run),
     ...actions.map(action => commands.registerCommand(action.command, action.run)),
   ]
 }

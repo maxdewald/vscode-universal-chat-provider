@@ -309,7 +309,7 @@ export async function selectEngine(models: readonly ModelRef[], state: Memento):
     return
   await settings.update('engine', picked.id, ConfigurationTarget.Global)
   if (picked.id && state.get(BUTTON_CHOICE_KEY) === undefined && workspace.getConfiguration('dictation').get<boolean>('showButton', true)) {
-    const choice = await window.showInformationMessage('Hide VS Code\'s own dictation button in the chat input? Universal Chat Provider dictation uses the mic in the status bar.', 'Hide', 'Keep')
+    const choice = await window.showInformationMessage('Hide VS Code\'s own dictation button in the chat input? Universal Chat Provider dictation has its own mic in the status bar, or below the chat input in the Agents window.', 'Hide', 'Keep')
     if (choice === undefined)
       return
     await state.update(BUTTON_CHOICE_KEY, choice)
@@ -354,13 +354,14 @@ export function createDictateCommand(
   output: LogOutputChannel,
 ): { run: () => Promise<void>, disposables: Disposable[] } {
   let active: AbortController | undefined
-  // The chat input toolbar forwards its chat widget, which can't be serialized to the extension host, so its clicks never arrive.
   const button = window.createStatusBarItem(StatusBarAlignment.Right, 98)
   button.command = 'universalChatProvider.dictate'
   const render = (state: 'idle' | 'starting' | 'recording' | 'transcribing'): void => {
     button.text = { idle: '$(mic)', starting: '$(loading~spin) Mic starting', recording: '$(debug-stop) Dictating', transcribing: '$(loading~spin) Transcribing' }[state]
     button.tooltip = { idle: 'Dictate to Chat', starting: 'Waiting for the microphone; speak after the sound', recording: 'Stop dictation', transcribing: 'Transcribing…' }[state]
     button.backgroundColor = state === 'recording' ? new ThemeColor('statusBarItem.errorBackground') : undefined
+    // The Agents window has no status bar; its chat input button switches commands on this key.
+    void commands.executeCommand('setContext', 'universalChatProvider.dictation', state === 'starting' ? 'recording' : state)
   }
   const syncVisibility = (): void => {
     if (dictationEngine())
