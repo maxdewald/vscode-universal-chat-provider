@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.10.0...v1.11.0) (2026-12-01)
+
+
+### Features
+
+* **antigravity:** sign in with agy in a terminal so Google Cloud logins work ([#234](https://github.com/maxdewald/vscode-universal-chat-provider/issues/234)) ([08b5107](https://github.com/maxdewald/vscode-universal-chat-provider/commit/08b5107611a4c95a30bf9b447815c456bc20504b))
+
+
+### Bug Fixes
+
+* **dictation:** keep recording past stop while speech is still arriving ([#233](https://github.com/maxdewald/vscode-universal-chat-provider/issues/233)) ([5e27510](https://github.com/maxdewald/vscode-universal-chat-provider/commit/5e275108278939f11e0b47326c7187e2f57c5617))
+
 ## [1.10.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.2...v1.10.0) (2026-12-01)
 
 
