@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.10.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.2...v1.10.0) (2026-12-01)
+
+
+### Features
+
+* **agents-window:** add dictation mic below the chat input ([d26032b](https://github.com/maxdewald/vscode-universal-chat-provider/commit/d26032b5d92fb98e0a027534a5ab89a562c54788))
+* **agents-window:** add manage menu entry below the chat input ([f7268f6](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f7268f611b2fe755a810270a220751d1d87d1198))
+
 ## [1.9.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.1...v1.9.2) (2026-11-29)
 
 
