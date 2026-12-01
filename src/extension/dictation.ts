@@ -16,7 +16,12 @@ import { commands, ConfigurationTarget, StatusBarAlignment, ThemeColor, window, 
 const SAMPLE_RATE = 16000
 const FRAME_LENGTH = 1600
 const FRAME_MS = FRAME_LENGTH / SAMPLE_RATE * 1000
-const MAX_SECONDS = 120
+const MAX_FRAMES = 120 * 1000 / FRAME_MS
+// After stop, recording continues while speech is still arriving (Bluetooth mics lag), until a short pause or the cap.
+const TRAILING_QUIET_FRAMES = 2
+const MAX_TAIL_FRAMES = 10
+const MIN_SPEECH_LEVEL = 30
+const SPEECH_OVER_NOISE = 3
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 15_000
 const SILENCE_PEAK = 50
 // Shorter takes are treated as accidental toggles and end quietly.
@@ -124,11 +129,21 @@ export async function* record(extensionPath: string, signal: AbortSignal, device
   try {
     check(native.start(handle), 'start recording')
     const startedAt = Date.now()
-    for (let frame = 0; frame < MAX_SECONDS * 1000 / FRAME_MS && !signal.aborted; frame++) {
+    let stopFrame = signal.aborted ? 0 : Infinity
+    signal.addEventListener('abort', () => stopFrame = Math.ceil((Date.now() - startedAt) / FRAME_MS))
+    let noiseFloor = Infinity
+    let quietFrames = TRAILING_QUIET_FRAMES
+    for (let frame = 0; frame < MAX_FRAMES; frame++) {
+      if (frame >= stopFrame && (quietFrames >= TRAILING_QUIET_FRAMES || frame >= stopFrame + MAX_TAIL_FRAMES))
+        break
       // ponytail: read() blocks until a frame is buffered, so sleep until it nearly is; move to a worker if it stalls the host.
       await delay(Math.max(0, startedAt + (frame + 1) * FRAME_MS - 5 - Date.now()))
       const pcm = new Int16Array(FRAME_LENGTH)
       check(native.read(handle, pcm), 'read audio')
+      const level = pcm.reduce((sum, sample) => sum + Math.abs(sample), 0) / pcm.length
+      if (level > 0)
+        noiseFloor = Math.min(noiseFloor, level)
+      quietFrames = level > Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE) ? 0 : quietFrames + 1
       yield pcm
     }
   }

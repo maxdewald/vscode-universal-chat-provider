@@ -1,4 +1,6 @@
-import { engineChoices, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
+import process from 'node:process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
 import { describe, expect, it, vi } from 'vitest'
 
 const gemini = { proxyModelId: 'gemini-3-flash', proxyOwner: 'antigravity' }
@@ -21,16 +23,17 @@ describe('audio helpers', () => {
   })
 })
 
+async function collect(source: AsyncGenerator<Int16Array>): Promise<number[]> {
+  const values: number[] = []
+  for await (const frame of source)
+    values.push(frame[0]!)
+  return values
+}
+
 describe('untilLive', () => {
   async function* frames(...values: number[]): AsyncGenerator<Int16Array> {
     for (const value of values)
       yield Int16Array.from([value, value])
-  }
-  async function collect(source: AsyncGenerator<Int16Array>): Promise<number[]> {
-    const values: number[] = []
-    for await (const frame of source)
-      values.push(frame[0]!)
-    return values
   }
 
   it('skips leading digital silence and keeps every frame from the first real one', async () => {
@@ -39,6 +42,50 @@ describe('untilLive', () => {
 
   it('gives up waiting after the limit so a silent microphone still records', async () => {
     expect(await collect(await untilLive(frames(0, 0, 0), 0))).toEqual([0, 0, 0])
+  })
+})
+
+describe('record', () => {
+  function fakeMicrophone(levels: (frame: number) => number): void {
+    let frame = 0
+    vi.spyOn(process, 'dlopen').mockImplementation((module) => {
+      (module as { exports: object }).exports = {
+        init: () => ({ handle: {}, status: 0 }),
+        start: () => 0,
+        read: (_handle: unknown, pcm: Int16Array) => {
+          pcm.fill(levels(frame++))
+          return 0
+        },
+        stop: () => 0,
+        delete: () => {},
+      }
+    })
+  }
+  const recordUntilStoppedAfter = async (ms: number): Promise<number[]> => collect(record('/ext', AbortSignal.timeout(ms)))
+
+  it('stops right away when the stop comes during silence', async () => {
+    fakeMicrophone(() => 10)
+    expect(await recordUntilStoppedAfter(250)).toEqual([10, 10, 10])
+  })
+
+  it('keeps recording past the stop until the speech pauses', async () => {
+    fakeMicrophone(frame => frame < 2 || frame >= 7 ? 10 : 500)
+    expect(await recordUntilStoppedAfter(350)).toEqual([10, 10, 500, 500, 500, 500, 500, 10, 10])
+  })
+
+  it('caps the extra recording when the speech never pauses', async () => {
+    fakeMicrophone(frame => frame < 1 ? 10 : 500)
+    expect(await recordUntilStoppedAfter(150)).toHaveLength(12)
+  })
+
+  it('still delivers the frames buffered before the stop when the reader lags', async () => {
+    fakeMicrophone(() => 10)
+    const controller = new AbortController()
+    const frames = record('/ext', controller.signal)
+    await frames.next()
+    await delay(250)
+    controller.abort()
+    expect(await collect(frames)).toHaveLength(3)
   })
 })
 
