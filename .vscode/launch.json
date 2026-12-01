@@ -5,11 +5,36 @@
       "name": "Extension",
       "type": "extensionHost",
       "request": "launch",
-      "runtimeExecutable": "${execPath}",
       "args": [
-        "${workspaceFolder}/.vscode/extension-dev.code-workspace",
-        "--extensionDevelopmentPath=${workspaceFolder}"
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}"
       ],
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
+      "preLaunchTask": "dev"
+    },
+    {
+      // VS Code opens its own agent-sessions workspace as the Agents window.
+      "name": "Extension (Agents Window)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${userHome}/.config/Code/User/agent-sessions.code-workspace"
+      ],
+      "osx": {
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder}",
+          "${userHome}/Library/Application Support/Code/User/agent-sessions.code-workspace"
+        ]
+      },
+      "windows": {
+        "args": [
+          "--extensionDevelopmentPath=${workspaceFolder}",
+          "${env:APPDATA}/Code/User/agent-sessions.code-workspace"
+        ]
+      },
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
       ],

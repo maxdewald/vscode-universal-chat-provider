@@ -86,8 +86,11 @@ export function registerCommands(
     }, group: 4, label: '$(trash) Clear Stored API Key', description: 'Remove the key from SecretStorage' },
   ]
   const dictate = createDictateCommand(context, async interactive => provider.getModels(interactive), controller, output)
+  const manage = async (): Promise<void> => manageProvider(controller, actions)
   return [
-    commands.registerCommand('universalChatProvider.manage', async () => manageProvider(controller, actions)),
+    commands.registerCommand('universalChatProvider.manage', manage),
+    // Agents window toolbar entries render as icon or text, never both, so the label is a second command.
+    commands.registerCommand('universalChatProvider.manage.label', manage),
     commands.registerCommand('universalChatProvider.showServerLogs', () => serverOutput.show(true)),
     ...dictate.disposables,
     commands.registerCommand('universalChatProvider.dictate', dictate.run),

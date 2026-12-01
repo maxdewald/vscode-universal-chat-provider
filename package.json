@@ -44,6 +44,11 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    }
+  },
   "contributes": {
     "icons": {
       "universal-chat-provider-logo": {
@@ -62,13 +67,21 @@
           "light": "images/provider-icon-light.svg",
           "dark": "images/provider-icon-dark.svg"
         },
-        "managementCommand": "universalChatProvider.login"
+        "managementCommand": "universalChatProvider.manage"
       }
     ],
     "commands": [
       {
         "command": "universalChatProvider.manage",
-        "title": "Universal Chat Provider: Manage Provider"
+        "title": "Universal Chat Provider: Manage Provider",
+        "icon": {
+          "light": "images/provider-icon-light.svg",
+          "dark": "images/provider-icon-dark.svg"
+        }
+      },
+      {
+        "command": "universalChatProvider.manage.label",
+        "title": "Universal Chat Provider"
       },
       {
         "command": "universalChatProvider.login",
@@ -139,6 +152,26 @@
         "title": "Universal Chat Provider: Select Dictation Language"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "universalChatProvider.manage.label",
+          "when": "false"
+        }
+      ],
+      "chat/input/status": [
+        {
+          "command": "universalChatProvider.manage",
+          "when": "isSessionsWindow",
+          "group": "universalChatProvider@1"
+        },
+        {
+          "command": "universalChatProvider.manage.label",
+          "when": "isSessionsWindow",
+          "group": "universalChatProvider@2"
+        }
+      ]
+    },
     "configuration": [
       {
         "type": "object",

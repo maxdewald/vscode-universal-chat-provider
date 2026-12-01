@@ -58,7 +58,7 @@
 2. **Add an account** — accept the **Add Account** prompt (or run `Universal Chat Provider: Add Account`), pick a provider, and sign in in your browser. Antigravity also needs the [Antigravity CLI](https://antigravity.google) (`agy`) installed. Models refresh automatically.
 3. **Chat** — open Copilot Chat and select a model under **Universal Chat Provider**.
 
-Manage everything from the status bar item or the *Universal Chat Provider: Manage Provider* command — inspect quota, redeem OpenAI-provided Codex reset credits, list/remove accounts, restart, update, or reset the managed server.
+Manage everything from the status bar item (in the Agents window: the entry below the chat input) or the *Universal Chat Provider: Manage Provider* command — inspect quota, redeem OpenAI-provided Codex reset credits, list/remove accounts, restart, update, or reset the managed server.
 
 ## Commit messages, titles, and summaries
 
@@ -128,6 +128,7 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 | Command                                         | Title                                                                                |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `universalChatProvider.manage`                  | Universal Chat Provider: Manage Provider                                             |
+| `universalChatProvider.manage.label`            | Universal Chat Provider                                                              |
 | `universalChatProvider.login`                   | Universal Chat Provider: Add Account (Login)                                         |
 | `universalChatProvider.manageAccounts`          | Universal Chat Provider: Manage Accounts                                             |
 | `universalChatProvider.showQuota`               | Universal Chat Provider: Show Quota &amp; Resets                                     |
