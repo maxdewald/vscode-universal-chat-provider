@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.13.0...v1.13.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **antigravity:** refresh models when plugin finishes loading on startup ([#244](https://github.com/maxdewald/vscode-universal-chat-provider/issues/244)) ([003eb56](https://github.com/maxdewald/vscode-universal-chat-provider/commit/003eb568544766d646e5e186eab9db5f5f291feb))
+
 ## [1.13.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.12.1...v1.13.0) (2026-12-02)
 
 
