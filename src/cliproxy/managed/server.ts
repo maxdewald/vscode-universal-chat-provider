@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { OutputChannel } from 'vscode'
 import { spawn } from 'node:child_process'
 import { closeSync, openSync, rmSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
@@ -79,13 +79,21 @@ export class ManagedServer {
     return withOperationLock(this.deps.paths.operationLockPath, async () => claimRequestLease(this.deps.paths.requestLeaseDir))
   }
 
-  async restartPendingWhenIdle(): Promise<RunningServer | undefined> {
+  async queueConfigRestart(): Promise<void> {
+    await writeFile(this.pendingRestartPath(), '')
+  }
+
+  async restartPendingWhenIdle(): Promise<RestartReason | undefined> {
     return withOperationLock(this.deps.paths.operationLockPath, async () => {
       const pendingVersion = await this.pendingVersion()
-      if (pendingVersion === undefined || hasActiveRequestLeases(this.deps.paths.requestLeaseDir))
+      const configChanged = await access(this.pendingRestartPath()).then(() => true, () => false)
+      if ((pendingVersion === undefined && !configChanged) || hasActiveRequestLeases(this.deps.paths.requestLeaseDir))
         return undefined
-      this.deps.output.appendLine('Restarting managed CLIProxyAPI (reason: binary update).')
-      return this.restartUnlocked(undefined, pendingVersion)
+      const reason: RestartReason = pendingVersion === undefined ? 'proxy configuration changed' : 'binary update'
+      this.deps.output.appendLine(`Restarting managed CLIProxyAPI (reason: ${reason}).`)
+      const version = pendingVersion ?? this.version ?? await readInstalledVersion(this.deps.paths.binDir) ?? this.deps.requestedVersion()
+      await this.restartUnlocked(undefined, version)
+      return reason
     })
   }
 
@@ -127,7 +135,9 @@ export class ManagedServer {
     for (let retry = 0; ; retry++) {
       try {
         await this.stopUnlocked()
-        return await this.start(signal, version)
+        const running = await this.start(signal, version)
+        await rm(this.pendingRestartPath(), { force: true })
+        return running
       }
       catch (error) {
         if (signal?.aborted || retry >= RESTART_RETRIES)
@@ -135,6 +145,10 @@ export class ManagedServer {
         this.deps.output.appendLine(`Managed CLIProxyAPI restart attempt ${retry + 1} failed: ${errorMessage(error)} Retrying.`)
       }
     }
+  }
+
+  private pendingRestartPath(): string {
+    return join(this.deps.paths.root, 'pending-restart')
   }
 
   private async pendingVersion(): Promise<string | undefined> {

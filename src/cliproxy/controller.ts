@@ -1,7 +1,7 @@
 import type { ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
 import type { ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
-import type { ManagedServer, RestartReason } from '@src/cliproxy/managed/server'
+import type { ManagedServer } from '@src/cliproxy/managed/server'
 import type { UpdatePolicy } from '@src/cliproxy/managed/update-policy'
 import type { ClaudeResetOption } from '@src/cliproxy/providers/claude/resets'
 import type { CodexResetOption } from '@src/cliproxy/providers/codex/resets'
@@ -85,7 +85,7 @@ export class ServerController implements ProxyConnection {
       const managedConfigChanged = event.affectsConfiguration('universalChatProvider.server.extraConfig')
         || event.affectsConfiguration('universalChatProvider.debugLevel')
       if (managedConfigChanged && this.mode() === 'managed' && this.server?.baseUrl() !== undefined)
-        void this.promptForConfigRestart()
+        void this.queueConfigRestart()
       if (event.affectsConfiguration('universalChatProvider.server.version') || event.affectsConfiguration('universalChatProvider.server.updatePolicy'))
         this.warnIfPinnedBelowMinimum()
     }))
@@ -285,48 +285,49 @@ export class ServerController implements ProxyConnection {
 
   private async applyPendingUpdateWhenIdle(): Promise<void> {
     try {
-      if (await this.server?.restartPendingWhenIdle() === undefined)
+      const reason = await this.server?.restartPendingWhenIdle()
+      if (reason === undefined)
         return
       this.setStatus('running')
-      void window.showInformationMessage('CLIProxyAPI update applied after active requests finished.')
+      if (reason === 'binary update')
+        void window.showInformationMessage('CLIProxyAPI update applied after active requests finished.')
       await this.notifyAccountsChanged()
     }
     catch (error) {
       this.setStatus('error')
-      this.surfaceOperationError('update', error)
+      this.surfaceOperationError('restart', error)
     }
   }
 
-  private async promptForConfigRestart(): Promise<void> {
-    const choice = await window.showWarningMessage(
-      'Managed CLIProxyAPI configuration changed. Restart now? Active requests in any VS Code window will be interrupted.',
-      'Restart Now',
-      'Later',
-    )
-    if (choice === 'Restart Now')
-      await this.restartServer('proxy configuration changed')
-    else
-      this.output.appendLine('Managed CLIProxyAPI configuration changed; it will apply after the next server restart.')
+  private async queueConfigRestart(): Promise<void> {
+    try {
+      parseExtraConfig(workspace.getConfiguration('universalChatProvider').get<string>('server.extraConfig', ''))
+    }
+    catch (error) {
+      this.surfaceOperationError('restart', error)
+      return
+    }
+    await this.server?.queueConfigRestart()
+    this.output.appendLine('Managed CLIProxyAPI configuration changed; it will restart once no requests are active.')
+    await this.applyPendingUpdateWhenIdle()
   }
 
-  async restartServer(reason: RestartReason = 'manual command'): Promise<void> {
+  async restartServer(): Promise<void> {
     if (this.mode() === 'external') {
       void window.showInformationMessage('The managed server is not active in external mode.')
       return
     }
-    if (reason === 'manual command') {
-      const confirm = await window.showWarningMessage(
-        'Restart the shared managed CLIProxyAPI server? Active requests in any VS Code window will be interrupted.',
-        { modal: true },
-        'Restart',
-      )
-      if (confirm !== 'Restart')
-        return
-    }
+    const confirm = await window.showWarningMessage(
+      'Restart the shared managed CLIProxyAPI server? Active requests in any VS Code window will be interrupted.',
+      { modal: true },
+      'Restart',
+    )
+    if (confirm !== 'Restart')
+      return
     try {
       parseExtraConfig(workspace.getConfiguration('universalChatProvider').get<string>('server.extraConfig', ''))
       await this.bootstrap()
-      await this.server!.restart(reason)
+      await this.server!.restart('manual command')
       this.setStatus('running')
       void window.showInformationMessage('Managed CLIProxyAPI restarted.')
       await this.notifyAccountsChanged()

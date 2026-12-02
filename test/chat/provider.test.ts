@@ -123,6 +123,28 @@ describe('language model provider', () => {
     )
   })
 
+  it('restores Claude tool names garbled from CLIProxyAPI aliases only when one declared tool matches', async () => {
+    const provider = createProvider('secret')
+    const names = ['mirror_bash', 'mcp__crouch_elder__web_search', 'wealth_session_store_sql', 'bash_shutdown', 'mirror_shell', 'delete_file', 'mcp__a_b__delete_file']
+    clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
+      for (const name of names)
+        callbacks.onToolCall(name, name, {})
+    })
+    const tools = ['bash', 'bash_shutdown', 'web_search', 'session_store_sql', 'file', 'delete_file'].map(name => ({ name, description: name }))
+    const toolNames = async (selected: ReturnType<typeof model>): Promise<string[]> => {
+      const report = vi.fn()
+      await provider.provideLanguageModelChatResponse(selected, [userTextMessage('hello')], { ...options(), tools }, { report }, new CancellationTokenSource().token)
+      return report.mock.calls.map(([part]) => (part as LanguageModelToolCallPart).name)
+    }
+
+    await expect(toolNames({ ...model(), proxyOwner: 'anthropic' }))
+      .resolves
+      .toEqual(['bash', 'web_search', 'session_store_sql', 'bash_shutdown', 'mirror_shell', 'delete_file', 'mcp__a_b__delete_file'])
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('[tools] repaired model=model-a from=mirror_bash to=bash')
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('[tools] undeclared model=model-a name=mirror_shell')
+    await expect(toolNames(model())).resolves.toEqual(names)
+  })
+
   it('forwards model-scoped body cache keys across model switches and compaction', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockResolvedValue(undefined)

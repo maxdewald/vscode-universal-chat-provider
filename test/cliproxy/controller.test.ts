@@ -251,25 +251,23 @@ describe('server controller lifecycle', () => {
   it.each([
     'universalChatProvider.server.extraConfig',
     'universalChatProvider.debugLevel',
-  ])('prompts before restarting for a managed server change to %s', async (changedSetting) => {
+  ])('queues a restart for when no requests are active after a change to %s', async (changedSetting) => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     await controller.ensureReady()
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
-    const restart = vi.spyOn(ManagedServer.prototype, 'restart')
+    const queue = vi.spyOn(ManagedServer.prototype, 'queueConfigRestart')
+    const restartWhenIdle = vi.spyOn(ManagedServer.prototype, 'restartPendingWhenIdle').mockResolvedValue(undefined)
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
     configurationListener?.({
       affectsConfiguration: section => section === changedSetting,
     })
 
-    await vi.waitFor(() => expect(window.showWarningMessage).toHaveBeenCalledWith(
-      'Managed CLIProxyAPI configuration changed. Restart now? Active requests in any VS Code window will be interrupted.',
-      'Restart Now',
-      'Later',
-    ))
-    expect(restart).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(restartWhenIdle).toHaveBeenCalled())
+    expect(queue).toHaveBeenCalledOnce()
+    expect(window.showWarningMessage).not.toHaveBeenCalled()
     expect(vscodeMock.output.appendLine).toHaveBeenCalledWith(
-      'Managed CLIProxyAPI configuration changed; it will apply after the next server restart.',
+      'Managed CLIProxyAPI configuration changed; it will restart once no requests are active.',
     )
     controller.dispose()
   })
@@ -287,17 +285,18 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
-  it('restarts when a managed configuration prompt is accepted', async () => {
+  it('does not queue a configuration restart with invalid extra YAML', async () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     await controller.ensureReady()
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
-    const restart = vi.spyOn(ManagedServer.prototype, 'restart').mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317 })
-    window.showWarningMessage.mockResolvedValueOnce('Restart Now')
+    const queue = vi.spyOn(ManagedServer.prototype, 'queueConfigRestart')
+    vscodeMock.settings.set('universalChatProvider.server.extraConfig', '- invalid')
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
     configurationListener?.({ affectsConfiguration: section => section === 'universalChatProvider.server.extraConfig' })
 
-    await vi.waitFor(() => expect(restart).toHaveBeenCalledWith('proxy configuration changed'))
+    await vi.waitFor(() => expect(window.showErrorMessage).toHaveBeenCalled())
+    expect(queue).not.toHaveBeenCalled()
     controller.dispose()
   })
 

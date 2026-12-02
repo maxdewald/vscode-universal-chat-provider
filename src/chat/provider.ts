@@ -20,6 +20,7 @@ import { detectCompaction } from '@src/chat/requests/compaction'
 import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { buildRequest } from '@src/chat/requests/request-builder'
+import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
 import { runMigrations } from '@src/migrations/index'
@@ -193,6 +194,17 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       omitTools: compaction !== undefined,
       webSearch,
     })
+    const repairableTools = targetModel.proxyOwner.toLowerCase() === 'anthropic'
+      ? (request.tools ?? []).flatMap(tool => tool.type === 'function' ? [tool.name] : [])
+      : []
+    const toolName = (name: string): string => {
+      const repaired = repairToolName(name, repairableTools)
+      if (repaired !== name)
+        this.output.appendLine(`[tools] repaired model=${targetModel.proxyModelId} from=${name} to=${repaired}`)
+      else if (repairableTools.length > 0 && !repairableTools.includes(name))
+        this.output.appendLine(`[tools] undeclared model=${targetModel.proxyModelId} name=${name}`)
+      return repaired
+    }
     const recordUsage = this.cacheMetrics.start({
       model: targetModel.proxyModelId,
       promptCacheKey: request.prompt_cache_key,
@@ -211,7 +223,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
             progress.report(new LanguageModelThinkingPart(delta, id))
           },
           onToolCall: (callId, name, input) =>
-            progress.report(new LanguageModelToolCallPart(callId, name, input)),
+            progress.report(new LanguageModelToolCallPart(callId, toolName(name), input)),
           onUsage: (usage) => {
             recordUsage(usage)
             const part = createContextUsagePart(usage)
