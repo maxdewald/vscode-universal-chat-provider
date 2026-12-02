@@ -47,7 +47,7 @@ export class AntigravityAccounts {
       }
       const name = await registerAgyAccount(managed.authDir, home, email)
       home = undefined
-      const ready = await this.waitForModels(client, name)
+      const ready = await waitForModels(client, name)
       await this.deps.onAccountsChanged()
       if (ready)
         void window.showInformationMessage(`Antigravity account ${email} connected.`)
@@ -127,14 +127,21 @@ export class AntigravityAccounts {
     }
     await signInAgain()
   }
+}
 
-  // The new auth file turns the plugin on through the config watcher, and the plugin then lists the account's models by running agy.
-  private async waitForModels(client: ManagementClient, name: string): Promise<boolean> {
-    for (let attempt = 0; attempt < 80; attempt++) {
-      if ((await client.listAuthFileModels(name).catch(() => [])).length > 0)
-        return true
-      await sleep(500)
-    }
-    return false
+// On a fresh server the plugin registers its models seconds after startup, so the first model discovery misses them.
+export async function waitForStartupModels(client: ManagementClient): Promise<boolean> {
+  const files = await client.listAuthFilesRaw().catch(() => [])
+  return (await Promise.all(files.flatMap(file =>
+    (file.provider ?? file.type) === AGY && file.name !== undefined ? [waitForModels(client, file.name)] : []))).some(Boolean)
+}
+
+// The new auth file turns the plugin on through the config watcher, and the plugin then lists the account's models by running agy.
+async function waitForModels(client: ManagementClient, name: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if ((await client.listAuthFileModels(name).catch(() => [])).length > 0)
+      return true
+    await sleep(500)
   }
+  return false
 }

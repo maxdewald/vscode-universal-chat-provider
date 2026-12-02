@@ -23,7 +23,7 @@ import { LogTailer } from '@src/cliproxy/managed/log-tailer'
 import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibility-store'
 import { maintainRequestLogs } from '@src/cliproxy/managed/request-log-maintenance'
 import { pickUpdate } from '@src/cliproxy/managed/update-policy'
-import { AntigravityAccounts } from '@src/cliproxy/providers/antigravity/accounts'
+import { AntigravityAccounts, waitForStartupModels } from '@src/cliproxy/providers/antigravity/accounts'
 import { claimClaudeReset, listClaudeResets } from '@src/cliproxy/providers/claude/resets'
 import { claimCodexReset, listCodexResets } from '@src/cliproxy/providers/codex/resets'
 import { fetchQuotas } from '@src/cliproxy/quota/quota'
@@ -145,8 +145,15 @@ export class ServerController implements ProxyConnection {
       await this.bootstrap()
       await this.server!.ensureRunning()
       this.setStatus('running')
-      if (!alreadyUp)
+      if (!alreadyUp) {
         await this.pinAccounts()
+        const management = this.currentManagement()
+        if (management !== undefined) {
+          void waitForStartupModels(new ManagementClient(management.baseUrl, management.key))
+            .then(async loaded => loaded ? this.refreshListener?.() : undefined)
+            .catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
+        }
+      }
       void this.accounts.maybePromptLogin()
       void this.accounts.maybeWarnLegacyAntigravity()
       void this.applyPendingUpdateWhenIdle()
