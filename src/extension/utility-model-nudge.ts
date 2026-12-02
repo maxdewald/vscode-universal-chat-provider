@@ -78,6 +78,14 @@ export async function setUtilityModel(provider: UniversalChatProvider): Promise<
   await chat.update('utilitySmallModel', value, ConfigurationTarget.Global)
   await chat.update('exploreAgent.defaultModel', exploreValue, ConfigurationTarget.Global)
   await chat.update('byokUtilityModelDefault', 'mainAgent', ConfigurationTarget.Global)
+  const copilotChat = workspace.getConfiguration('github.copilot.chat')
+  // Experimental Copilot settings may not exist in every VS Code / Copilot version.
+  await Promise.allSettled(Object.entries({
+    'executionSubagent.model': 'copilot-utility',
+    'executionSubagent.useAgenticProxy': false,
+    'searchSubagent.model': 'copilot-utility',
+    'searchSubagent.useAgenticProxy': false,
+  }).map(([key, setting]) => copilotChat.update(key, setting, ConfigurationTarget.Global)))
   void window.showInformationMessage(
     `Copilot's utility tasks and Explore agent now use ${selected.model.name}${effort !== undefined ? ` (${formatEffort(effort)})` : ''}.`,
   )
