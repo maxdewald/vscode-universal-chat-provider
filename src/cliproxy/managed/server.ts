@@ -9,6 +9,7 @@ import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
 import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
 import { claimRequestLease, hasActiveRequestLeases, readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
+import { agyServerEnv } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { kyFetch } from '@src/shared/kyFetch'
 import getPort from 'get-port'
@@ -237,12 +238,12 @@ export class ManagedServer {
   private async spawnServer(binaryPath: string, port: number): Promise<void> {
     await mkdir(this.deps.paths.authDir, { recursive: true })
     await this.deps.writeConfig(port)
+    const env = { ...process.env, ...await agyServerEnv(this.deps.paths.root) }
     const logFd = openSync(this.deps.paths.logPath, 'a')
     try {
       const child = spawn(binaryPath, ['--config', this.deps.paths.configPath], {
         cwd: this.deps.paths.root,
-        // agy runs with per-account HOMEs, where macOS cannot find the login keychain and prompts.
-        env: { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+        env,
         detached: true,
         stdio: ['ignore', logFd, logFd],
       })

@@ -7,7 +7,8 @@ import { normalizeVersion } from '@src/cliproxy/managed/binary'
 import { githubFetch, installReleaseAsset } from '@src/cliproxy/managed/github-release'
 import { asJsonValue } from '@src/shared/json'
 
-const REPO = 'adeebahmad01/cliproxy-antigravity'
+// Temporarily use fork until adeebahmad01/cliproxy-antigravity#50 is released.
+const REPO = 'maxdewald/cliproxy-antigravity'
 
 const AuthFileSchema = Type.Object({
   type: Type.Optional(Type.String()),
@@ -29,6 +30,19 @@ export function agyDirectories(root: string): { pluginDir: string, accountsDir: 
 }
 
 const versionFile = (root: string): string => join(agyDirectories(root).pluginDir, 'version')
+
+// The plugin stages oversized prompts in the temp dir and has agy read them, but headless agy denies reads outside its workdir.
+export async function agyServerEnv(root: string): Promise<Record<string, string>> {
+  const tempDir = join(agyDirectories(root).workdir, '.tmp')
+  await mkdir(tempDir, { recursive: true, mode: 0o700 })
+  return {
+    // agy runs with per-account HOMEs, where macOS cannot find the login keychain and prompts.
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    TMPDIR: tempDir,
+    TMP: tempDir,
+    TEMP: tempDir,
+  }
+}
 
 export async function installAgyPlugin(root: string, output: OutputChannel, signal?: AbortSignal): Promise<void> {
   const { pluginDir, workdir } = agyDirectories(root)
@@ -83,6 +97,8 @@ export async function agyPluginConfig(root: string, authDir: string): Promise<Re
         accounts_dir: accountsDir,
         workdir,
         sandbox: true,
+        // Only the resident `agy acp` streams reasoning summaries; print mode has no thought text.
+        mode: 'acp',
       },
     },
   }

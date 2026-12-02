@@ -1,6 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { agyAccountHome, agyDirectories, agyPluginConfig, agySignedInEmail, createAgyAccountHome, registerAgyAccount } from '@src/cliproxy/providers/antigravity/plugin'
+import { join, relative } from 'node:path'
+import { agyAccountHome, agyDirectories, agyPluginConfig, agyServerEnv, agySignedInEmail, createAgyAccountHome, registerAgyAccount } from '@src/cliproxy/providers/antigravity/plugin'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useTempDirectories } from '../../../support/temp'
 
@@ -34,6 +34,15 @@ describe('antigravity plugin', () => {
     expect(await enabled()).toBe(false)
     await writeFile(join(authDir, 'antigravity-a.json'), '{"type":"agy"}')
     expect(await enabled()).toBe(true)
+  })
+
+  it('keeps the server temp dir inside the agy workdir so agy may read staged prompts', async () => {
+    const env = await agyServerEnv(root)
+
+    expect(relative(agyDirectories(root).workdir, env['TMPDIR']!)).not.toMatch(/^\.\./)
+    expect((await stat(env['TMPDIR']!)).isDirectory()).toBe(true)
+    expect(env['TMP']).toBe(env['TMPDIR'])
+    expect(env['TEMP']).toBe(env['TMPDIR'])
   })
 
   it('returns only account homes the extension created', async () => {
