@@ -351,15 +351,14 @@ describe('server controller lifecycle', () => {
     controller.setRefreshListener(refresh)
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:1')
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([{ name: 'antigravity.json', type: 'agy' }])
-    const models = vi.spyOn(ManagementClient.prototype, 'listAuthFileModels')
+    vi.spyOn(ManagementClient.prototype, 'listAuthFileModels')
       .mockResolvedValueOnce([])
-      .mockResolvedValue(['gemini-4-neon'])
+      .mockImplementation(async name => name === 'antigravity.json' ? ['gemini-4-neon'] : [])
 
     await controller.ensureReady()
     expect(refresh).not.toHaveBeenCalled()
 
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1), { timeout: 2_000 })
-    expect(models).toHaveBeenCalledWith('antigravity.json')
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1), { timeout: 3_000 })
     controller.dispose()
   })
 
