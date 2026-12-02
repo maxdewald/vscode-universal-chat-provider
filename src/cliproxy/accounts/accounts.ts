@@ -1,4 +1,5 @@
 import type { AuthFileRaw, AuthSession, ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
+import type { ModelListChange } from '@src/cliproxy/connection'
 import type { AntigravityAccounts } from '@src/cliproxy/providers/antigravity/accounts'
 import type { CancellationToken, Memento } from 'vscode'
 import { createServer } from 'node:http'
@@ -46,7 +47,8 @@ export interface AccountsDeps {
   currentManagement: () => ManagementEndpoint | undefined
   state?: Pick<Memento, 'get' | 'update'>
   persistOpenAICompatibility?: (providers: OpenAICompatibilityProvider[]) => Promise<void>
-  onAccountsChanged: (expectedModelIds?: readonly string[]) => Promise<void>
+  onAccountsChanged: () => Promise<void>
+  onEndpointModelsChanged: (change: ModelListChange) => void
   antigravity?: AntigravityAccounts
 }
 
@@ -231,20 +233,25 @@ export class AccountsService {
     try {
       const existing = await client.listOpenAICompatibility()
       const provider = buildOpenAICompatibilityProvider(draft, existing)
-      const updated = [...existing, provider]
-      const expectedModelIds = draft.modelIds.map(modelId => `${provider.name}/${modelId}`)
-      await client.putOpenAICompatibility(updated)
-      try {
-        await this.deps.persistOpenAICompatibility?.(updated)
-      }
-      finally {
-        await this.deps.onAccountsChanged(expectedModelIds)
-      }
+      await this.saveEndpoints(client, existing, [...existing, provider])
       void window.showInformationMessage(`OpenAI-compatible endpoint “${provider.name}” added (${draft.modelIds.length} models).`)
     }
     catch (error) {
       void window.showErrorMessage(`Could not add OpenAI-compatible endpoint: ${errorMessage(error)}`)
     }
+  }
+
+  private async saveEndpoints(client: ManagementClient, before: OpenAICompatibilityProvider[], after: OpenAICompatibilityProvider[]): Promise<void> {
+    const modelIds = (providers: OpenAICompatibilityProvider[]): Set<string> => new Set(providers.flatMap(provider =>
+      (provider.models ?? []).map(({ alias = '', name }) => alias.trim() || name)))
+    const previous = modelIds(before)
+    const next = modelIds(after)
+    await client.putOpenAICompatibility(after)
+    this.deps.onEndpointModelsChanged({
+      added: [...next].filter(id => !previous.has(id)),
+      removed: [...previous].filter(id => !next.has(id)),
+    })
+    await this.deps.persistOpenAICompatibility?.(after)
   }
 
   async manageAccounts(): Promise<void> {
@@ -291,9 +298,7 @@ export class AccountsService {
       return
     try {
       if (picked.account === 'openai-compatibility') {
-        const remaining = endpoints.filter(endpoint => endpoint.name !== picked.label)
-        await client.putOpenAICompatibility(remaining)
-        await this.deps.persistOpenAICompatibility?.(remaining)
+        await this.saveEndpoints(client, endpoints, endpoints.filter(endpoint => endpoint.name !== picked.label))
       }
       else if (this.deps.antigravity !== undefined) {
         await this.deps.antigravity.removeAccount(client, picked.label)
@@ -302,7 +307,8 @@ export class AccountsService {
         await client.deleteAuthFile(picked.label)
       }
       void window.showInformationMessage(`Removed ${picked.label}.`)
-      await this.deps.onAccountsChanged()
+      if (picked.account !== 'openai-compatibility')
+        await this.deps.onAccountsChanged()
     }
     catch (error) {
       void window.showErrorMessage(`Could not remove ${picked.label}: ${errorMessage(error)}`)

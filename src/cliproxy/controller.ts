@@ -1,5 +1,5 @@
 import type { ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
-import type { ProxyConnection } from '@src/cliproxy/connection'
+import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
 import type { ManagedServer } from '@src/cliproxy/managed/server'
 import type { UpdatePolicy } from '@src/cliproxy/managed/update-policy'
@@ -49,7 +49,7 @@ export class ServerController implements ProxyConnection {
   private logMaintenanceTimer: NodeJS.Timeout | undefined
   private bootstrapPromise: Promise<void> | undefined
   private readonly scheduleRefresh = debounce(() => void this.notifyAccountsChanged(), 750)
-  private refreshListener: ((expectedModelIds?: readonly string[]) => Promise<void>) | undefined
+  private refreshListener: ((change?: ModelListChange) => Promise<void>) | undefined
   private statusListener: ((status: ServerStatus) => void) | undefined
   private quotaListener: ((reports: QuotaReport[]) => void) | undefined
   private quotaReports: QuotaReport[] = []
@@ -70,8 +70,9 @@ export class ServerController implements ProxyConnection {
       persistOpenAICompatibility: async (providers: OpenAICompatibilityProvider[]) => this.mode() === 'managed'
         ? openAICompatibility.set(providers)
         : undefined,
-      onAccountsChanged: async (expectedModelIds) => {
-        await this.notifyAccountsChanged(expectedModelIds)
+      onAccountsChanged: async () => this.notifyAccountsChanged(),
+      onEndpointModelsChanged: (change) => {
+        void this.refreshListener?.(change).catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
       },
       antigravity: new AntigravityAccounts({
         managed: () => this.mode() === 'external' || this.paths === undefined || this.server === undefined
@@ -157,7 +158,7 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  setRefreshListener(listener: (expectedModelIds?: readonly string[]) => Promise<void>): void {
+  setRefreshListener(listener: (change?: ModelListChange) => Promise<void>): void {
     this.refreshListener = listener
   }
 
@@ -441,9 +442,16 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  private async notifyAccountsChanged(expectedModelIds?: readonly string[]): Promise<void> {
+  private async notifyAccountsChanged(): Promise<void> {
     await this.pinAccounts()
-    await this.refreshListener?.(expectedModelIds)
+    await this.refreshListener?.()
+  }
+
+  async refreshModelCatalog(): Promise<void> {
+    const management = await this.managementForStatus()
+    if (management !== undefined) {
+      await new ManagementClient(management.baseUrl, management.key).refreshModels().catch(error => this.output.appendLine(`Model catalog refresh failed: ${errorMessage(error)}`))
+    }
   }
 
   private async pinAccounts(): Promise<void> {

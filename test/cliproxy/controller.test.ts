@@ -330,12 +330,10 @@ describe('server controller lifecycle', () => {
     const refresh = vi.fn(async () => new Promise<void>(resolve => releaseRefresh = resolve))
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setRefreshListener(refresh)
-    const accounts = (controller as unknown as { accounts: { deps: { onAccountsChanged: (expectedModelIds?: readonly string[]) => Promise<void> } } }).accounts
+    const accounts = (controller as unknown as { accounts: { deps: { onAccountsChanged: () => Promise<void> } } }).accounts
 
-    const expectedModelIds = ['codegate/gpt-5.6-sol']
-    const changed = accounts.deps.onAccountsChanged(expectedModelIds)
+    const changed = accounts.deps.onAccountsChanged()
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
-    expect(refresh).toHaveBeenCalledWith(expectedModelIds)
     let completed = false
     void changed.then(() => completed = true)
     await Promise.resolve()

@@ -67,6 +67,7 @@ describe('accounts login completion', () => {
       resolveManagement: async () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }),
       currentManagement: () => undefined,
       onAccountsChanged,
+      onEndpointModelsChanged: vi.fn(),
     })
 
     const done = service.login()
@@ -284,10 +285,7 @@ describe('openai-compatible endpoint', () => {
       },
     ])
     expect(window.showInputBox).toHaveBeenCalledTimes(2)
-    expect(onAccountsChanged).toHaveBeenCalledWith([
-      'openrouter.ai/gpt-5.5',
-      'openrouter.ai/claude-opus-4-8',
-    ])
+    expect(onAccountsChanged).toHaveBeenCalledWith({ added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'], removed: [] })
   })
 
   it('normalizes discovered model ids while preserving their order', async () => {
@@ -312,10 +310,7 @@ describe('openai-compatible endpoint', () => {
       'gpt-5.5',
       'claude-opus-4-8',
     ])
-    expect(onAccountsChanged).toHaveBeenCalledWith([
-      'openrouter.ai/gpt-5.5',
-      'openrouter.ai/claude-opus-4-8',
-    ])
+    expect(onAccountsChanged).toHaveBeenCalledWith({ added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'], removed: [] })
   })
 
   it('refreshes models when persistence fails after the live endpoint update', async () => {
@@ -400,10 +395,12 @@ describe('openai-compatible endpoint', () => {
     expect(onAccountsChanged).toHaveBeenCalledTimes(1)
   })
 
-  it('removes openai-compatibility providers from manage accounts', async () => {
+  it('removes an endpoint without waiting for models another endpoint still serves', async () => {
+    const retained = { 'name': 'other', 'base-url': 'https://other.example', 'models': [{ name: 'shared' }] }
     vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([
-      { 'name': 'opencode.ai', 'base-url': 'https://opencode.ai/v1' },
+      retained,
+      { 'name': 'opencode.ai', 'base-url': 'https://opencode.ai/v1', 'models': [{ name: 'a', alias: 'shared' }, { name: 'b', alias: 'private/b' }] },
     ])
     const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
     window.showQuickPick.mockResolvedValue({
@@ -413,26 +410,29 @@ describe('openai-compatible endpoint', () => {
     })
     window.showWarningMessage.mockResolvedValue('Remove')
     const persistOpenAICompatibility = vi.fn<() => Promise<void>>().mockResolvedValue()
-    const { service, onAccountsChanged } = serviceWith({ persistOpenAICompatibility })
+    const refresh = vi.fn()
+    const { service, onAccountsChanged } = serviceWith({ persistOpenAICompatibility, onEndpointModelsChanged: refresh })
 
     await service.manageAccounts()
 
-    expect(put).toHaveBeenCalledWith([])
-    expect(persistOpenAICompatibility).toHaveBeenCalledWith([])
-    expect(onAccountsChanged).toHaveBeenCalledTimes(1)
+    expect(put).toHaveBeenCalledWith([retained])
+    expect(persistOpenAICompatibility).toHaveBeenCalledWith([retained])
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({ added: [], removed: ['private/b'] })
+    expect(onAccountsChanged).not.toHaveBeenCalled()
   })
 })
 
 function serviceWith(
   overrides: Partial<ConstructorParameters<typeof AccountsService>[0]> = {},
 ): { service: AccountsService, onAccountsChanged: ReturnType<typeof vi.fn> } {
-  const onAccountsChanged = vi.fn(async () => {})
+  const onAccountsChanged = vi.fn()
   return {
     onAccountsChanged,
     service: new AccountsService({
       resolveManagement: async () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }),
       currentManagement: () => undefined,
       onAccountsChanged,
+      onEndpointModelsChanged: onAccountsChanged,
       ...overrides,
     }),
   }
