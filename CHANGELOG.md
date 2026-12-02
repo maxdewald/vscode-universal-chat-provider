@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.12.1...v1.13.0) (2026-12-02)
+
+
+### Features
+
+* **models:** refresh the server catalog on Refresh Models ([#203](https://github.com/maxdewald/vscode-universal-chat-provider/issues/203)) ([4a19ce5](https://github.com/maxdewald/vscode-universal-chat-provider/commit/4a19ce5b9f190056c54d4242dbd748b5d074aa67))
+
 ## [1.12.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.12.0...v1.12.1) (2026-12-02)
 
 
