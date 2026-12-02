@@ -1,4 +1,5 @@
 import type { QuotaReport } from '@src/cliproxy/quota/quota'
+import { antigravityProvider } from '@src/cliproxy/providers/antigravity/quota'
 import { fetchQuotas, formatResetCountdown, remainingForModel } from '@src/cliproxy/quota/quota'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createManagementClientFake } from '../support/management'
@@ -135,6 +136,27 @@ describe('fetchQuotas', () => {
     const model = (id: string) => ({ proxyOwner: 'google-antigravity-cli', proxyModelId: id })
     expect(remainingForModel([report!], model('gemini-3.8-flash'))).toBe(40)
     expect(remainingForModel([report!], model('gpt-oss-120b'))).toBe(0)
+  })
+
+  it('collapses per-model Antigravity buckets into one row per shared quota', () => {
+    const bucket = (window: string, description: string, remainingFraction: number) => ({ window, description, remainingFraction, resetTime: '1970-01-01T00:00:00Z' })
+    const report: QuotaReport = { provider: 'antigravity', windows: [] }
+    antigravityProvider.apply(report, { groups: [{ displayName: 'All Models', buckets: [
+      bucket('gemini-3.8-flash-high', 'Gemini 3.8 Flash (High)', 1),
+      bucket('gemini-3.8-flash-low', 'Gemini 3.8 Flash (Low)', 1),
+      bucket('claude-opus-5-5-max', 'Claude Opus 5.5 (Max)', 0.2),
+      bucket('claude-opus-5-5-low', 'Claude Opus 5.5 (Low)', 0.2),
+      bucket('claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High)', 0.2),
+    ] }] })
+
+    expect(report.windows).toEqual([
+      { key: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', remainingPercent: 100 },
+      { key: 'claude-opus-5-5,claude-sonnet-5-5', label: 'Claude Opus 5.5, Claude Sonnet 5.5', remainingPercent: 20 },
+    ])
+    expect(remainingForModel([report], { proxyOwner: 'google-antigravity-cli', proxyModelId: 'claude-sonnet-5-5' })).toBe(20)
+
+    antigravityProvider.apply(report, { groups: [{ displayName: 'All Models', buckets: [bucket('gemini-3.8-flash-high', 'Gemini 3.8 Flash (High)', 1), bucket('claude-opus-5-5-max', 'Claude Opus 5.5 (Max)', 1)] }] })
+    expect(report.windows.map(window => window.label)).toEqual(['All Models'])
   })
 
   it('parses claude account windows and enabled extra usage', async () => {
