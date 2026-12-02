@@ -85,7 +85,7 @@ export class ServerController implements ProxyConnection {
       const managedConfigChanged = event.affectsConfiguration('universalChatProvider.server.extraConfig')
         || event.affectsConfiguration('universalChatProvider.debugLevel')
       if (managedConfigChanged && this.mode() === 'managed' && this.server?.baseUrl() !== undefined)
-        void this.queueConfigRestart()
+        void this.server.rewriteConfig().catch(error => this.surfaceOperationError('update', error))
       if (event.affectsConfiguration('universalChatProvider.server.version') || event.affectsConfiguration('universalChatProvider.server.updatePolicy'))
         this.warnIfPinnedBelowMinimum()
     }))
@@ -285,31 +285,16 @@ export class ServerController implements ProxyConnection {
 
   private async applyPendingUpdateWhenIdle(): Promise<void> {
     try {
-      const reason = await this.server?.restartPendingWhenIdle()
-      if (reason === undefined)
+      if (await this.server?.restartPendingWhenIdle() === undefined)
         return
       this.setStatus('running')
-      if (reason === 'binary update')
-        void window.showInformationMessage('CLIProxyAPI update applied after active requests finished.')
+      void window.showInformationMessage('CLIProxyAPI update applied after active requests finished.')
       await this.notifyAccountsChanged()
     }
     catch (error) {
       this.setStatus('error')
-      this.surfaceOperationError('restart', error)
+      this.surfaceOperationError('update', error)
     }
-  }
-
-  private async queueConfigRestart(): Promise<void> {
-    try {
-      parseExtraConfig(workspace.getConfiguration('universalChatProvider').get<string>('server.extraConfig', ''))
-    }
-    catch (error) {
-      this.surfaceOperationError('restart', error)
-      return
-    }
-    await this.server?.queueConfigRestart()
-    this.output.appendLine('Managed CLIProxyAPI configuration changed; it will restart once no requests are active.')
-    await this.applyPendingUpdateWhenIdle()
   }
 
   async restartServer(): Promise<void> {

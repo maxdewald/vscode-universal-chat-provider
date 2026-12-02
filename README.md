@@ -166,7 +166,7 @@ routing:
     request-retry: 5
 ```
 
-Mappings merge recursively; other values replace generated values, and invalid YAML is rejected before a requested restart stops the server.
+Mappings merge recursively; other values replace generated values, and changes apply without a restart, and invalid YAML is rejected before it reaches the server.
 
 <details>
 <summary>Managed-server updates</summary>

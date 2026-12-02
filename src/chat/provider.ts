@@ -182,7 +182,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       : utilityRequest
         ? model.reasoningEffort
         : requestOptions.modelConfiguration?.reasoningEffort ?? targetModel.reasoningEffort
-    const webSearchSetting = targetModel.proxyOwner.toLowerCase() === 'anthropic'
+    const isClaude = targetModel.proxyOwner.toLowerCase() === 'anthropic'
+    const webSearchSetting = isClaude
       ? 'claude.webSearch'
       : targetModel.supportsWebSearch ? 'codex.webSearch' : undefined
     const webSearch = !utilityRequest
@@ -194,9 +195,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       omitTools: compaction !== undefined,
       webSearch,
     })
-    const repairableTools = targetModel.proxyOwner.toLowerCase() === 'anthropic'
-      ? (request.tools ?? []).flatMap(tool => tool.type === 'function' ? [tool.name] : [])
-      : []
+    const repairableTools = isClaude ? options.tools?.map(tool => tool.name) ?? [] : []
     const toolName = (name: string): string => {
       const repaired = repairToolName(name, repairableTools)
       if (repaired !== name)
