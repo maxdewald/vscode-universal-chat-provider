@@ -24,6 +24,7 @@ import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibi
 import { maintainRequestLogs } from '@src/cliproxy/managed/request-log-maintenance'
 import { pickUpdate } from '@src/cliproxy/managed/update-policy'
 import { AntigravityAccounts, waitForStartupModels } from '@src/cliproxy/providers/antigravity/accounts'
+import { installedAgyPluginVersion, latestAgyPluginVersion } from '@src/cliproxy/providers/antigravity/plugin'
 import { claimClaudeReset, listClaudeResets } from '@src/cliproxy/providers/claude/resets'
 import { claimCodexReset, listCodexResets } from '@src/cliproxy/providers/codex/resets'
 import { fetchQuotas } from '@src/cliproxy/quota/quota'
@@ -123,12 +124,14 @@ export class ServerController implements ProxyConnection {
   async statusSnapshot(): Promise<ServerStatusSnapshot> {
     const mode = this.mode()
     const version = this.server?.installedVersion()
+    const pluginVersion = mode === 'managed' && this.paths !== undefined ? await installedAgyPluginVersion(this.paths.root) : undefined
     const accounts = await countAccounts(await this.managementForStatus())
     return {
       mode,
       status: mode === 'external' ? 'external' : this.lastStatus,
       baseUrl: this.baseUrl(),
       ...(version !== undefined ? { version } : {}),
+      ...(pluginVersion !== undefined ? { pluginVersion } : {}),
       ...(accounts !== undefined ? { accounts } : {}),
     }
   }
@@ -233,19 +236,19 @@ export class ServerController implements ProxyConnection {
   }
 
   private async applyBinaryUpdate(version: string): Promise<void> {
-    try {
+    await this.applyUpdate('Downloading CLIProxyAPI update…', async () => {
       await this.bootstrap()
       const previous = this.server!.installedVersion()
-      let downloaded: string | undefined
-      await window.withProgress(
-        { location: ProgressLocation.Notification, title: 'Downloading CLIProxyAPI update…' },
-        async () => {
-          downloaded = await this.server!.downloadBinary(version)
-        },
-      )
-      void window.showInformationMessage(previous === downloaded
-        ? `CLIProxyAPI ${downloaded ?? 'binary'} is already running.`
-        : `CLIProxyAPI ${downloaded ?? version} downloaded. It will restart automatically when no requests are active.`)
+      const downloaded = await this.server!.downloadBinary(version)
+      return previous === downloaded
+        ? `CLIProxyAPI ${downloaded} is already running.`
+        : `CLIProxyAPI ${downloaded} downloaded. It will restart automatically when no requests are active.`
+    })
+  }
+
+  private async applyUpdate(title: string, download: () => Promise<string>): Promise<void> {
+    try {
+      void window.showInformationMessage(await window.withProgress({ location: ProgressLocation.Notification, title }, download))
       await this.applyPendingUpdateWhenIdle()
     }
     catch (error) {
@@ -268,27 +271,37 @@ export class ServerController implements ProxyConnection {
       return
     this.updateCheckStarted = true
 
+    const target = await this.pickConfirmedUpdate(policy, 'CLIProxyAPI', installed, async () => resolveVersion('latest'))
+    if (target !== null)
+      await this.applyBinaryUpdate(target)
+
+    const plugin = await installedAgyPluginVersion(this.paths!.root)
+    const pluginTarget = plugin === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', plugin, latestAgyPluginVersion)
+    if (pluginTarget !== null) {
+      await this.applyUpdate('Downloading Antigravity plugin update…', async () => {
+        await this.server!.downloadAgyPlugin(pluginTarget)
+        return `Antigravity plugin ${pluginTarget} downloaded. CLIProxyAPI will restart automatically when no requests are active.`
+      })
+    }
+  }
+
+  private async pickConfirmedUpdate(policy: UpdatePolicy, name: string, installed: string | undefined, latest: () => Promise<string>): Promise<string | null> {
     let target: string | null
     try {
-      target = pickUpdate(installed, await resolveVersion('latest'))
+      target = pickUpdate(installed, await latest())
     }
     catch (error) {
-      this.output.appendLine(`CLIProxyAPI update check failed: ${errorMessage(error)}`)
-      return
+      this.output.appendLine(`${name} update check failed: ${errorMessage(error)}`)
+      return null
     }
-    if (target === null)
-      return
-
-    if (policy === 'suggestUpdates') {
-      const choice = await window.showInformationMessage(
-        `CLIProxyAPI ${target} is available (you're on ${installed ?? 'an unknown version'}).`,
-        'Update',
-        'Not Now',
-      )
-      if (choice !== 'Update')
-        return
-    }
-    await this.applyBinaryUpdate(target)
+    if (target === null || policy !== 'suggestUpdates')
+      return target
+    const choice = await window.showInformationMessage(
+      `${name} ${target} is available (you're on ${installed ?? 'an unknown version'}).`,
+      'Update',
+      'Not Now',
+    )
+    return choice === 'Update' ? target : null
   }
 
   private async applyPendingUpdateWhenIdle(): Promise<void> {

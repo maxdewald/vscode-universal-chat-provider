@@ -11,6 +11,7 @@ export interface ServerStatusSnapshot {
   status: ServerStatus
   baseUrl: string
   version?: string
+  pluginVersion?: string
   accounts?: number
 }
 

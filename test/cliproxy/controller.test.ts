@@ -86,6 +86,26 @@ describe('server controller lifecycle', () => {
     ))
   })
 
+  it('offers an installed Antigravity plugin update and shows the plugin version', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'suggestUpdates')
+    window.showInformationMessage.mockImplementation(async message => message === 'Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).' ? 'Update' : undefined)
+    await mkdir(join(root, 'plugins'), { recursive: true })
+    await writeFile(join(root, 'plugins', 'version'), '0.7.1-acp.1')
+    vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('99.0.0')
+    vi.stubGlobal('fetch', vi.fn(async (request: Request) => Response.json(request.url.endsWith('/releases/latest') ? { tag_name: 'v0.7.1-acp.2' } : [])))
+    const downloadAgyPlugin = vi.spyOn(ManagedServer.prototype, 'downloadAgyPlugin').mockResolvedValue()
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+
+    await controller.ensureReady()
+
+    await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith(
+      'Antigravity plugin 0.7.1-acp.2 downloaded. CLIProxyAPI will restart automatically when no requests are active.',
+    ))
+    expect(downloadAgyPlugin).toHaveBeenCalledWith('0.7.1-acp.2')
+    expect(await controller.statusSnapshot()).toMatchObject({ pluginVersion: '0.7.1-acp.1' })
+    controller.dispose()
+  })
+
   it('updates automatically when updates are automatic', async () => {
     vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'automatic')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('8.0.3')
