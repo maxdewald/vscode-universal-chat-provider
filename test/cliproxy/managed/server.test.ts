@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { OutputChannel } from 'vscode'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { managedPaths } from '@src/cliproxy/managed/config'
 import { ManagedServer } from '@src/cliproxy/managed/server'
@@ -49,6 +49,20 @@ describe('managed server lifecycle', () => {
     await server.restart('manual command')
 
     expect(start).toHaveBeenCalledWith(undefined, '8.1.0')
+  })
+
+  it('restarts on the running version once a downloaded plugin is idle', async () => {
+    const server = createServer()
+    Object.assign(server, { version: '8.1.0' })
+    const restartUnlocked = vi.fn().mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317, version: '8.1.0' })
+    Object.assign(server, { restartUnlocked })
+    await mkdir(join(root, 'plugins'), { recursive: true })
+    await writeFile(join(root, 'plugins', 'version'), '0.7.1-acp.2')
+
+    await server.downloadAgyPlugin('0.7.1-acp.2')
+    await server.restartPendingWhenIdle()
+
+    expect(restartUnlocked).toHaveBeenCalledWith(undefined, '8.1.0')
   })
 
   it('applies a pending update only when no request is active', async () => {

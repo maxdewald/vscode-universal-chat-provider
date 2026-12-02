@@ -5,7 +5,6 @@ import { basename, isAbsolute, join, relative } from 'node:path'
 import { Type } from '@sinclair/typebox'
 import { normalizeVersion } from '@src/cliproxy/managed/binary'
 import { githubFetch, installReleaseAsset } from '@src/cliproxy/managed/github-release'
-import { errorMessage } from '@src/shared/errors'
 import { asJsonValue } from '@src/shared/json'
 
 // Temporarily use fork until adeebahmad01/cliproxy-antigravity#50 and #54 are released.
@@ -45,27 +44,27 @@ export async function agyServerEnv(root: string): Promise<Record<string, string>
   }
 }
 
-export async function installAgyPlugin(root: string, output: OutputChannel, signal?: AbortSignal): Promise<void> {
+export async function installedAgyPluginVersion(root: string): Promise<string | undefined> {
+  return readFile(versionFile(root), 'utf8').then(value => value.trim() || undefined, () => undefined)
+}
+
+export async function latestAgyPluginVersion(): Promise<string> {
+  const release = await githubFetch.get(`https://api.github.com/repos/${REPO}/releases/latest`).json<{ tag_name: string }>()
+  return normalizeVersion(release.tag_name)
+}
+
+export async function installAgyPlugin(root: string, output: OutputChannel, version?: string): Promise<void> {
   const { pluginDir, workdir } = agyDirectories(root)
   await mkdir(workdir, { recursive: true })
-  const release = await githubFetch.get(`https://api.github.com/repos/${REPO}/releases/latest`, { signal: signal ?? null }).json<{ tag_name: string }>()
-  const version = normalizeVersion(release.tag_name)
-  if (await readFile(versionFile(root), 'utf8').then(value => value.trim(), () => undefined) === version)
+  version ??= await latestAgyPluginVersion()
+  if (await installedAgyPluginVersion(root) === version)
     return
 
   const assetName = `cliproxy-antigravity_${version}_${osPlatform() === 'win32' ? 'windows' : osPlatform()}_${osArch() === 'x64' ? 'amd64' : osArch()}.zip`
   output.appendLine(`Downloading the Antigravity plugin ${version} (${assetName})...`)
-  await installReleaseAsset(REPO, version, assetName, pluginDir, signal)
+  await installReleaseAsset(REPO, version, assetName, pluginDir)
   await writeFile(versionFile(root), version)
   output.appendLine(`Installed the Antigravity plugin ${version}.`)
-}
-
-// CLIProxyAPI loads the plugin only at startup, so an installed plugin is updated right before the server starts.
-export async function updateAgyPlugin(root: string, output: OutputChannel): Promise<void> {
-  if (await readFile(versionFile(root), 'utf8').then(() => false, () => true))
-    return
-  await installAgyPlugin(root, output, AbortSignal.timeout(15_000))
-    .catch(error => output.appendLine(`Could not update the Antigravity plugin: ${errorMessage(error)}`))
 }
 
 // The marker keeps the plugin from adding its own auth file for the home while the user is still signing in.
@@ -93,7 +92,7 @@ export async function registerAgyAccount(authDir: string, home: string, email: s
 }
 
 export async function agyPluginConfig(root: string, authDir: string): Promise<Record<string, unknown> | undefined> {
-  if (await readFile(versionFile(root), 'utf8').then(() => false, () => true))
+  if (await installedAgyPluginVersion(root) === undefined)
     return undefined
   const { pluginDir, accountsDir, workdir } = agyDirectories(root)
   return {

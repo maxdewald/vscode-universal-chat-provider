@@ -52,6 +52,7 @@ function statusEntry(snapshot: ServerStatusSnapshot): QuickPickItem & { command:
   const external = snapshot.status === 'external'
   const detail = [
     snapshot.version !== undefined ? `Version ${snapshot.version}` : undefined,
+    snapshot.pluginVersion !== undefined ? `Antigravity plugin ${snapshot.pluginVersion}` : undefined,
     accounts,
     external ? 'Select to view logs' : 'Select to view server output',
   ].filter((part): part is string => part !== undefined).join('  ·  ')

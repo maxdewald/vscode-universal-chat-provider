@@ -9,7 +9,7 @@ import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
 import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
 import { claimRequestLease, hasActiveRequestLeases, readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
-import { agyServerEnv, updateAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
+import { agyServerEnv, installAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { kyFetch } from '@src/shared/kyFetch'
 import getPort from 'get-port'
@@ -70,6 +70,15 @@ export class ManagedServer {
     })
   }
 
+  // CLIProxyAPI loads the plugin only at startup, so a new plugin waits for the same idle restart as a new binary.
+  async downloadAgyPlugin(version: string): Promise<void> {
+    return withOperationLock(this.deps.paths.operationLockPath, async () => {
+      await installAgyPlugin(this.deps.paths.root, this.deps.output, version)
+      if (await this.pendingVersion() === undefined)
+        await writeFile(join(this.deps.paths.root, 'pending-version'), this.version ?? this.deps.requestedVersion())
+    })
+  }
+
   async rewriteConfig(): Promise<void> {
     if (this.port !== undefined)
       await this.deps.writeConfig(this.port)
@@ -84,7 +93,7 @@ export class ManagedServer {
       const pendingVersion = await this.pendingVersion()
       if (pendingVersion === undefined || hasActiveRequestLeases(this.deps.paths.requestLeaseDir))
         return undefined
-      this.deps.output.appendLine('Restarting managed CLIProxyAPI (reason: binary update).')
+      this.deps.output.appendLine('Restarting managed CLIProxyAPI (reason: update).')
       return this.restartUnlocked(undefined, pendingVersion)
     })
   }
@@ -224,7 +233,6 @@ export class ManagedServer {
     })
     this.version = version
 
-    await updateAgyPlugin(this.deps.paths.root, this.deps.output)
     const port = await getPort({ port: preferred, host: this.deps.host })
     await this.spawnServer(binaryPath, port)
     await waitForHealthz(this.deps.host, port, signal)

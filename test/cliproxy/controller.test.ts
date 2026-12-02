@@ -86,6 +86,37 @@ describe('server controller lifecycle', () => {
     ))
   })
 
+  it.each([
+    ['automatic', undefined, true],
+    ['suggestUpdates', 'Update', true],
+    ['suggestUpdates', 'Not Now', false],
+    ['manual', undefined, false],
+  ] as const)('updates an installed Antigravity plugin under %s when the prompt answer is %s', async (policy, answer, downloads) => {
+    vscodeMock.settings.set('universalChatProvider.server.updatePolicy', policy)
+    window.showInformationMessage.mockImplementation(async message => message === 'The Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).' ? answer : undefined)
+    await mkdir(join(root, 'plugins'), { recursive: true })
+    await writeFile(join(root, 'plugins', 'version'), '0.7.1-acp.1')
+    vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('99.0.0')
+    vi.stubGlobal('fetch', vi.fn(async (request: Request) => Response.json(request.url.endsWith('/releases/latest') ? { tag_name: 'v0.7.1-acp.2' } : [])))
+    const downloadAgyPlugin = vi.spyOn(ManagedServer.prototype, 'downloadAgyPlugin').mockResolvedValue()
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+
+    await controller.ensureReady()
+
+    if (downloads) {
+      await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith(
+        'Antigravity plugin 0.7.1-acp.2 downloaded. CLIProxyAPI will restart automatically when no requests are active.',
+      ))
+      expect(downloadAgyPlugin).toHaveBeenCalledWith('0.7.1-acp.2')
+    }
+    else {
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(downloadAgyPlugin).not.toHaveBeenCalled()
+    }
+    expect(await controller.statusSnapshot()).toMatchObject({ pluginVersion: '0.7.1-acp.1' })
+    controller.dispose()
+  })
+
   it('updates automatically when updates are automatic', async () => {
     vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'automatic')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('8.0.3')

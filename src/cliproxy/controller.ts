@@ -24,6 +24,7 @@ import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibi
 import { maintainRequestLogs } from '@src/cliproxy/managed/request-log-maintenance'
 import { pickUpdate } from '@src/cliproxy/managed/update-policy'
 import { AntigravityAccounts, waitForStartupModels } from '@src/cliproxy/providers/antigravity/accounts'
+import { installedAgyPluginVersion, latestAgyPluginVersion } from '@src/cliproxy/providers/antigravity/plugin'
 import { claimClaudeReset, listClaudeResets } from '@src/cliproxy/providers/claude/resets'
 import { claimCodexReset, listCodexResets } from '@src/cliproxy/providers/codex/resets'
 import { fetchQuotas } from '@src/cliproxy/quota/quota'
@@ -56,6 +57,7 @@ export class ServerController implements ProxyConnection {
   private quotaNextFetch = new Map<string, number>()
   private lastStatus: ServerStatus = 'starting'
   private updateCheckStarted = false
+  private pluginUpdateCheckStarted = false
 
   constructor(
     private readonly context: ExtensionContext,
@@ -123,12 +125,14 @@ export class ServerController implements ProxyConnection {
   async statusSnapshot(): Promise<ServerStatusSnapshot> {
     const mode = this.mode()
     const version = this.server?.installedVersion()
+    const pluginVersion = mode === 'managed' && this.paths !== undefined ? await installedAgyPluginVersion(this.paths.root) : undefined
     const accounts = await countAccounts(await this.managementForStatus())
     return {
       mode,
       status: mode === 'external' ? 'external' : this.lastStatus,
       baseUrl: this.baseUrl(),
       ...(version !== undefined ? { version } : {}),
+      ...(pluginVersion !== undefined ? { pluginVersion } : {}),
       ...(accounts !== undefined ? { accounts } : {}),
     }
   }
@@ -158,6 +162,7 @@ export class ServerController implements ProxyConnection {
       void this.accounts.maybeWarnLegacyAntigravity()
       void this.applyPendingUpdateWhenIdle()
       void this.maybeUpdateOnStartup()
+      void this.maybeUpdateAgyPluginOnStartup()
     }
     catch (error) {
       this.setStatus('error')
@@ -279,16 +284,51 @@ export class ServerController implements ProxyConnection {
     if (target === null)
       return
 
-    if (policy === 'suggestUpdates') {
-      const choice = await window.showInformationMessage(
-        `CLIProxyAPI ${target} is available (you're on ${installed ?? 'an unknown version'}).`,
-        'Update',
-        'Not Now',
-      )
-      if (choice !== 'Update')
-        return
+    if (await this.confirmUpdate(policy, 'CLIProxyAPI', target, installed))
+      await this.applyBinaryUpdate(target)
+  }
+
+  private async maybeUpdateAgyPluginOnStartup(): Promise<void> {
+    const policy = this.updatePolicy()
+    if (this.pluginUpdateCheckStarted || this.mode() === 'external' || policy === 'manual' || this.paths === undefined)
+      return
+    const installed = await installedAgyPluginVersion(this.paths.root)
+    if (installed === undefined)
+      return
+    this.pluginUpdateCheckStarted = true
+
+    let target: string | null
+    try {
+      target = pickUpdate(installed, await latestAgyPluginVersion())
     }
-    await this.applyBinaryUpdate(target)
+    catch (error) {
+      this.output.appendLine(`Antigravity plugin update check failed: ${errorMessage(error)}`)
+      return
+    }
+    if (target === null || !await this.confirmUpdate(policy, 'The Antigravity plugin', target, installed))
+      return
+    try {
+      await window.withProgress(
+        { location: ProgressLocation.Notification, title: 'Downloading Antigravity plugin update…' },
+        async () => this.server!.downloadAgyPlugin(target),
+      )
+      void window.showInformationMessage(`Antigravity plugin ${target} downloaded. CLIProxyAPI will restart automatically when no requests are active.`)
+      await this.applyPendingUpdateWhenIdle()
+    }
+    catch (error) {
+      this.surfaceOperationError('update', error)
+    }
+  }
+
+  private async confirmUpdate(policy: UpdatePolicy, name: string, target: string, installed: string | undefined): Promise<boolean> {
+    if (policy !== 'suggestUpdates')
+      return true
+    const choice = await window.showInformationMessage(
+      `${name} ${target} is available (you're on ${installed ?? 'an unknown version'}).`,
+      'Update',
+      'Not Now',
+    )
+    return choice === 'Update'
   }
 
   private async applyPendingUpdateWhenIdle(): Promise<void> {
