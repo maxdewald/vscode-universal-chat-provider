@@ -345,6 +345,24 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
+  it('refreshes models again once Antigravity plugin models load after startup', async () => {
+    const refresh = vi.fn(async () => {})
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setRefreshListener(refresh)
+    vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:1')
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([{ name: 'antigravity.json', type: 'agy' }])
+    const models = vi.spyOn(ManagementClient.prototype, 'listAuthFileModels')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue(['gemini-4-neon'])
+
+    await controller.ensureReady()
+    expect(refresh).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+    expect(models).toHaveBeenCalledWith('antigravity.json')
+    controller.dispose()
+  })
+
   it('l', async () => {
     vi.useFakeTimers({ now: new Date('2026-07-30T12:00:00Z') })
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
