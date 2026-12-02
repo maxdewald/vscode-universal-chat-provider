@@ -1,6 +1,6 @@
 import { setUtilityModel, shouldNudge } from '@src/extension/utility-model-nudge'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetVSCodeMock, vscodeMock, window } from '../support/vscode'
+import { resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
 
 beforeEach(() => {
   resetVSCodeMock()
@@ -35,9 +35,27 @@ describe('setUtilityModel', () => {
     expect(vscodeMock.settings.get('chat.utilitySmallModel')).toBe('universal-chat-provider/model-a:utility-high')
     expect(vscodeMock.settings.get('chat.exploreAgent.defaultModel')).toBe('Model A (universal-chat-provider)')
     expect(vscodeMock.settings.get('chat.byokUtilityModelDefault')).toBe('mainAgent')
+    expect(vscodeMock.settings.get('github.copilot.chat.executionSubagent.model')).toBe('copilot-utility')
+    expect(vscodeMock.settings.get('github.copilot.chat.executionSubagent.useAgenticProxy')).toBe(false)
+    expect(vscodeMock.settings.get('github.copilot.chat.searchSubagent.model')).toBe('copilot-utility')
+    expect(vscodeMock.settings.get('github.copilot.chat.searchSubagent.useAgenticProxy')).toBe(false)
     expect(vscodeMock.settings.get('github.copilot.chat.exploreAgent.model')).toBeUndefined()
     expect(window.showInformationMessage).toHaveBeenCalledWith(
       'Copilot\'s utility tasks and Explore agent now use Model A (High).',
+    )
+  })
+
+  it('ignores unregistered experimental Copilot subagent settings', async () => {
+    window.showQuickPick.mockImplementation(async items => (items as unknown[])[0])
+    const chat = workspace.getConfiguration('chat')
+    workspace.getConfiguration
+      .mockReturnValueOnce(chat)
+      .mockReturnValueOnce({ ...chat, update: vi.fn().mockRejectedValue(new Error('not registered')) })
+
+    await setUtilityModel(providerWith(model()) as never)
+
+    expect(window.showInformationMessage).toHaveBeenCalledWith(
+      'Copilot\'s utility tasks and Explore agent now use Model A (Low).',
     )
   })
 
@@ -49,10 +67,7 @@ describe('setUtilityModel', () => {
 
     await setUtilityModel(provider as never)
 
-    expect(vscodeMock.settings.get('chat.utilityModel')).toBeUndefined()
-    expect(vscodeMock.settings.get('chat.exploreAgent.defaultModel')).toBeUndefined()
-    expect(vscodeMock.settings.get('chat.byokUtilityModelDefault')).toBeUndefined()
-    expect(vscodeMock.settings.get('github.copilot.chat.exploreAgent.model')).toBeUndefined()
+    expect(vscodeMock.settings.size).toBe(0)
   })
 })
 
