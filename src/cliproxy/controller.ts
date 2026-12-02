@@ -270,20 +270,17 @@ export class ServerController implements ProxyConnection {
     if (policy === 'manual')
       return
     this.updateCheckStarted = true
-    void this.maybeUpdateAgyPluginOnStartup(policy)
 
     const target = await this.pickConfirmedUpdate(policy, 'CLIProxyAPI', installed, async () => resolveVersion('latest'))
     if (target !== null)
       await this.applyBinaryUpdate(target)
-  }
 
-  private async maybeUpdateAgyPluginOnStartup(policy: UpdatePolicy): Promise<void> {
-    const installed = await installedAgyPluginVersion(this.paths!.root)
-    const target = installed === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', installed, latestAgyPluginVersion)
-    if (target !== null) {
+    const plugin = await installedAgyPluginVersion(this.paths!.root)
+    const pluginTarget = plugin === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', plugin, latestAgyPluginVersion)
+    if (pluginTarget !== null) {
       await this.applyUpdate('Downloading Antigravity plugin update…', async () => {
-        await this.server!.downloadAgyPlugin(target)
-        return `Antigravity plugin ${target} downloaded. CLIProxyAPI will restart automatically when no requests are active.`
+        await this.server!.downloadAgyPlugin(pluginTarget)
+        return `Antigravity plugin ${pluginTarget} downloaded. CLIProxyAPI will restart automatically when no requests are active.`
       })
     }
   }
