@@ -463,13 +463,8 @@ export class ServerController implements ProxyConnection {
 
   async refreshModelCatalog(): Promise<void> {
     const management = await this.managementForStatus()
-    if (management === undefined)
-      return
-    try {
-      await new ManagementClient(management.baseUrl, management.key).refreshModels()
-    }
-    catch (error) {
-      this.output.appendLine(`Model catalog refresh failed: ${errorMessage(error)}`)
+    if (management !== undefined) {
+      await new ManagementClient(management.baseUrl, management.key).refreshModels().catch(error => this.output.appendLine(`Model catalog refresh failed: ${errorMessage(error)}`))
     }
   }
 

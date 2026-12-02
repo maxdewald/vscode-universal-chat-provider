@@ -76,13 +76,14 @@ export class ModelRegistry {
   }
 
   async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
-    if (!change)
-      return (await this.refreshNow(interactive)).models
     const generation = this.generation
     const deadline = Date.now() + MODEL_READY_TIMEOUT_MS
     do {
-      const { models, availableIds: ids } = await this.refreshNow(interactive)
-      if (!ids || (change.added.every(id => ids.has(id)) && change.removed.every(id => !ids.has(id))))
+      if (this.refreshPromise !== undefined)
+        await this.refreshPromise
+      this.lastRefreshAt = 0
+      const { models, availableIds: ids } = await this.discover(interactive)
+      if (!change || !ids || (change.added.every(id => ids.has(id)) && change.removed.every(id => !ids.has(id))))
         return models
       if (Date.now() >= deadline) {
         this.output.appendLine('Timed out waiting for CLIProxyAPI to apply the endpoint model change.')
@@ -91,13 +92,6 @@ export class ModelRegistry {
       await sleep(MODEL_READY_POLL_MS)
     } while (this.generation === generation)
     return this.cachedModels
-  }
-
-  private async refreshNow(interactive: boolean): Promise<ModelSnapshot> {
-    if (this.refreshPromise !== undefined)
-      await this.refreshPromise
-    this.lastRefreshAt = 0
-    return this.discover(interactive)
   }
 
   private async discoverModels(interactive: boolean, token?: CancellationToken): Promise<ModelSnapshot> {

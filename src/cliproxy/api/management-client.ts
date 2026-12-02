@@ -252,8 +252,8 @@ export class ManagementClient {
   }
 
   // CPA 8.0.45+ re-fetches its upstream model catalogs; older servers 404 and keep what they have.
-  async refreshModels(signal?: AbortSignal): Promise<void> {
-    await this.http.post('/models/refresh', { signal: signal ?? null, throwHttpErrors: status => status !== 404 })
+  async refreshModels(): Promise<void> {
+    await this.http.post('/models/refresh', { throwHttpErrors: status => status !== 404 })
   }
 
   async listOpenAICompatibility(signal?: AbortSignal): Promise<OpenAICompatibilityProvider[]> {

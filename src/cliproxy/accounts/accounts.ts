@@ -243,7 +243,7 @@ export class AccountsService {
 
   private async saveEndpoints(client: ManagementClient, before: OpenAICompatibilityProvider[], after: OpenAICompatibilityProvider[]): Promise<void> {
     const modelIds = (providers: OpenAICompatibilityProvider[]): Set<string> => new Set(providers.flatMap(provider =>
-      (provider.models ?? []).map(({ alias, name }) => alias === undefined || alias.trim() === '' ? name : alias.trim())))
+      (provider.models ?? []).map(({ alias = '', name }) => alias.trim() || name)))
     const previous = modelIds(before)
     const next = modelIds(after)
     await client.putOpenAICompatibility(after)
@@ -298,8 +298,7 @@ export class AccountsService {
       return
     try {
       if (picked.account === 'openai-compatibility') {
-        const remaining = endpoints.filter(endpoint => endpoint.name !== picked.label)
-        await this.saveEndpoints(client, endpoints, remaining)
+        await this.saveEndpoints(client, endpoints, endpoints.filter(endpoint => endpoint.name !== picked.label))
       }
       else if (this.deps.antigravity !== undefined) {
         await this.deps.antigravity.removeAccount(client, picked.label)

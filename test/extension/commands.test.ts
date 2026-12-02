@@ -51,7 +51,7 @@ describe('registerCommands', () => {
     await commands.executeCommand('universalChatProvider.refresh')
 
     expect(provider.forceRefresh).toHaveBeenCalledWith(true)
-    expect(controller.refreshModelCatalog.mock.invocationCallOrder[0]).toBeLessThan(provider.forceRefresh.mock.invocationCallOrder[0]!)
+    expect(controller.refreshModelCatalog).toHaveBeenCalledBefore(provider.forceRefresh)
     expect(window.showInformationMessage).toHaveBeenCalledWith('CLIProxyAPI exposed 2 chat models.')
   })
 
