@@ -249,26 +249,22 @@ describe('server controller lifecycle', () => {
   })
 
   it.each([
-    'universalChatProvider.server.extraConfig',
-    'universalChatProvider.debugLevel',
-  ])('queues a restart for when no requests are active after a change to %s', async (changedSetting) => {
+    ['universalChatProvider.server.extraConfig', 'routing:\n  strategy: fill-first', (config: Record<string, unknown>) => expect(config['routing']).toMatchObject({ strategy: 'fill-first' })],
+    ['universalChatProvider.debugLevel', 'requestLogging', (config: Record<string, unknown>) => expect(config['observability']).toMatchObject({ logs: { 'request-log': true } })],
+  ] as const)('hot-reloads the managed config without restarting after a change to %s', async (changedSetting, value, check) => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     await controller.ensureReady()
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
-    const queue = vi.spyOn(ManagedServer.prototype, 'queueConfigRestart')
-    const restartWhenIdle = vi.spyOn(ManagedServer.prototype, 'restartPendingWhenIdle').mockResolvedValue(undefined)
+    Object.assign((controller as unknown as { server: ManagedServer }).server, { port: 8317 })
+    const restart = vi.spyOn(ManagedServer.prototype, 'restart')
+    vscodeMock.settings.set(changedSetting, value)
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    configurationListener?.({
-      affectsConfiguration: section => section === changedSetting,
-    })
+    configurationListener?.({ affectsConfiguration: section => section === changedSetting })
 
-    await vi.waitFor(() => expect(restartWhenIdle).toHaveBeenCalled())
-    expect(queue).toHaveBeenCalledOnce()
+    await vi.waitFor(async () => check(parse(await readFile(managedPaths(root).configPath, 'utf8')) as Record<string, unknown>))
+    expect(restart).not.toHaveBeenCalled()
     expect(window.showWarningMessage).not.toHaveBeenCalled()
-    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith(
-      'Managed CLIProxyAPI configuration changed; it will restart once no requests are active.',
-    )
     controller.dispose()
   })
 
@@ -285,18 +281,19 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
-  it('does not queue a configuration restart with invalid extra YAML', async () => {
+  it('keeps the running config when changed extra YAML is invalid', async () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     await controller.ensureReady()
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
-    const queue = vi.spyOn(ManagedServer.prototype, 'queueConfigRestart')
+    Object.assign((controller as unknown as { server: ManagedServer }).server, { port: 8317 })
+    const before = await readFile(managedPaths(root).configPath, 'utf8')
     vscodeMock.settings.set('universalChatProvider.server.extraConfig', '- invalid')
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
     configurationListener?.({ affectsConfiguration: section => section === 'universalChatProvider.server.extraConfig' })
 
     await vi.waitFor(() => expect(window.showErrorMessage).toHaveBeenCalled())
-    expect(queue).not.toHaveBeenCalled()
+    await expect(readFile(managedPaths(root).configPath, 'utf8')).resolves.toBe(before)
     controller.dispose()
   })
 

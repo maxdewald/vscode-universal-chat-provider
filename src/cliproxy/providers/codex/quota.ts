@@ -4,7 +4,7 @@ import { Type } from '@sinclair/typebox'
 import { clamp, minRemaining, Nullable, parseReset, percentOf, signalNumber } from '@src/cliproxy/providers/types'
 import { asValue } from '@src/shared/json'
 
-const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
+export const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 const WEEKLY_WINDOW_SECONDS = 604_800
 
 const WindowSchema = Type.Object({
@@ -14,7 +14,7 @@ const WindowSchema = Type.Object({
   reset_after_seconds: Nullable(Type.Number()),
 })
 
-const RateLimitSchema = Type.Object({
+export const RateLimitSchema = Type.Object({
   primary_window: Nullable(WindowSchema),
   secondary_window: Nullable(WindowSchema),
 })

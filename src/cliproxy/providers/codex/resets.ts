@@ -1,13 +1,13 @@
 import type { AuthFileRaw, ManagementClient } from '@src/cliproxy/api/management-client'
 import type { ResetOutcome } from '@src/cliproxy/providers/resets'
 import { Type } from '@sinclair/typebox'
+import { RateLimitSchema, USAGE_URL } from '@src/cliproxy/providers/codex/quota'
 import { authAccount } from '@src/cliproxy/providers/resets'
 import { Nullable } from '@src/cliproxy/providers/types'
 import { asJsonValue, asValue } from '@src/shared/json'
 
 const RESET_CREDITS_URL = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits'
 const CONSUME_RESET_CREDIT_URL = `${RESET_CREDITS_URL}/consume`
-const USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
 export interface CodexResetOption {
   account: { authIndex: string, label: string, accountId?: string }
@@ -27,17 +27,8 @@ const ResetCreditsBodySchema = Type.Object({
   available_count: Type.Optional(Type.Number()),
 })
 
-const RateLimitWindowSchema = Type.Object({
-  used_percent: Type.Optional(Type.Number()),
-})
-
-const RateLimitBodySchema = Type.Object({
-  primary_window: Nullable(RateLimitWindowSchema),
-  secondary_window: Nullable(RateLimitWindowSchema),
-})
-
 const UsageBodySchema = Type.Object({
-  rate_limit: Type.Optional(RateLimitBodySchema),
+  rate_limit: Nullable(RateLimitSchema),
 })
 
 const ConsumeBodySchema = Type.Object({
