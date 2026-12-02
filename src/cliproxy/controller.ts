@@ -1,5 +1,5 @@
 import type { ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
-import type { ProxyConnection } from '@src/cliproxy/connection'
+import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
 import type { ManagedServer, RestartReason } from '@src/cliproxy/managed/server'
 import type { UpdatePolicy } from '@src/cliproxy/managed/update-policy'
@@ -10,13 +10,13 @@ import type { QuotaReport } from '@src/cliproxy/quota/quota'
 import type { ServerMode, ServerStatus, ServerStatusSnapshot } from '@src/cliproxy/status'
 import type { Disposable, ExtensionContext, OutputChannel } from 'vscode'
 import { rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { AccountsService } from '@src/cliproxy/accounts/accounts'
 import { pinAccountsToProviders } from '@src/cliproxy/accounts/provider-prefixes'
 import { ManagementClient } from '@src/cliproxy/api/management-client'
 import { normalizeBaseUrl, SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { isSupportedVersion, MIN_CLIPROXY_VERSION, resolveVersion } from '@src/cliproxy/managed/binary'
-import { MGMT_KEY_SECRET, PORT_STATE_KEY, provisionManagedState, watchFiles } from '@src/cliproxy/managed/bootstrap'
+import { MGMT_KEY_SECRET, PORT_STATE_KEY, provisionManagedState, watchCredentialFiles } from '@src/cliproxy/managed/bootstrap'
 import { DEFAULT_HOST, DEFAULT_PORT, parseExtraConfig } from '@src/cliproxy/managed/config'
 import { releaseLease, withOperationLock } from '@src/cliproxy/managed/leases'
 import { LogTailer } from '@src/cliproxy/managed/log-tailer'
@@ -49,7 +49,7 @@ export class ServerController implements ProxyConnection {
   private logMaintenanceTimer: NodeJS.Timeout | undefined
   private bootstrapPromise: Promise<void> | undefined
   private readonly scheduleRefresh = debounce(() => void this.notifyAccountsChanged(), 750)
-  private refreshListener: ((expectedModelIds?: readonly string[]) => Promise<void>) | undefined
+  private refreshListener: ((change?: ModelListChange) => Promise<void>) | undefined
   private statusListener: ((status: ServerStatus) => void) | undefined
   private quotaListener: ((reports: QuotaReport[]) => void) | undefined
   private quotaReports: QuotaReport[] = []
@@ -70,8 +70,9 @@ export class ServerController implements ProxyConnection {
       persistOpenAICompatibility: async (providers: OpenAICompatibilityProvider[]) => this.mode() === 'managed'
         ? openAICompatibility.set(providers)
         : undefined,
-      onAccountsChanged: async (expectedModelIds) => {
-        await this.notifyAccountsChanged(expectedModelIds)
+      onAccountsChanged: async () => this.notifyAccountsChanged(),
+      onEndpointModelsChanged: (change) => {
+        void this.refreshListener?.(change).catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
       },
       antigravity: new AntigravityAccounts({
         managed: () => this.mode() === 'external' || this.paths === undefined || this.server === undefined
@@ -157,7 +158,7 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  setRefreshListener(listener: (expectedModelIds?: readonly string[]) => Promise<void>): void {
+  setRefreshListener(listener: (change?: ModelListChange) => Promise<void>): void {
     this.refreshListener = listener
   }
 
@@ -417,13 +418,11 @@ export class ServerController implements ProxyConnection {
     this.paths = state.paths
     this.server = state.server
     this.managementKey = state.managementKey
-    this.disposables.push(...watchFiles(state.paths.authDir, '*.json', () => {
+    this.disposables.push(...watchCredentialFiles(state.paths.authDir, () => {
       // Turns the Antigravity plugin off once its last account is gone, and back on when one returns.
       void this.server?.rewriteConfig().catch(error => this.output.appendLine(`Could not update the managed config: ${errorMessage(error)}`))
       this.scheduleRefresh()
     }))
-    // The server answers management writes before it reloads them, and other windows edit this config too.
-    this.disposables.push(...watchFiles(state.paths.root, basename(state.paths.configPath), () => this.scheduleRefresh()))
     this.startLogMaintenance(join(state.paths.authDir, 'logs'), join(state.paths.root, 'log-maintenance.lock'))
     if (this.logTailer === undefined) {
       this.logTailer = new LogTailer(state.paths.logPath, this.serverOutput).start()
@@ -457,9 +456,9 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  private async notifyAccountsChanged(expectedModelIds?: readonly string[]): Promise<void> {
+  private async notifyAccountsChanged(): Promise<void> {
     await this.pinAccounts()
-    await this.refreshListener?.(expectedModelIds)
+    await this.refreshListener?.()
   }
 
   async refreshModelCatalog(): Promise<void> {

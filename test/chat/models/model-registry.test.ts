@@ -104,10 +104,35 @@ describe('model registry', () => {
         owned_by: 'openai',
       }))
 
-    const models = await registry.forceRefresh(false, ['codegate/gpt-5.6-sol'])
+    const models = await registry.forceRefresh(false, { added: ['codegate/gpt-5.6-sol'], removed: [] })
 
     expect(models.map(model => model.proxyModelId)).toContain('codegate/gpt-5.6-sol')
     expect(clientMocks.discover).toHaveBeenCalledTimes(2)
+  })
+
+  it('updates the picker when the proxy stops returning a removed model', async () => {
+    const registry = createRegistry('secret')
+    const previous = discovery()
+    clientMocks.discover.mockResolvedValueOnce(previous).mockResolvedValueOnce(previous).mockResolvedValueOnce({ available: [], metadata: [] })
+    await registry.refresh(false)
+    const changed = vi.fn()
+    registry.onDidChange(changed)
+
+    await registry.forceRefresh(false, { added: [], removed: [previous.available[0]!.id] })
+
+    expect(registry.snapshot()).toEqual([])
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(clientMocks.discover).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not retry a new model that is present but hidden from the picker', async () => {
+    const registry = createRegistry('secret')
+    const result = discovery()
+    const id = result.available[0]!.id
+    clientMocks.discover.mockResolvedValueOnce({ ...result, metadata: [{ slug: id, visibility: 'hide' }] })
+
+    await expect(registry.forceRefresh(false, { added: [id], removed: [] })).resolves.toEqual([])
+    expect(clientMocks.discover).toHaveBeenCalledTimes(1)
   })
 
   it('logs collisions only when they enter the current collision set', async () => {

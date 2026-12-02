@@ -1,6 +1,6 @@
 import type { ProviderModel } from '@src/chat/models/model'
 import type { CredentialStore } from '@src/cliproxy/configuration/credentials'
-import type { ProxyConnection } from '@src/cliproxy/connection'
+import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { CancellationToken, Event, OutputChannel } from 'vscode'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { mapProxyModels } from '@src/chat/models/model'
@@ -20,14 +20,20 @@ const REFRESH_TTL_MS = 15_000
 const MODEL_READY_POLL_MS = 50
 const MODEL_READY_TIMEOUT_MS = 5_000
 
+interface ModelSnapshot {
+  models: ProviderModel[]
+  availableIds?: Set<string>
+}
+
 export class ModelRegistry {
   private readonly changeEmitter = new EventEmitter<void>()
   private cachedModels: ProviderModel[] = []
   private cachedFingerprint = ''
+  private generation = 0
   private readonly loggedSkips = new Set<string>()
   private previousCollisions = new Set<string>()
   private lastRefreshAt = 0
-  private refreshPromise: Promise<ProviderModel[]> | undefined
+  private refreshPromise: Promise<ModelSnapshot> | undefined
 
   readonly onDidChange: Event<void> = this.changeEmitter.event
 
@@ -39,6 +45,7 @@ export class ModelRegistry {
   ) {}
 
   dispose(): void {
+    this.generation++
     this.changeEmitter.dispose()
   }
 
@@ -47,6 +54,7 @@ export class ModelRegistry {
   }
 
   reset(): void {
+    this.generation++
     this.cachedModels = []
     this.cachedFingerprint = ''
     this.previousCollisions.clear()
@@ -55,48 +63,50 @@ export class ModelRegistry {
   }
 
   async refresh(interactive: boolean, token?: CancellationToken): Promise<ProviderModel[]> {
-    if (this.refreshPromise !== undefined)
-      return this.refreshPromise
-    if (Date.now() - this.lastRefreshAt < REFRESH_TTL_MS)
+    if (!this.refreshPromise && Date.now() - this.lastRefreshAt < REFRESH_TTL_MS)
       return this.cachedModels
+    return (await this.discover(interactive, token)).models
+  }
 
-    this.refreshPromise = this.discoverModels(interactive, token).finally(() => {
+  private async discover(interactive: boolean, token?: CancellationToken): Promise<ModelSnapshot> {
+    this.refreshPromise ??= this.discoverModels(interactive, token).finally(() => {
       this.refreshPromise = undefined
     })
     return this.refreshPromise
   }
 
-  async forceRefresh(interactive = true, expectedProxyModelIds: readonly string[] = []): Promise<ProviderModel[]> {
-    const expected = new Set(expectedProxyModelIds)
+  async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
+    if (!change)
+      return (await this.refreshNow(interactive)).models
+    const generation = this.generation
     const deadline = Date.now() + MODEL_READY_TIMEOUT_MS
-    while (true) {
-      const models = await this.refreshNow(interactive)
-      const missing = [...expected].filter(id => !models.some(model => model.proxyModelId === id))
-      if (missing.length === 0)
+    do {
+      const { models, availableIds: ids } = await this.refreshNow(interactive)
+      if (!ids || (change.added.every(id => ids.has(id)) && change.removed.every(id => !ids.has(id))))
         return models
       if (Date.now() >= deadline) {
-        this.output.appendLine(`Timed out waiting for CLIProxyAPI models: ${missing.join(', ')}.`)
-        return models
+        this.output.appendLine('Timed out waiting for CLIProxyAPI to apply the endpoint model change.')
+        break
       }
-      interactive = false
       await sleep(MODEL_READY_POLL_MS)
-    }
+    } while (this.generation === generation)
+    return this.cachedModels
   }
 
-  private async refreshNow(interactive: boolean): Promise<ProviderModel[]> {
+  private async refreshNow(interactive: boolean): Promise<ModelSnapshot> {
     if (this.refreshPromise !== undefined)
       await this.refreshPromise
     this.lastRefreshAt = 0
-    return this.refresh(interactive)
+    return this.discover(interactive)
   }
 
-  private async discoverModels(interactive: boolean, token?: CancellationToken): Promise<ProviderModel[]> {
+  private async discoverModels(interactive: boolean, token?: CancellationToken): Promise<ModelSnapshot> {
     await this.connection.ensureReady()
     let apiKey = await this.credentials.get()
     if (apiKey === undefined && interactive)
       apiKey = await this.hooks.acquireApiKey()
     if (apiKey === undefined)
-      return []
+      return { models: [] }
 
     const controller = new AbortController()
     const cancellation = token?.onCancellationRequested(() => controller.abort())
@@ -134,7 +144,7 @@ export class ModelRegistry {
       }
       this.lastRefreshAt = Date.now()
       this.hooks.onCredentialsAccepted()
-      return this.cachedModels
+      return { models: this.cachedModels, availableIds: new Set(discovery.available.map(model => model.id)) }
     }
     catch (error) {
       this.output.appendLine(`Model discovery failed: ${errorMessage(error)}`)
@@ -142,7 +152,7 @@ export class ModelRegistry {
         this.hooks.onCredentialsRejected()
       else if (interactive)
         void window.showErrorMessage(`CLIProxyAPI model discovery failed: ${errorMessage(error)}`)
-      return this.cachedModels
+      return { models: this.cachedModels }
     }
     finally {
       cancellation?.dispose()

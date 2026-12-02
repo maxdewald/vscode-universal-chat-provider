@@ -1,6 +1,6 @@
 import type { ProviderModel } from '@src/chat/models/model'
 import type { CompletionDeps } from '@src/chat/requests/completion'
-import type { ProxyConnection } from '@src/cliproxy/connection'
+import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { QuotaReport } from '@src/cliproxy/quota/quota'
 import type {
   CancellationToken,
@@ -257,8 +257,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     return this.registry.refresh(interactive, token)
   }
 
-  async forceRefresh(interactive = true, expectedProxyModelIds: readonly string[] = []): Promise<ProviderModel[]> {
-    return this.registry.forceRefresh(interactive, expectedProxyModelIds)
+  async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
+    return this.registry.forceRefresh(interactive, change)
   }
 
   async configure(): Promise<void> {

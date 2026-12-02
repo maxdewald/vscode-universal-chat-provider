@@ -32,8 +32,8 @@ export function activate(context: ExtensionContext): void {
     renderStatusBar()
     void controller!.refreshQuotas()
   }
-  controller.setRefreshListener(async (expectedModelIds) => {
-    await provider?.forceRefresh(false, expectedModelIds)
+  controller.setRefreshListener(async (change) => {
+    await provider?.forceRefresh(false, change)
   })
   controller.setStatusListener((status) => {
     lastStatus = status

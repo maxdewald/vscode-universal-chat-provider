@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { provisionManagedState, watchFiles } from '@src/cliproxy/managed/bootstrap'
+import { provisionManagedState, watchCredentialFiles } from '@src/cliproxy/managed/bootstrap'
 import { managedPaths } from '@src/cliproxy/managed/config'
 import { describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
@@ -10,7 +10,7 @@ const makeTempDirectory = useTempDirectories()
 
 describe('managed bootstrap', () => {
   it('watches only top-level credential files', () => {
-    const disposables = watchFiles('/tmp/auth', '*.json', vi.fn())
+    const disposables = watchCredentialFiles('/tmp/auth', vi.fn())
     const pattern = workspace.createFileSystemWatcher.mock.calls[0]?.[0] as { pattern?: string } | undefined
 
     expect(pattern?.pattern).toBe('*.json')

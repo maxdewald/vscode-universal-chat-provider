@@ -79,8 +79,8 @@ export async function provisionManagedState(options: ProvisionOptions): Promise<
   return { paths, server, managementKey }
 }
 
-export function watchFiles(directory: string, glob: string, onChange: () => void): Disposable[] {
-  const watcher = workspace.createFileSystemWatcher(new RelativePattern(Uri.file(directory), glob))
+export function watchCredentialFiles(authDir: string, onChange: () => void): Disposable[] {
+  const watcher = workspace.createFileSystemWatcher(new RelativePattern(Uri.file(authDir), '*.json'))
   return [
     watcher,
     watcher.onDidCreate(onChange),
