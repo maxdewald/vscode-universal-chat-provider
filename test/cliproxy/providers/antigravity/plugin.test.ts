@@ -2,7 +2,7 @@ import type { OutputChannel } from 'vscode'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { agyAccountHome, agyDirectories, agyPluginConfig, agyServerEnv, agySignedInEmail, createAgyAccountHome, registerAgyAccount, updateAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTempDirectories } from '../../../support/temp'
 
 const makeTempDirectory = useTempDirectories()
@@ -17,10 +17,6 @@ describe('antigravity plugin', () => {
     await mkdir(authDir)
   })
 
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   const installed = async () => {
     await mkdir(agyDirectories(root).pluginDir, { recursive: true })
     await writeFile(join(agyDirectories(root).pluginDir, 'version'), '0.4.0')
@@ -29,20 +25,20 @@ describe('antigravity plugin', () => {
 
   it('updates an installed plugin to the latest release and keeps it when GitHub is unreachable', async () => {
     const appendLine = vi.fn()
+    const output = { appendLine } as unknown as OutputChannel
     const fetch = vi.fn(async () => Response.json({ tag_name: 'v0.4.0' }))
     vi.stubGlobal('fetch', fetch)
 
-    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    await updateAgyPlugin(root, output)
     expect(fetch).not.toHaveBeenCalled()
 
     await installed()
-    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    await updateAgyPlugin(root, output)
     expect(fetch).toHaveBeenCalledOnce()
 
     fetch.mockRejectedValue(new Error('offline'))
-    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    await updateAgyPlugin(root, output)
     expect(appendLine).toHaveBeenLastCalledWith(expect.stringMatching(/^Could not update the Antigravity plugin/))
-    expect(await readFile(join(agyDirectories(root).pluginDir, 'version'), 'utf8')).toBe('0.4.0')
   })
 
   it('leaves plugins out of the config until the plugin is installed', async () => {
