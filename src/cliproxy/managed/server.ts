@@ -9,7 +9,7 @@ import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
 import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
 import { claimRequestLease, hasActiveRequestLeases, readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
-import { agyServerEnv } from '@src/cliproxy/providers/antigravity/plugin'
+import { agyServerEnv, updateAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { kyFetch } from '@src/shared/kyFetch'
 import getPort from 'get-port'
@@ -224,6 +224,7 @@ export class ManagedServer {
     })
     this.version = version
 
+    await updateAgyPlugin(this.deps.paths.root, this.deps.output)
     const port = await getPort({ port: preferred, host: this.deps.host })
     await this.spawnServer(binaryPath, port)
     await waitForHealthz(this.deps.host, port, signal)

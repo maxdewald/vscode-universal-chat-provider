@@ -1,7 +1,8 @@
+import type { OutputChannel } from 'vscode'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { agyAccountHome, agyDirectories, agyPluginConfig, agyServerEnv, agySignedInEmail, createAgyAccountHome, registerAgyAccount } from '@src/cliproxy/providers/antigravity/plugin'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { agyAccountHome, agyDirectories, agyPluginConfig, agyServerEnv, agySignedInEmail, createAgyAccountHome, registerAgyAccount, updateAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTempDirectories } from '../../../support/temp'
 
 const makeTempDirectory = useTempDirectories()
@@ -16,11 +17,33 @@ describe('antigravity plugin', () => {
     await mkdir(authDir)
   })
 
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   const installed = async () => {
     await mkdir(agyDirectories(root).pluginDir, { recursive: true })
     await writeFile(join(agyDirectories(root).pluginDir, 'version'), '0.4.0')
   }
   const enabled = async () => ((await agyPluginConfig(root, authDir))?.['configs'] as Record<string, { enabled: boolean }>)['cliproxy-antigravity']!.enabled
+
+  it('updates an installed plugin to the latest release and keeps it when GitHub is unreachable', async () => {
+    const appendLine = vi.fn()
+    const fetch = vi.fn(async () => Response.json({ tag_name: 'v0.4.0' }))
+    vi.stubGlobal('fetch', fetch)
+
+    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    expect(fetch).not.toHaveBeenCalled()
+
+    await installed()
+    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    expect(fetch).toHaveBeenCalledOnce()
+
+    fetch.mockRejectedValue(new Error('offline'))
+    await updateAgyPlugin(root, { appendLine } as unknown as OutputChannel)
+    expect(appendLine).toHaveBeenLastCalledWith(expect.stringMatching(/^Could not update the Antigravity plugin/))
+    expect(await readFile(join(agyDirectories(root).pluginDir, 'version'), 'utf8')).toBe('0.4.0')
+  })
 
   it('leaves plugins out of the config until the plugin is installed', async () => {
     expect(await agyPluginConfig(root, authDir)).toBeUndefined()

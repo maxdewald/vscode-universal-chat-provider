@@ -5,9 +5,10 @@ import { basename, isAbsolute, join, relative } from 'node:path'
 import { Type } from '@sinclair/typebox'
 import { normalizeVersion } from '@src/cliproxy/managed/binary'
 import { githubFetch, installReleaseAsset } from '@src/cliproxy/managed/github-release'
+import { errorMessage } from '@src/shared/errors'
 import { asJsonValue } from '@src/shared/json'
 
-// Temporarily use fork until adeebahmad01/cliproxy-antigravity#50 is released.
+// Temporarily use fork until adeebahmad01/cliproxy-antigravity#50 and #54 are released.
 const REPO = 'maxdewald/cliproxy-antigravity'
 
 const AuthFileSchema = Type.Object({
@@ -57,6 +58,14 @@ export async function installAgyPlugin(root: string, output: OutputChannel, sign
   await installReleaseAsset(REPO, version, assetName, pluginDir, signal)
   await writeFile(versionFile(root), version)
   output.appendLine(`Installed the Antigravity plugin ${version}.`)
+}
+
+// CLIProxyAPI loads the plugin only at startup, so an installed plugin is updated right before the server starts.
+export async function updateAgyPlugin(root: string, output: OutputChannel): Promise<void> {
+  if (await readFile(versionFile(root), 'utf8').then(() => false, () => true))
+    return
+  await installAgyPlugin(root, output, AbortSignal.timeout(15_000))
+    .catch(error => output.appendLine(`Could not update the Antigravity plugin: ${errorMessage(error)}`))
 }
 
 // The marker keeps the plugin from adding its own auth file for the home while the user is still signing in.
