@@ -6,18 +6,17 @@ import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
 import type { BeforeErrorHook, KyInstance } from 'ky'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
-import { codexCitations } from '@src/cliproxy/api/codex-citations'
+import { citations } from '@src/cliproxy/api/citations'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import {
-  emitWebSearchStep,
   streamErrorMessage,
   StreamEventSchema,
   StreamItemSchema,
   streamKey,
   StreamResponseSchema,
   textPartBuffer,
-  thinkingSectionEmitter,
   toolCallAssembler,
+  webSearchStepLabel,
 } from '@src/cliproxy/api/responses-stream'
 import { asJsonValue, asValue } from '@src/shared/json'
 import { kyFetch } from '@src/shared/kyFetch'
@@ -31,7 +30,8 @@ export interface DiscoveryResult {
 
 export interface StreamCallbacks {
   onText: (delta: string) => void
-  onThinking?: (delta: string) => void
+  // VS Code merges adjacent untimed thinking parts even across ids; an empty delta ends a block.
+  onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
 }
@@ -73,12 +73,12 @@ function retryAfterMs(header: string | null): number | undefined {
 }
 
 export class CLIProxyClient {
-  private readonly fetcher: KyInstance
+  private readonly http: KyInstance
 
   constructor(baseUrl: string, apiKey: string) {
     // ponytail: retry:0/timeout:false keep the old raw-fetch behavior (streaming must
     // not time out); ky folds away the auth header, base url, and !ok error parsing.
-    this.fetcher = kyFetch.extend({
+    this.http = kyFetch.extend({
       prefix: baseUrl,
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       retry: 0,
@@ -89,8 +89,8 @@ export class CLIProxyClient {
 
   async discover(signal?: AbortSignal): Promise<DiscoveryResult> {
     const [available, metadata] = await Promise.all([
-      this.fetcher.get('/v1/models', { signal: signal ?? null }).json().then(payload => asValue(ModelsListSchema, payload)?.data ?? []),
-      this.fetcher.get('/v1/models?client_version=0.156.1', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
+      this.http.get('/v1/models', { signal: signal ?? null }).json().then(payload => asValue(ModelsListSchema, payload)?.data ?? []),
+      this.http.get('/v1/models?client_version=0.156.1', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
     ])
     return { available, metadata }
   }
@@ -100,16 +100,29 @@ export class CLIProxyClient {
     callbacks: StreamCallbacks,
     signal: AbortSignal,
   ): Promise<void> {
-    const response = await this.fetcher.post('/v1/responses', {
+    const response = await this.http.post('/v1/responses', {
       json: body,
       signal,
     })
     if (!response.body)
       throw new Error('CLIProxyAPI returned an empty streaming response.')
 
-    const text = textPartBuffer(callbacks.onText, codexCitations)
-    const thinking = thinkingSectionEmitter(callbacks.onThinking)
-    const tools = toolCallAssembler(callbacks.onToolCall)
+    let thinkingId: string | undefined
+    let lastThinkingKey: string | undefined
+    const endThinking = (): void => {
+      if (thinkingId !== undefined)
+        callbacks.onThinking?.('', thinkingId)
+      thinkingId = undefined
+      lastThinkingKey = undefined
+    }
+    const text = textPartBuffer((delta) => {
+      endThinking()
+      callbacks.onText(delta)
+    }, citations)
+    const tools = toolCallAssembler((callId, name, input) => {
+      endThinking()
+      callbacks.onToolCall(callId, name, input)
+    })
 
     const events = response.body
       .pipeThrough(new TextDecoderStream())
@@ -130,14 +143,13 @@ export class CLIProxyClient {
           text.end(streamKey(payload, undefined, payload.content_index ?? 0), payload.part)
         }
         else if (type === 'response.reasoning_summary_text.delta' || type === 'response.reasoning_text.delta') {
-          thinking.push(payload.delta ?? '')
-        }
-        else if (
-          type === 'response.reasoning_summary_text.done'
-          || type === 'response.reasoning_summary_part.done'
-          || type === 'response.reasoning_text.done'
-        ) {
-          thinking.end()
+          if (payload.delta !== undefined && payload.delta.length > 0) {
+            const key = streamKey(payload, undefined, payload.summary_index ?? payload.content_index ?? 0)
+            thinkingId ??= key
+            const separator = lastThinkingKey !== undefined && lastThinkingKey !== key ? '\n\n' : ''
+            callbacks.onThinking?.(separator + payload.delta, thinkingId)
+            lastThinkingKey = key
+          }
         }
         else if (type === 'response.output_item.added') {
           const item = asValue(StreamItemSchema, payload.item)
@@ -153,7 +165,10 @@ export class CLIProxyClient {
             tools.end(streamKey(payload, item), item)
           }
           else if (item?.type === 'web_search_call') {
-            emitWebSearchStep(item.action, callbacks.onThinking)
+            endThinking()
+            thinkingId = streamKey(payload, item)
+            callbacks.onThinking?.(webSearchStepLabel(item.action), thinkingId)
+            endThinking()
           }
           else if (item?.type === 'message') {
             item.content?.forEach((content, contentIndex) => {
@@ -184,7 +199,7 @@ export class CLIProxyClient {
       }
     }
     finally {
-      thinking.end()
+      endThinking()
       text.flush()
     }
   }

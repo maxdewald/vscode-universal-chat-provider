@@ -3,14 +3,16 @@ import type { ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
 import type { ManagedServer, RestartReason } from '@src/cliproxy/managed/server'
 import type { UpdatePolicy } from '@src/cliproxy/managed/update-policy'
-import type { ClaudeResetOption } from '@src/cliproxy/quota/claude-resets'
-import type { CodexResetOption, ResetOutcome } from '@src/cliproxy/quota/codex-resets'
+import type { ClaudeResetOption } from '@src/cliproxy/providers/claude/resets'
+import type { CodexResetOption } from '@src/cliproxy/providers/codex/resets'
+import type { ResetOutcome } from '@src/cliproxy/providers/resets'
 import type { QuotaReport } from '@src/cliproxy/quota/quota'
 import type { ServerMode, ServerStatus, ServerStatusSnapshot } from '@src/cliproxy/status'
 import type { Disposable, ExtensionContext, OutputChannel } from 'vscode'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AccountsService } from '@src/cliproxy/accounts/accounts'
+import { pinAccountsToProviders } from '@src/cliproxy/accounts/provider-prefixes'
 import { ManagementClient } from '@src/cliproxy/api/management-client'
 import { normalizeBaseUrl, SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { isSupportedVersion, MIN_CLIPROXY_VERSION, resolveVersion } from '@src/cliproxy/managed/binary'
@@ -21,9 +23,10 @@ import { LogTailer } from '@src/cliproxy/managed/log-tailer'
 import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibility-store'
 import { maintainRequestLogs } from '@src/cliproxy/managed/request-log-maintenance'
 import { pickUpdate } from '@src/cliproxy/managed/update-policy'
-import { claimClaudeReset, listClaudeResets } from '@src/cliproxy/quota/claude-resets'
-import { claimCodexReset, listCodexResets } from '@src/cliproxy/quota/codex-resets'
-import { fetchQuotas, quotaProviderForModel } from '@src/cliproxy/quota/quota'
+import { AntigravityAccounts } from '@src/cliproxy/providers/antigravity/accounts'
+import { claimClaudeReset, listClaudeResets } from '@src/cliproxy/providers/claude/resets'
+import { claimCodexReset, listCodexResets } from '@src/cliproxy/providers/codex/resets'
+import { fetchQuotas } from '@src/cliproxy/quota/quota'
 import { countAccounts } from '@src/cliproxy/status'
 import { errorMessage } from '@src/shared/errors'
 import { debounce } from 'moderndash'
@@ -35,8 +38,6 @@ import {
 } from 'vscode'
 
 export type { ServerMode, ServerStatus, ServerStatusSnapshot } from '@src/cliproxy/status'
-
-const QUOTA_REFRESH_INTERVAL_MS = 180_000
 
 export class ServerController implements ProxyConnection {
   private readonly disposables: Disposable[] = []
@@ -52,9 +53,7 @@ export class ServerController implements ProxyConnection {
   private statusListener: ((status: ServerStatus) => void) | undefined
   private quotaListener: ((reports: QuotaReport[]) => void) | undefined
   private quotaReports: QuotaReport[] = []
-  private activeQuotaProvider: QuotaReport['provider'] | undefined
-  private lastQuotaRefresh = new Map<QuotaReport['provider'], number>()
-  private quotaBackoff = new Map<string, number>()
+  private quotaNextFetch = new Map<string, number>()
   private lastStatus: ServerStatus = 'starting'
   private updateCheckStarted = false
 
@@ -74,6 +73,13 @@ export class ServerController implements ProxyConnection {
       onAccountsChanged: async (expectedModelIds) => {
         await this.notifyAccountsChanged(expectedModelIds)
       },
+      antigravity: new AntigravityAccounts({
+        managed: () => this.mode() === 'external' || this.paths === undefined || this.server === undefined
+          ? undefined
+          : { root: this.paths.root, authDir: this.paths.authDir },
+        onAccountsChanged: async () => this.notifyAccountsChanged(),
+        output,
+      }),
     })
     this.disposables.push(workspace.onDidChangeConfiguration((event) => {
       const managedConfigChanged = event.affectsConfiguration('universalChatProvider.server.extraConfig')
@@ -138,7 +144,10 @@ export class ServerController implements ProxyConnection {
       await this.bootstrap()
       await this.server!.ensureRunning()
       this.setStatus('running')
+      if (!alreadyUp)
+        await this.pinAccounts()
       void this.accounts.maybePromptLogin()
+      void this.accounts.maybeWarnLegacyAntigravity()
       void this.applyPendingUpdateWhenIdle()
       void this.maybeUpdateOnStartup()
     }
@@ -158,11 +167,6 @@ export class ServerController implements ProxyConnection {
 
   setQuotaListener(listener: (reports: QuotaReport[]) => void): void {
     this.quotaListener = listener
-  }
-
-  scheduleQuotaRefresh(model: { proxyOwner: string }): void {
-    this.activeQuotaProvider = quotaProviderForModel(model)
-    void this.refreshQuotas()
   }
 
   async login(): Promise<void> {
@@ -205,8 +209,10 @@ export class ServerController implements ProxyConnection {
     if (management === undefined)
       return 'failed'
     const outcome = await claim(new ManagementClient(management.baseUrl, management.key), option, requestId)
-    if (outcome !== 'failed')
+    if (outcome !== 'failed') {
+      this.quotaNextFetch.clear()
       await this.refreshQuotas()
+    }
     return outcome
   }
 
@@ -411,7 +417,11 @@ export class ServerController implements ProxyConnection {
     this.paths = state.paths
     this.server = state.server
     this.managementKey = state.managementKey
-    this.disposables.push(...watchCredentialFiles(state.paths.authDir, () => this.scheduleRefresh()))
+    this.disposables.push(...watchCredentialFiles(state.paths.authDir, () => {
+      // Turns the Antigravity plugin off once its last account is gone, and back on when one returns.
+      void this.server?.rewriteConfig().catch(error => this.output.appendLine(`Could not update the managed config: ${errorMessage(error)}`))
+      this.scheduleRefresh()
+    }))
     this.startLogMaintenance(join(state.paths.authDir, 'logs'), join(state.paths.root, 'log-maintenance.lock'))
     if (this.logTailer === undefined) {
       this.logTailer = new LogTailer(state.paths.logPath, this.serverOutput).start()
@@ -446,6 +456,7 @@ export class ServerController implements ProxyConnection {
   }
 
   private async notifyAccountsChanged(expectedModelIds?: readonly string[]): Promise<void> {
+    await this.pinAccounts()
     await this.refreshListener?.(expectedModelIds)
   }
 
@@ -461,42 +472,44 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  async refreshQuotas(): Promise<void> {
-    const provider = this.activeQuotaProvider
-    if (this.quotaListener === undefined)
-      return
-    if (provider !== undefined) {
-      const lastRefresh = this.lastQuotaRefresh.get(provider)
-      if (lastRefresh !== undefined && Date.now() - lastRefresh < QUOTA_REFRESH_INTERVAL_MS)
-        return
-      // Claimed before awaiting so a concurrent call is gated by the same window.
-      this.lastQuotaRefresh.set(provider, Date.now())
+  private async pinAccounts(): Promise<void> {
+    const management = this.mode() === 'managed' ? this.currentManagement() : undefined
+    if (management !== undefined) {
+      await pinAccountsToProviders(new ManagementClient(management.baseUrl, management.key), message => this.output.appendLine(message))
+        .catch(error => this.output.appendLine(`Could not pin accounts to their providers: ${errorMessage(error)}`))
     }
-    return this.performQuotaRefresh(provider)
   }
 
-  private async performQuotaRefresh(provider: QuotaReport['provider'] | undefined): Promise<void> {
+  async refreshCodexCredentials(): Promise<boolean> {
     const management = await this.managementForStatus()
-    if (management === undefined) {
-      if (provider !== undefined)
-        this.lastQuotaRefresh.delete(provider)
+    if (management === undefined)
+      return false
+    const client = new ManagementClient(management.baseUrl, management.key)
+    const files = await client.listAuthFilesRaw().catch(() => [])
+    const results = await Promise.allSettled(files.flatMap(file =>
+      (file.provider ?? file.type)?.toLowerCase() === 'codex' && file.name !== undefined ? [client.refreshAuthFile(file.name)] : []))
+    return results.some(result => result.status === 'fulfilled')
+  }
+
+  async refreshQuotas(): Promise<void> {
+    if (this.quotaListener === undefined)
       return
-    }
+    const management = await this.managementForStatus()
+    if (management === undefined)
+      return
     try {
       const reports = await fetchQuotas(
         new ManagementClient(management.baseUrl, management.key),
         undefined,
-        this.quotaBackoff,
-        provider,
+        this.quotaNextFetch,
+        this.quotaReports,
       )
       for (const report of reports) {
         if (report.error !== undefined)
           this.output.appendLine(`Quota fetch failed for ${report.provider}${report.account === undefined ? '' : ` (${report.account.label})`}: ${report.error}`)
       }
-      this.quotaReports = provider === undefined
-        ? reports
-        : [...this.quotaReports.filter(report => report.provider !== provider), ...reports]
-      this.quotaListener?.(this.quotaReports)
+      this.quotaReports = reports
+      this.quotaListener?.(reports)
     }
     catch (error) {
       this.output.appendLine(`Quota refresh failed: ${errorMessage(error)}`)

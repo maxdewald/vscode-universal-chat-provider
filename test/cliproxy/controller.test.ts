@@ -338,7 +338,7 @@ describe('server controller lifecycle', () => {
 
     const expectedModelIds = ['codegate/gpt-5.6-sol']
     const changed = accounts.deps.onAccountsChanged(expectedModelIds)
-    expect(refresh).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
     expect(refresh).toHaveBeenCalledWith(expectedModelIds)
     let completed = false
     void changed.then(() => completed = true)
@@ -351,7 +351,7 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
-  it('refreshes only the active model provider at most once every three minutes', async () => {
+  it('l', async () => {
     vi.useFakeTimers({ now: new Date('2026-07-30T12:00:00Z') })
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setQuotaListener(vi.fn())
@@ -361,27 +361,32 @@ describe('server controller lifecycle', () => {
       { name: 'codex.json', provider: 'codex', auth_index: 'c1' },
       { name: 'claude.json', provider: 'claude', auth_index: 'a1' },
     ])
-    const apiCall = vi.spyOn(ManagementClient.prototype, 'apiCall').mockResolvedValue({
-      statusCode: 200,
-      header: {},
-      body: JSON.stringify({ rate_limit: {} }),
-    })
+    const callAs = vi.spyOn(ManagementClient.prototype, 'callAs').mockResolvedValue(JSON.stringify({ rate_limit: {} }))
 
-    controller.scheduleQuotaRefresh({ proxyOwner: 'openai' })
-    await vi.waitFor(() => expect(apiCall).toHaveBeenCalledTimes(1))
-    expect(apiCall.mock.calls[0]?.[0].url).toContain('wham/usage')
+    await controller.refreshQuotas()
+    expect(callAs).toHaveBeenCalledTimes(2)
 
-    controller.scheduleQuotaRefresh({ proxyOwner: 'openai' })
-    await Promise.resolve()
-    expect(apiCall).toHaveBeenCalledTimes(1)
+    await controller.refreshQuotas()
+    expect(callAs).toHaveBeenCalledTimes(2)
 
-    controller.scheduleQuotaRefresh({ proxyOwner: 'anthropic' })
-    await vi.waitFor(() => expect(apiCall).toHaveBeenCalledTimes(2))
-    expect(apiCall.mock.calls[1]?.[0].url).toContain('oauth/usage')
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await controller.refreshQuotas()
+    expect(callAs).toHaveBeenCalledTimes(4)
+    controller.dispose()
+  })
 
-    await vi.advanceTimersByTimeAsync(180_000)
-    controller.scheduleQuotaRefresh({ proxyOwner: 'openai' })
-    await vi.waitFor(() => expect(apiCall).toHaveBeenCalledTimes(3))
+  it('force-refreshes only Codex credentials', async () => {
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
+      .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+      { name: 'codex.json', provider: 'codex' },
+      { name: 'claude.json', provider: 'claude' },
+    ])
+    const refresh = vi.spyOn(ManagementClient.prototype, 'refreshAuthFile').mockResolvedValue()
+
+    await expect(controller.refreshCodexCredentials()).resolves.toBe(true)
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('codex.json')
     controller.dispose()
   })
 
@@ -395,11 +400,7 @@ describe('server controller lifecycle', () => {
       { name: 'codex.json', provider: 'codex', auth_index: 'c1' },
       { name: 'claude.json', provider: 'claude', auth_index: 'a1' },
     ])
-    vi.spyOn(ManagementClient.prototype, 'apiCall').mockResolvedValue({
-      statusCode: 200,
-      header: {},
-      body: JSON.stringify({ rate_limit: {} }),
-    })
+    vi.spyOn(ManagementClient.prototype, 'callAs').mockResolvedValue(JSON.stringify({ rate_limit: {} }))
 
     await controller.refreshQuotas()
 

@@ -22,6 +22,7 @@ import { estimateTokens } from '@src/chat/requests/estimate'
 import { buildRequest } from '@src/chat/requests/request-builder'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
+import { runMigrations } from '@src/migrations/index'
 import { errorMessage } from '@src/shared/errors'
 import * as vscode from 'vscode'
 import {
@@ -43,7 +44,7 @@ export function utilityModelId(modelId: string, effort: string): string {
 }
 
 // Not yet in the published @types/vscode this project pins; present at runtime in Copilot Chat.
-const LanguageModelThinkingPart = (vscode as Record<string, unknown>)['LanguageModelThinkingPart'] as new (value: string) => LanguageModelResponsePart
+const LanguageModelThinkingPart = (vscode as Record<string, unknown>)['LanguageModelThinkingPart'] as new (value: string, id?: string) => LanguageModelResponsePart
 
 export class UniversalChatProvider implements LanguageModelChatProvider<ProviderModel> {
   private readonly credentials: CredentialStore
@@ -54,7 +55,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   private readonly disposables: vscode.Disposable[] = []
   private quotaReports: QuotaReport[] = []
   private lastUsedModel: { proxyModelId: string, proxyOwner: string, name: string } | undefined
-  onActivity: ((model: { proxyOwner: string }) => void) | undefined
+  onActivity: ((model: ProviderModel, foreground: boolean) => void) | undefined
 
   constructor(
     context: ExtensionContext,
@@ -71,7 +72,13 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     this.credentialFlows = new CredentialFlows(this.credentials, this.registry)
     this.cacheMetrics = new CacheMetricsTracker(context, output)
     this.disposables.push(
-      this.registry.onDidChange(() => this.modelsChanged.fire()),
+      this.registry.onDidChange(() => {
+        // Antigravity CLI models are unprefixed by design, so they never hold the migration back.
+        const proxyModelIds = this.registry.snapshot().filter(model => model.proxyOwner !== 'google-antigravity-cli').map(model => model.proxyModelId)
+        void runMigrations(context.globalState, { proxyModelIds }, message => output.appendLine(message))
+          .catch(error => output.appendLine(`Migrations failed: ${errorMessage(error)}`))
+        this.modelsChanged.fire()
+      }),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (UTILITY_SETTINGS.some(setting => event.affectsConfiguration(`chat.${setting}`)))
           this.modelsChanged.fire()
@@ -84,15 +91,11 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   readonly onDidChangeLanguageModelChatInformation = this.modelsChanged.event
 
   setQuotas(reports: QuotaReport[]): void {
-    // Claude's usage endpoint intermittently 401s; keep the last good value per account so a
-    // transient failure doesn't blank the menu. Other providers always take the fresh report.
-    const previousClaude = this.quotaReports.filter(report => report.provider === 'claude')
-    this.quotaReports = reports.map((report) => {
-      if (report.provider !== 'claude' || hasQuota(report))
-        return report
-      const previous = previousClaude.find(prev => prev.account?.authIndex === report.account?.authIndex && hasQuota(prev))
-      return previous ?? report
-    })
+    this.quotaReports = reports
+  }
+
+  fastModel(model: ProviderModel): ProviderModel | undefined {
+    return this.registry.snapshot().find(candidate => candidate.id === `${model.id}:fast`)
   }
 
   currentModelQuota(): { name: string, remainingPercent: number } | undefined {
@@ -104,7 +107,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
 
   quotaSections(): Array<{ title: string, entries: Array<{ name: string, remainingPercent: number | undefined, balance?: { amount: number, currency: string, suffix: 'left' | 'used' }, resetsAt?: number }> }> {
     const sections: Array<{ title: string, entries: Array<{ name: string, remainingPercent: number | undefined, balance?: { amount: number, currency: string, suffix: 'left' | 'used' }, resetsAt?: number }> }> = []
-    for (const [provider, title] of [['codex', 'Codex'], ['claude', 'Claude'], ['grok', 'Grok'], ['kimi', 'Kimi']] as const) {
+    for (const [provider, title] of [['codex', 'Codex'], ['claude', 'Claude'], ['antigravity', 'Antigravity'], ['grok', 'Grok'], ['kimi', 'Kimi']] as const) {
       const reports = this.quotaReports.filter(r => r.provider === provider)
       const multiple = reports.length > 1
       for (const report of reports) {
@@ -121,20 +124,6 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
               })),
         })
       }
-    }
-
-    const antigravity = this.quotaReports.find(report => report.provider === 'antigravity' && report.error === undefined)
-    const models = antigravity?.models
-    if (models !== undefined) {
-      const entries = this.registry.snapshot()
-        .filter(model => model.proxyOwner.toLowerCase() === 'antigravity' && models[model.proxyModelId] !== undefined)
-        .map((model) => {
-          const quota = models[model.proxyModelId]!
-          return { name: model.name, remainingPercent: quota.remainingPercent, ...(quota.resetsAt === undefined ? {} : { resetsAt: quota.resetsAt }) }
-        })
-        .sort((a, b) => (a.remainingPercent ?? 101) - (b.remainingPercent ?? 101))
-      if (entries.length > 0)
-        sections.push({ title: 'Antigravity', entries })
     }
     return sections
   }
@@ -218,8 +207,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onText: (delta) => {
             progress.report(new LanguageModelTextPart(delta))
           },
-          onThinking: (delta) => {
-            progress.report(new LanguageModelThinkingPart(delta))
+          onThinking: (delta, id) => {
+            progress.report(new LanguageModelThinkingPart(delta, id))
           },
           onToolCall: (callId, name, input) =>
             progress.report(new LanguageModelToolCallPart(callId, name, input)),
@@ -250,7 +239,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       throw plain
     }
     finally {
-      this.onActivity?.(targetModel)
+      this.onActivity?.(targetModel, !utilityRequest && compaction === undefined)
     }
   }
 
@@ -329,8 +318,4 @@ function configuredUtilityAliases(): Set<string> {
     .map(setting => chat.get<string>(setting, '').trim())
     .filter(value => value.startsWith(UCP_PREFIX) && value.includes(UTILITY_SUFFIX))
     .map(value => value.slice(UCP_PREFIX.length)))
-}
-
-function hasQuota(report: QuotaReport): boolean {
-  return report.error === undefined && (report.windows.length > 0 || Object.keys(report.models ?? {}).length > 0)
 }

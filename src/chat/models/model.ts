@@ -76,8 +76,15 @@ export interface ModelMappingOptions {
   onCollision?: (message: string) => void
 }
 
+// The managed server namespaces each account's models as `<provider>/<model>`.
+export function upstreamModelId(id: string): string {
+  return id.slice(id.indexOf('/') + 1)
+}
+
 const REASONING_NAME_SUFFIX = /\s+\((?:thinking|none|minimal|low|medium|high|extra high|xhigh|max|ultra|auto)\)$/i
-const OAUTH_OWNERS = new Set(['openai', 'anthropic', 'google', 'moonshot', 'xai', 'antigravity', 'cognition', 'meta'])
+const OAUTH_OWNERS = new Set(['openai', 'anthropic', 'google', 'moonshot', 'xai', 'antigravity', 'google-antigravity-cli', 'cognition', 'meta'])
+// The effort picker replaces these; a suffix would also override the picked effort.
+const AGY_ALIAS = /^agy\/default$|-(?:low|medium|med|high|xhigh|max)$/
 const WEB_SEARCH_TOOL_TYPES = new Set(['text', 'text_and_image'])
 const PROVIDER_ICONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/claude|anthropic/, 'chat-model-provider-claude'],
@@ -106,6 +113,7 @@ export function mapProxyModels(
   options: ModelMappingOptions,
 ): ProviderModel[] {
   const metadataById = new Map(metadata.map(model => [model.slug, model]))
+  const availableIds = new Set(available.map(model => model.id))
   const seen = new Set<string>()
   const candidates: ModelCandidate[] = []
 
@@ -114,9 +122,13 @@ export function mapProxyModels(
       continue
     seen.add(entry.id)
 
-    const oauth = entry.owned_by !== undefined && OAUTH_OWNERS.has(entry.owned_by.toLowerCase())
+    const owner = entry.owned_by?.toLowerCase()
+    // The plugin's unprefixed built-ins duplicate discovered agy/ models and only stand alone when discovery fails.
+    if (owner === 'google-antigravity-cli' && (AGY_ALIAS.test(entry.id) || availableIds.has(`agy/${entry.id}`)))
+      continue
+    const oauth = owner !== undefined && OAUTH_OWNERS.has(owner)
     const detail = oauth ? metadataById.get(entry.id) : undefined
-    if (isHiddenUpstream(detail)) {
+    if (owner === 'openai' && isHiddenInCodexCatalog(detail)) {
       options.onSkipped?.(entry.id, 'model is hidden upstream')
       continue
     }
@@ -145,7 +157,7 @@ export function mapProxyModels(
     const levels = resolveReasoning(detail, catalogModel)
     const advertisedName = detail?.display_name !== undefined && detail.display_name !== entry.id
       ? detail.display_name
-      : catalogModel?.display_name ?? humanizeModelId(entry.id)
+      : catalogModel?.display_name ?? humanizeModelId(upstreamModelId(entry.id))
     const baseName = normalizeReasoningModelName(advertisedName, levels)
     const providerName = entry.owned_by ?? catalogModel?.type ?? 'proxy'
     candidates.push({
@@ -180,11 +192,13 @@ export function mapProxyModels(
 
 // CLIProxyAPI turns service_tier=priority into Anthropic's speed=fast, so one field drives both.
 function toFastModel(model: ProviderModel, costMultiplier: number): ProviderModel {
+  // Claude subscriptions bill fast mode to usage credits only, never to plan quota.
+  const cost = model.proxyOwner === 'anthropic' ? `Usage credits, ${costMultiplier}x price` : `${costMultiplier}x usage`
   return {
     ...model,
     id: `${model.id}:fast`,
     name: `${model.name} (Fast Mode)`,
-    detail: `${costMultiplier}x usage · ${model.detail ?? formatProviderName(model.proxyOwner)}`,
+    detail: `${cost} · ${model.detail ?? formatProviderName(model.proxyOwner)}`,
     serviceTier: 'priority',
   }
 }
@@ -338,7 +352,7 @@ function resolveReasoning(
   return levels
 }
 
-function isHiddenUpstream(metadata: ProxyModelMetadata | undefined): boolean {
+function isHiddenInCodexCatalog(metadata: ProxyModelMetadata | undefined): boolean {
   return metadata?.visibility?.toLowerCase() === 'hide' || metadata?.supported_in_api === false
 }
 
@@ -390,10 +404,11 @@ function formatTokens(value: number): string {
 
 function formatProviderName(value: string): string {
   const apps: Record<string, string> = {
-    anthropic: 'Claude Code',
-    openai: 'Codex',
-    antigravity: 'Antigravity',
-    xai: 'Grok',
+    'anthropic': 'Claude Code',
+    'openai': 'Codex',
+    'antigravity': 'Antigravity',
+    'google-antigravity-cli': 'Antigravity',
+    'xai': 'Grok',
   }
   const normalized = value.trim()
   return apps[normalized.toLowerCase()]

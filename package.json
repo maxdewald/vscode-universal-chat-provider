@@ -3,7 +3,7 @@
   "name": "universal-chat-provider",
   "displayName": "Universal Chat Provider",
   "type": "module",
-  "version": "1.5.1",
+  "version": "1.12.0",
   "packageManager": "pnpm@12.6.0",
   "volta": {
     "node": "24.21.0",
@@ -44,6 +44,11 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    }
+  },
   "contributes": {
     "icons": {
       "universal-chat-provider-logo": {
@@ -62,13 +67,21 @@
           "light": "images/provider-icon-light.svg",
           "dark": "images/provider-icon-dark.svg"
         },
-        "managementCommand": "universalChatProvider.login"
+        "managementCommand": "universalChatProvider.manage"
       }
     ],
     "commands": [
       {
         "command": "universalChatProvider.manage",
-        "title": "Universal Chat Provider: Manage Provider"
+        "title": "Universal Chat Provider: Manage Provider",
+        "icon": {
+          "light": "images/provider-icon-light.svg",
+          "dark": "images/provider-icon-dark.svg"
+        }
+      },
+      {
+        "command": "universalChatProvider.manage.label",
+        "title": "Universal Chat Provider"
       },
       {
         "command": "universalChatProvider.login",
@@ -124,7 +137,18 @@
       },
       {
         "command": "universalChatProvider.dictate",
-        "title": "Universal Chat Provider: Dictate to Chat (Start/Stop)"
+        "title": "Universal Chat Provider: Dictate to Chat (Start/Stop)",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "universalChatProvider.dictate.stop",
+        "title": "Stop Dictation",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "universalChatProvider.dictate.transcribing",
+        "title": "Transcribing…",
+        "icon": "$(loading~spin)"
       },
       {
         "command": "universalChatProvider.selectMicrophone",
@@ -139,6 +163,49 @@
         "title": "Universal Chat Provider: Select Dictation Language"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "universalChatProvider.manage.label",
+          "when": "false"
+        },
+        {
+          "command": "universalChatProvider.dictate.stop",
+          "when": "false"
+        },
+        {
+          "command": "universalChatProvider.dictate.transcribing",
+          "when": "false"
+        }
+      ],
+      "chat/input/status": [
+        {
+          "command": "universalChatProvider.manage",
+          "when": "isSessionsWindow",
+          "group": "universalChatProvider@1"
+        },
+        {
+          "command": "universalChatProvider.manage.label",
+          "when": "isSessionsWindow",
+          "group": "universalChatProvider@2"
+        },
+        {
+          "command": "universalChatProvider.dictate",
+          "when": "isSessionsWindow && config.universalChatProvider.dictation.engine && universalChatProvider.dictation == idle",
+          "group": "universalChatProvider@3"
+        },
+        {
+          "command": "universalChatProvider.dictate.stop",
+          "when": "isSessionsWindow && universalChatProvider.dictation == recording",
+          "group": "universalChatProvider@3"
+        },
+        {
+          "command": "universalChatProvider.dictate.transcribing",
+          "when": "isSessionsWindow && universalChatProvider.dictation == transcribing",
+          "group": "universalChatProvider@3"
+        }
+      ]
+    },
     "configuration": [
       {
         "type": "object",
@@ -256,6 +323,12 @@
             "default": false,
             "order": 1,
             "description": "Hide older versions of a model when a newer one is available, e.g. Claude Opus 4.8 once Opus 5.5 is out."
+          },
+          "universalChatProvider.models.suggestFastMode": {
+            "type": "boolean",
+            "default": true,
+            "order": 2,
+            "description": "Suggest Fast Mode when substantial quota remains shortly before a quota reset or an unused reset credit expires."
           }
         }
       },
@@ -268,7 +341,7 @@
             "type": "string",
             "default": "",
             "order": 1,
-            "markdownDescription": "Speech-to-text via unofficial endpoints; may break. Empty is off. Codex models (`gpt-transcribe`, `gpt-live-transcribe`) are the most accurate and fastest; Gemini models such as `gemini-3-flash` work too but are slower. [$(mic) Select Engine…](command:universalChatProvider.selectDictationEngine)"
+            "markdownDescription": "Speech-to-text via unofficial endpoints; may break. Empty is off. Uses Codex transcription models (`gpt-transcribe`, `gpt-live-transcribe`). [$(mic) Select Engine…](command:universalChatProvider.selectDictationEngine)"
           },
           "universalChatProvider.dictation.microphone": {
             "type": "string",

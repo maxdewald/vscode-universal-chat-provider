@@ -35,6 +35,60 @@ describe('model mapping', () => {
     })
   })
 
+  it('keeps one Antigravity CLI model per base model with an effort picker', () => {
+    const owned_by = 'google-antigravity-cli'
+    const catalog = new Map([['gemini-3.8-flash', {
+      id: 'gemini-3.8-flash',
+      display_name: 'Gemini 3.8 Flash',
+      context_length: 1_048_576,
+      max_completion_tokens: 65_536,
+      thinking: { levels: ['low', 'medium', 'high'] },
+    }]])
+    const models = mapProxyModels(
+      ['agy/default', 'gemini-3.8-flash', 'gemini-3.8-flash-high', 'gemini-3.8-flash-low'].map(id => ({ id, owned_by })),
+      [],
+      catalog,
+      {},
+    )
+
+    expect(models).toHaveLength(1)
+    expect(models[0]).toMatchObject({ proxyModelId: 'gemini-3.8-flash', detail: 'Antigravity', reasoningLevels: ['low', 'medium', 'high'] })
+  })
+
+  it('names discovered agy/ models without duplicates or raw IDs', () => {
+    const owned_by = 'google-antigravity-cli'
+    const catalog = new Map([
+      ['gemini-3.8-flash', { id: 'gemini-3.8-flash', display_name: 'Gemini 3.8 Flash', context_length: 1_048_576, max_completion_tokens: 65_536 }],
+      ['gemini-4-hydrogen', { id: 'gemini-4-hydrogen', display_name: 'Gemini 4 Hydrogen', context_length: 1_048_576, max_completion_tokens: 65_536 }],
+    ])
+    const ids = [
+      'agy/default',
+      'gemini-3.8-flash',
+      'gemini-3.8-flash-high',
+      'agy/gemini-3.8-flash',
+      'agy/gemini-3.8-flash-low',
+      'agy/gemini-4-hydrogen',
+      'agy/gemini-4-hydrogen-high',
+      'agy/gemini-4-hydrogen-xhigh',
+      'agy/gemini-4-hydrogen-max',
+    ]
+    const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map(effort => ({ effort }))
+    const collisions: string[] = []
+    const models = mapProxyModels(
+      ids.map(id => ({ id, owned_by })),
+      ids.map(slug => ({ slug, supported_reasoning_levels: levels })),
+      catalog,
+      { onCollision: message => collisions.push(message) },
+    )
+
+    expect(collisions).toEqual([])
+    expect(models.map(model => [model.proxyModelId, model.name])).toEqual([
+      ['agy/gemini-3.8-flash', 'Gemini 3.8 Flash'],
+      ['agy/gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+    ])
+    expect(models[1]!.reasoningLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  })
+
   it('uses models.dev exclusively for OpenAI-compatible models', () => {
     const [model] = mapModels(
       [{ id: 'opencode.ai/deepseek-v4-flash', owned_by: 'opencode.ai', context_length: 272_000 }],
@@ -258,7 +312,7 @@ describe('model mapping', () => {
 
     expect(models.map(model => ({ id: model.id, detail: model.detail, serviceTier: model.serviceTier }))).toEqual([
       { id: 'claude-opus-5', detail: 'Claude Code', serviceTier: undefined },
-      { id: 'claude-opus-5:fast', detail: '2x usage · Claude Code', serviceTier: 'priority' },
+      { id: 'claude-opus-5:fast', detail: 'Usage credits, 2x price · Claude Code', serviceTier: 'priority' },
     ])
   })
 
@@ -510,6 +564,25 @@ describe('model mapping', () => {
     expect(model?.name).toBe('Mystery Model Low')
   })
 
+  it('keeps the provider prefix out of names while requests use the prefixed id', () => {
+    const models = mapProxyModels(
+      [
+        { id: 'claude/claude-sonnet-4-6', owned_by: 'anthropic', context_length: 200_000, max_completion_tokens: 64_000 },
+        { id: 'antigravity/claude-sonnet-4-6', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 },
+        { id: 'codex/mystery-model', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
+      ],
+      [{ slug: 'claude/claude-sonnet-4-6', display_name: 'Claude Sonnet 4.6' }],
+      new Map(),
+      {},
+    )
+
+    expect(models.map(model => [model.id, model.proxyModelId, model.name, model.detail])).toEqual([
+      ['antigravity/claude-sonnet-4-6', 'antigravity/claude-sonnet-4-6', 'Claude Sonnet 4 6', 'Antigravity'],
+      ['claude/claude-sonnet-4-6', 'claude/claude-sonnet-4-6', 'Claude Sonnet 4.6', 'Claude Code'],
+      ['codex/mystery-model', 'codex/mystery-model', 'Mystery Model', 'Codex'],
+    ])
+  })
+
   it('shows the CLI app in model details and tooltips', () => {
     const models = mapProxyModels(
       [
@@ -717,24 +790,28 @@ describe('model mapping', () => {
     }])
   })
 
-  it('drops models the proxy hides or excludes from the api, reporting the skip', () => {
+  it('only uses Codex catalog visibility and API support to filter Codex models', () => {
     const skipped: { id: string, reason: string }[] = []
     const models = mapProxyModels(
       [
         { id: 'listed', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
         { id: 'codex-auto-review', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
         { id: 'spark', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
+        { id: 'claude-sonnet', owned_by: 'anthropic', context_length: 200_000, max_completion_tokens: 32_000 },
+        { id: 'gemini-pro', owned_by: 'google', context_length: 200_000, max_completion_tokens: 32_000 },
       ],
       [
         { slug: 'listed', visibility: 'list', supported_in_api: true },
         { slug: 'codex-auto-review', visibility: 'hide', supported_in_api: true },
         { slug: 'spark', visibility: 'list', supported_in_api: false },
+        { slug: 'claude-sonnet', visibility: 'list', supported_in_api: false },
+        { slug: 'gemini-pro', visibility: 'hide', supported_in_api: true },
       ],
       new Map(),
       { onSkipped: (id, reason) => skipped.push({ id, reason }) },
     )
 
-    expect(models.map(model => model.id)).toEqual(['listed'])
+    expect(models.map(model => model.id)).toEqual(['claude-sonnet', 'gemini-pro', 'listed'])
     expect(skipped).toEqual([
       { id: 'codex-auto-review', reason: 'model is hidden upstream' },
       { id: 'spark', reason: 'model is hidden upstream' },

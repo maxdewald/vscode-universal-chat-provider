@@ -38,6 +38,21 @@ beforeEach(() => {
 })
 
 describe('language model provider', () => {
+  it('distinguishes foreground activity from utility and compaction requests', async () => {
+    const provider = createProvider('secret')
+    const activity = vi.fn()
+    provider.onActivity = activity
+    clientMocks.streamResponse.mockResolvedValue(undefined)
+    for (const [selected, messages, foreground] of [
+      [model(), [userTextMessage('hello')], true],
+      [{ ...model(), id: utilityModelId(model().id, 'low') }, [userTextMessage('title')], false],
+      [model(), compactionMessages(), false],
+    ] as const) {
+      await provider.provideLanguageModelChatResponse(selected, messages, options(), { report: vi.fn() }, new CancellationTokenSource().token)
+      expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ proxyModelId: selected.proxyModelId }), foreground)
+    }
+  })
+
   it('requires credentials and returns zero for cancelled token counting', async () => {
     const provider = createProvider()
     const token = new CancellationTokenSource()
@@ -66,7 +81,7 @@ describe('language model provider', () => {
   it('translates streaming callbacks into VS Code response parts and usage logs', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
-      callbacks.onThinking?.('thinking')
+      callbacks.onThinking?.('thinking', 'rs_1:0')
       callbacks.onText('text')
       callbacks.onToolCall('call', 'lookup', { q: 'x' })
       callbacks.onUsage?.({ output_tokens: 3 })
@@ -92,7 +107,7 @@ describe('language model provider', () => {
     const thinkingPart = report.mock.calls[0]?.[0] as LanguageModelThinkingPart
     expect(thinkingPart).toBeInstanceOf(LanguageModelThinkingPart)
     expect(thinkingPart.value).toBe('thinking')
-    expect(thinkingPart.id).toBeUndefined()
+    expect(thinkingPart.id).toBe('rs_1:0')
     expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
     expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
     const usagePart = report.mock.calls[3]?.[0] as LanguageModelDataPart
@@ -395,27 +410,6 @@ describe('language model provider', () => {
       new CancellationTokenSource().token,
     )).resolves.toBe(estimateTokens('hello'))
     expect(clientMocks.streamResponse).not.toHaveBeenCalled()
-  })
-
-  it('keeps the last successful Claude quota until newer values arrive', () => {
-    const provider = createProvider()
-    provider.setQuotas([{
-      provider: 'claude',
-      windows: [{ key: 'five_hour', label: '5h Quota', remainingPercent: 80 }],
-    }])
-
-    provider.setQuotas([{ provider: 'claude', windows: [], error: 'HTTP 401' }])
-    expect(provider.quotaSections()).toEqual([
-      { title: 'Claude', entries: [{ name: '5h Quota', remainingPercent: 80 }] },
-    ])
-    provider.setQuotas([{
-      provider: 'claude',
-      windows: [{ key: 'five_hour', label: '5h Quota', remainingPercent: 65 }],
-    }])
-
-    expect(provider.quotaSections()).toEqual([
-      { title: 'Claude', entries: [{ name: '5h Quota', remainingPercent: 65 }] },
-    ])
   })
 
   it('keeps a pending row for an account whose quota has not loaded yet', () => {

@@ -2,7 +2,7 @@ import type { UniversalChatProvider } from '@src/chat/provider'
 import type { ServerController } from '@src/cliproxy/controller'
 import type { ManageAction } from '@src/extension/ui/manage-menu'
 import type { Disposable, ExtensionContext, LogOutputChannel, OutputChannel } from 'vscode'
-import { createDictateCommand, dictationEngine, dictationLanguageLabel, dictationMicrophone, selectEngine, selectLanguage, selectMicrophone } from '@src/dictation/dictation'
+import { createDictateCommand, dictationEngine, dictationLanguageLabel, dictationMicrophone, selectEngine, selectLanguage, selectMicrophone } from '@src/extension/dictation'
 import { manageProvider } from '@src/extension/ui/manage-menu'
 import { showQuotaMenu } from '@src/extension/ui/quota-menu'
 import { setUtilityModel } from '@src/extension/utility-model-nudge'
@@ -87,11 +87,16 @@ export function registerCommands(
     }, group: 4, label: '$(trash) Clear Stored API Key', description: 'Remove the key from SecretStorage' },
   ]
   const dictate = createDictateCommand(context, async interactive => provider.getModels(interactive), controller, output)
+  const manage = async (): Promise<void> => manageProvider(controller, actions)
   return [
-    commands.registerCommand('universalChatProvider.manage', async () => manageProvider(controller, actions)),
+    commands.registerCommand('universalChatProvider.manage', manage),
+    // Agents window toolbar entries render as icon or text, never both, so the label is a second command.
+    commands.registerCommand('universalChatProvider.manage.label', manage),
     commands.registerCommand('universalChatProvider.showServerLogs', () => serverOutput.show(true)),
     ...dictate.disposables,
     commands.registerCommand('universalChatProvider.dictate', dictate.run),
+    commands.registerCommand('universalChatProvider.dictate.stop', dictate.run),
+    commands.registerCommand('universalChatProvider.dictate.transcribing', dictate.run),
     ...actions.map(action => commands.registerCommand(action.command, action.run)),
   ]
 }

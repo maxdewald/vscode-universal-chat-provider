@@ -1,8 +1,10 @@
+import type { ProviderModel } from '@src/chat/models/model'
 import type { ServerStatus } from '@src/cliproxy/controller'
 import type { ExtensionContext } from 'vscode'
 import { UniversalChatProvider } from '@src/chat/provider'
 import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
+import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
 import { maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
 import { setJsonValidationErrorReporter } from '@src/shared/json'
@@ -17,14 +19,18 @@ export function activate(context: ExtensionContext): void {
   setJsonValidationErrorReporter(message => output.error(message))
   controller = new ServerController(context, output, serverOutput)
   provider = new UniversalChatProvider(context, output, controller, async () => controller!.login())
+  const suggestFastMode = createFastModeNudge(context, controller)
+  let foreground: { model: ProviderModel, at: number } | undefined
 
   const statusBar = createStatusBar()
   // Status and quota arrive on separate listeners; re-render the bar from both on either change.
   let lastStatus: ServerStatus = 'starting'
   const renderStatusBar = (): void => updateStatusBar(statusBar, lastStatus, provider?.quotaSections() ?? [], provider?.currentModelQuota())
-  provider.onActivity = (model) => {
+  provider.onActivity = (model, isForeground) => {
+    if (isForeground)
+      foreground = { model, at: Date.now() }
     renderStatusBar()
-    controller!.scheduleQuotaRefresh(model)
+    void controller!.refreshQuotas()
   }
   controller.setRefreshListener(async (expectedModelIds) => {
     await provider?.forceRefresh(false, expectedModelIds)
@@ -36,6 +42,10 @@ export function activate(context: ExtensionContext): void {
   controller.setQuotaListener((reports) => {
     provider?.setQuotas(reports)
     renderStatusBar()
+    if (foreground !== undefined && Date.now() - foreground.at < 15 * 60_000) {
+      void suggestFastMode(foreground.model, provider?.fastModel(foreground.model), reports)
+        .catch(error => output.error('Fast Mode suggestion failed', error))
+    }
   })
   renderStatusBar()
 
@@ -45,6 +55,10 @@ export function activate(context: ExtensionContext): void {
     controller,
     statusBar,
     provider,
+    provider.onDidChangeLanguageModelChatInformation(() => {
+      void maybeSuggestUtilityModel(context, provider!)
+        .catch(error => output.error('Utility model suggestion failed', error))
+    }),
     // Re-render when the quota-warning settings change so the bar reflects them without a restart.
     workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('universalChatProvider.showQuotaWarnings') || event.affectsConfiguration('universalChatProvider.quotaWarningThreshold'))
@@ -56,7 +70,6 @@ export function activate(context: ExtensionContext): void {
 
   statusBar.show()
   void provider.initialize().then(async () => controller?.refreshQuotas())
-  void maybeSuggestUtilityModel(context)
 }
 
 export function deactivate(): void {

@@ -9,6 +9,7 @@ import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
 import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
 import { claimRequestLease, hasActiveRequestLeases, readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
+import { agyServerEnv } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { kyFetch } from '@src/shared/kyFetch'
 import getPort from 'get-port'
@@ -67,6 +68,11 @@ export class ManagedServer {
         await writeFile(join(this.deps.paths.root, 'pending-version'), version)
       return version
     })
+  }
+
+  async rewriteConfig(): Promise<void> {
+    if (this.port !== undefined)
+      await this.deps.writeConfig(this.port)
   }
 
   async acquireRequest(): Promise<() => void> {
@@ -232,10 +238,12 @@ export class ManagedServer {
   private async spawnServer(binaryPath: string, port: number): Promise<void> {
     await mkdir(this.deps.paths.authDir, { recursive: true })
     await this.deps.writeConfig(port)
+    const env = { ...process.env, ...await agyServerEnv(this.deps.paths.root) }
     const logFd = openSync(this.deps.paths.logPath, 'a')
     try {
       const child = spawn(binaryPath, ['--config', this.deps.paths.configPath], {
         cwd: this.deps.paths.root,
+        env,
         detached: true,
         stdio: ['ignore', logFd, logFd],
       })

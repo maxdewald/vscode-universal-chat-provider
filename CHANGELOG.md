@@ -1,5 +1,174 @@
 # Changelog
 
+## [1.12.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.11.0...v1.12.0) (2026-12-02)
+
+
+### Features
+
+* **utility-model:** route Copilot execution and search subagents through the utility model ([#238](https://github.com/maxdewald/vscode-universal-chat-provider/issues/238)) ([0a611c9](https://github.com/maxdewald/vscode-universal-chat-provider/commit/0a611c9ff697901c20ab78cdccf9e3fcce842177))
+
+
+### Bug Fixes
+
+* **antigravity:** collapse per-model usage buckets into one row per shared quota ([#236](https://github.com/maxdewald/vscode-universal-chat-provider/issues/236)) ([39b20af](https://github.com/maxdewald/vscode-universal-chat-provider/commit/39b20afbe9b9f2aa70fbccc951aba52671e6abd2))
+
+## [1.11.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.10.0...v1.11.0) (2026-12-01)
+
+
+### Features
+
+* **antigravity:** sign in with agy in a terminal so Google Cloud logins work ([#234](https://github.com/maxdewald/vscode-universal-chat-provider/issues/234)) ([08b5107](https://github.com/maxdewald/vscode-universal-chat-provider/commit/08b5107611a4c95a30bf9b447815c456bc20504b))
+
+
+### Bug Fixes
+
+* **dictation:** keep recording past stop while speech is still arriving ([#233](https://github.com/maxdewald/vscode-universal-chat-provider/issues/233)) ([5e27510](https://github.com/maxdewald/vscode-universal-chat-provider/commit/5e275108278939f11e0b47326c7187e2f57c5617))
+
+## [1.10.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.2...v1.10.0) (2026-12-01)
+
+
+### Features
+
+* **agents-window:** add dictation mic below the chat input ([d26032b](https://github.com/maxdewald/vscode-universal-chat-provider/commit/d26032b5d92fb98e0a027534a5ab89a562c54788))
+* **agents-window:** add manage menu entry below the chat input ([f7268f6](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f7268f611b2fe755a810270a220751d1d87d1198))
+
+## [1.9.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.1...v1.9.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **models:** deduplicate Antigravity aliases against discovered models ([97c07e4](https://github.com/maxdewald/vscode-universal-chat-provider/commit/97c07e4424435649bf0bb56625be10a1eed0a41c))
+
+## [1.9.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.9.0...v1.9.1) (2026-11-27)
+
+
+### Bug Fixes
+
+* **images:** fix image tool call ingestion ([f25e7c9](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f25e7c9834ad1acd52fadbad891edef98302581a))
+* **migrations:** handle duplicate provider model IDs ([27c76ff](https://github.com/maxdewald/vscode-universal-chat-provider/commit/27c76ff6d3583d0be2094c0ea59ecd60e7a7819d))
+
+## [1.9.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.6...v1.9.0) (2026-11-25)
+
+
+### Features
+
+* **antigravity:** sign in through the Antigravity CLI plugin ([5319c7b](https://github.com/maxdewald/vscode-universal-chat-provider/commit/5319c7b6b8ebd68da428b7dee449249720acadfb))
+* **dictation:** drop Gemini engines, keep Codex transcription only ([b12b659](https://github.com/maxdewald/vscode-universal-chat-provider/commit/b12b6590bdc8eddbf7a4d4f0816d9e7b8674dfff))
+
+
+### Bug Fixes
+
+* **antigravity:** open the sign-in page once and keep agy out of the macOS keychain ([9da4455](https://github.com/maxdewald/vscode-universal-chat-provider/commit/9da44553b7106b69304bb2ec306895d7577a4032))
+* **streaming:** group consecutive reasoning summaries into one thinking block ([adb89ea](https://github.com/maxdewald/vscode-universal-chat-provider/commit/adb89eac467a89e756483baddd75155b1cf61373))
+
+
+### Refactoring
+
+* group vendor code under cliproxy/providers and dictation under extension ([34c04c6](https://github.com/maxdewald/vscode-universal-chat-provider/commit/34c04c6d7ca55f443b2b734fd344621af1704f44))
+
+## [1.8.6](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.5...v1.8.6) (2026-11-23)
+
+
+### Bug Fixes
+
+* **fast-mode:** don't suggest Claude fast mode from unused quota, label it as usage credits ([337e6f2](https://github.com/maxdewald/vscode-universal-chat-provider/commit/337e6f2483538973d27e70802541be49f4d1979b))
+
+## [1.8.5](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.4...v1.8.5) (2026-11-20)
+
+
+### Bug Fixes
+
+* **dictation:** refresh Codex credentials and retry when the realtime token expires ([329dabe](https://github.com/maxdewald/vscode-universal-chat-provider/commit/329dabe642af9270c30eb242b074f4bd720e3dfe))
+
+## [1.8.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.3...v1.8.4) (2026-11-18)
+
+
+### Bug Fixes
+
+* **routing:** keep retries within the selected provider ([f60356f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f60356f2955438303de481f7499bff5fbb69db8e)), closes [#220](https://github.com/maxdewald/vscode-universal-chat-provider/issues/220)
+
+## [1.8.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.2...v1.8.3) (2026-11-18)
+
+
+### Bug Fixes
+
+* **models:** scope Codex catalog exclusions to Codex models ([f307f59](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f307f59360d49ca7693945570c5659875214ad59))
+
+## [1.8.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.1...v1.8.2) (2026-11-13)
+
+
+### Bug Fixes
+
+* **chat:** split consecutive reasoning summaries into separate thinking steps ([3618e04](https://github.com/maxdewald/vscode-universal-chat-provider/commit/3618e0430e58edd283ea719bc5089b6784aca815))
+
+## [1.8.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.8.0...v1.8.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* show the Fast Mode suggestion once per quota window ([#215](https://github.com/maxdewald/vscode-universal-chat-provider/issues/215)) ([1947e73](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1947e7344282498360ba3e3bc620d071f9327673))
+
+## [1.8.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.7.3...v1.8.0) (2026-11-08)
+
+
+### Features
+
+* offer a paste-the-redirect-URL fallback for every OAuth sign-in ([2b16174](https://github.com/maxdewald/vscode-universal-chat-provider/commit/2b1617487d1cf3477fab40b3ee84aaeb6df04a10))
+
+## [1.7.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.7.2...v1.7.3) (2026-11-08)
+
+
+### Bug Fixes
+
+* relay OAuth callback from the extension in remote (SSH) sessions ([941d38f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/941d38f49857d6116611eb62d3f722fe2133702d))
+
+## [1.7.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.7.1...v1.7.2) (2026-11-08)
+
+
+### Bug Fixes
+
+* complete OAuth sign-in from remote (SSH) sessions ([2679030](https://github.com/maxdewald/vscode-universal-chat-provider/commit/26790307a84b53380e639dfcb0895d815acde266))
+* wait for chat models before suggesting utility model ([b1c553f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/b1c553f8c601e4096ab12b78f742b9c79c305572))
+
+
+### Refactoring
+
+* drop OAuth redirect paste fallback, rely on port forwarding ([67f27c0](https://github.com/maxdewald/vscode-universal-chat-provider/commit/67f27c06458d4e857fc6d892fefd2d4c734961d1))
+
+## [1.7.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.7.0...v1.7.1) (2026-11-06)
+
+
+### Bug Fixes
+
+* **models:** simplify fast mode suggestion message ([7eab8e6](https://github.com/maxdewald/vscode-universal-chat-provider/commit/7eab8e6a0f4c51388e2259fd35f58672f36d7ea2))
+
+## [1.7.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.6.0...v1.7.0) (2026-11-05)
+
+
+### Features
+
+* **models:** suggest fast mode before quota resets expire ([731105e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/731105e4f628cb7f2b6ca90f4736d7e6e9bac8dd))
+
+
+### Bug Fixes
+
+* limit request log retention to seven days ([d08b7a3](https://github.com/maxdewald/vscode-universal-chat-provider/commit/d08b7a3989aa834e73587a3b8e013ae0ef704f29))
+
+## [1.6.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.5.2...v1.6.0) (2026-11-05)
+
+
+### Features
+
+* **quota:** refresh Claude and Codex quota from CLIProxyAPI rate-limit signals ([9d86c60](https://github.com/maxdewald/vscode-universal-chat-provider/commit/9d86c6024aca0548b9c9a6f706a6cfd7c6311cb3))
+
+## [1.5.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.5.1...v1.5.2) (2026-11-05)
+
+
+### Bug Fixes
+
+* **chat:** keep streamed thinking in one block using CLIProxyAPI reasoning ids ([7334e16](https://github.com/maxdewald/vscode-universal-chat-provider/commit/7334e160c4b6c9c77280dac411dcec5dd111fe5d))
+* **diagnostics:** track interleaved subagent threads per prompt cache key ([3c02b56](https://github.com/maxdewald/vscode-universal-chat-provider/commit/3c02b5650d500327ff55041ad7a0a68003e172f8))
+
 ## [1.5.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.5.0...v1.5.1) (2026-10-26)
 
 

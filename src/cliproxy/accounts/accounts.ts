@@ -1,13 +1,45 @@
 import type { AuthFileRaw, AuthSession, ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
+import type { AntigravityAccounts } from '@src/cliproxy/providers/antigravity/accounts'
 import type { CancellationToken, Memento } from 'vscode'
+import { createServer } from 'node:http'
 import { buildOpenAICompatibilityProvider, promptOpenAICompatibilityEndpoint } from '@src/cliproxy/accounts/openai-compat-endpoint'
 import { LOGIN_PROVIDERS, ManagementClient } from '@src/cliproxy/api/management-client'
+import { AGY } from '@src/cliproxy/providers/antigravity/accounts'
 import { errorMessage } from '@src/shared/errors'
 import { sleep } from 'moderndash'
-import { env, ProgressLocation, Uri, window } from 'vscode'
+import { CancellationTokenSource, env, ProgressLocation, Uri, window } from 'vscode'
 
 const LOGIN_TIMEOUT_MS = 180_000
 const LOGIN_POLL_MS = 1500
+
+// CLIProxyAPI's own forwarder re-redirects the browser to its unforwarded server port, so remote sessions relay the callback in one hop.
+async function relayCallback(client: ManagementClient, authUrl: string): Promise<(() => void) | undefined> {
+  const redirect = URL.parse(URL.parse(authUrl)?.searchParams.get('redirect_uri') ?? '')
+  if (redirect === null || !['localhost', '127.0.0.1'].includes(redirect.hostname) || redirect.port === '')
+    return undefined
+  const server = createServer((request, response) => {
+    const callback = new URL(request.url ?? '/', redirect)
+    if (callback.pathname !== redirect.pathname) {
+      response.writeHead(404).end()
+      return
+    }
+    client.submitAuthCallback(callback.href).then(
+      () => response.end('Sign-in received. You can close this tab.'),
+      (error: unknown) => response.writeHead(502).end(`Sign-in failed: ${errorMessage(error)}`),
+    )
+  })
+  const listening = await new Promise<boolean>((resolve, reject) => server
+    .once('error', (error: NodeJS.ErrnoException) => error.code === 'EADDRINUSE' ? resolve(false) : reject(error))
+    .listen(Number(redirect.port), '127.0.0.1', () => resolve(true)))
+  // Devin redirects straight to CLIProxyAPI's own port, which then only needs forwarding.
+  await env.asExternalUri(Uri.parse(`http://localhost:${redirect.port}`))
+  if (!listening)
+    return undefined
+  return () => {
+    server.close()
+    server.closeAllConnections()
+  }
+}
 
 export interface AccountsDeps {
   resolveManagement: (start: boolean) => Promise<ManagementEndpoint | undefined>
@@ -15,6 +47,7 @@ export interface AccountsDeps {
   state?: Pick<Memento, 'get' | 'update'>
   persistOpenAICompatibility?: (providers: OpenAICompatibilityProvider[]) => Promise<void>
   onAccountsChanged: (expectedModelIds?: readonly string[]) => Promise<void>
+  antigravity?: AntigravityAccounts
 }
 
 export class AccountsService {
@@ -27,29 +60,32 @@ export class AccountsService {
     this.loginPrompted = false
   }
 
-  async login(): Promise<void> {
-    this.loginPromise ??= this.doLogin().finally(() => {
+  async login(provider?: string): Promise<void> {
+    this.loginPromise ??= this.doLogin(provider).finally(() => {
       this.loginPromise = undefined
     })
     return this.loginPromise
   }
 
-  private async doLogin(): Promise<void> {
+  private async doLogin(preselected?: string): Promise<void> {
     const management = await this.deps.resolveManagement(true)
     if (management === undefined)
       return
 
-    const picked = await window.showQuickPick(
-      [
-        ...LOGIN_PROVIDERS.map(provider => ({ label: provider.label, detail: provider.detail, account: 'oauth' as const, provider })),
-        {
-          label: 'OpenAI-compatible endpoint',
-          detail: 'API key + base URL (OpenCode, OpenRouter, …)',
-          account: 'openai-compatibility' as const,
-        },
-      ],
-      { title: 'Connect a CLIProxyAPI Account', placeHolder: 'Choose a provider to sign in with' },
-    )
+    const preselectedProvider = LOGIN_PROVIDERS.find(provider => provider.provider === preselected)
+    const picked = preselectedProvider !== undefined
+      ? { account: 'oauth' as const, provider: preselectedProvider }
+      : await window.showQuickPick(
+          [
+            ...LOGIN_PROVIDERS.map(provider => ({ label: provider.label, detail: provider.detail, account: 'oauth' as const, provider })),
+            {
+              label: 'OpenAI-compatible endpoint',
+              detail: 'API key + base URL (OpenCode, OpenRouter, …)',
+              account: 'openai-compatibility' as const,
+            },
+          ],
+          { title: 'Connect a CLIProxyAPI Account', placeHolder: 'Choose a provider to sign in with' },
+        )
     if (picked === undefined)
       return
     if (picked.account === 'openai-compatibility') {
@@ -58,42 +94,82 @@ export class AccountsService {
     }
 
     const client = new ManagementClient(management.baseUrl, management.key)
+    if (picked.provider.provider === AGY)
+      await this.deps.antigravity?.signIn(client)
+    else
+      await this.signIn(client, picked)
+  }
+
+  private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }): Promise<void> {
+    const remote = env.remoteName !== undefined
     let session: AuthSession
     let before: AuthFileRaw[]
+    let closeRelay: (() => void) | undefined
     try {
       before = await client.listAuthFilesRaw()
-      session = await client.requestAuthUrl(picked.provider.provider)
+      session = await client.requestAuthUrl(picked.provider.provider, remote)
+      closeRelay = remote ? await relayCallback(client, session.url) : undefined
     }
     catch (error) {
       void window.showErrorMessage(`Could not start ${picked.provider.label} login: ${errorMessage(error)}`)
       return
     }
 
-    const opened = await env.openExternal(Uri.parse(session.url))
-    if (!opened) {
-      void window.showWarningMessage(`Open this URL to finish signing in: ${session.url}`)
+    try {
+      if (!await env.openExternal(Uri.parse(session.url))) {
+        void window.showWarningMessage(`Open this URL to finish signing in: ${session.url}`)
+        return
+      }
+
+      const result = await window.withProgress(
+        { location: ProgressLocation.Notification, cancellable: true, title: `Waiting for ${picked.provider.label} sign-in…` },
+        async (progress, token) => {
+          const redirectPrompt = new CancellationTokenSource()
+          if (session.userCode !== undefined && session.userCode !== '')
+            progress.report({ message: `Enter code ${session.userCode} in your browser.` })
+          else
+            void this.promptForCallback(client, session, redirectPrompt.token)
+          try {
+            return await this.waitForLogin(client, session, picked.provider.provider, before, token)
+          }
+          finally {
+            redirectPrompt.cancel()
+          }
+        },
+      )
+
+      if (result.status === 'ok') {
+        await this.deps.onAccountsChanged()
+        void window.showInformationMessage(`${picked.provider.label} account connected.`)
+      }
+      else if (result.status === 'error') {
+        void window.showErrorMessage(`${picked.provider.label} sign-in failed: ${result.error}`)
+      }
+      else {
+        void window.showWarningMessage(`${picked.provider.label} sign-in did not complete. Check Show Logs and try again.`)
+      }
+    }
+    finally {
+      closeRelay?.()
+    }
+  }
+
+  private async promptForCallback(client: ManagementClient, session: AuthSession, token: CancellationToken): Promise<void> {
+    const toCallback = (input: string): string | undefined =>
+      URL.parse(input.trim())?.searchParams.get('state') === session.state ? input.trim() : undefined
+    const value = await window.showInputBox({
+      title: 'Sign-in not finishing?',
+      prompt: 'If the browser ends on a page that fails to load, copy the full URL from its address bar and paste it here.',
+      placeHolder: 'http://localhost:…/callback?code=…&state=…',
+      ignoreFocusOut: true,
+      validateInput: input => toCallback(input) === undefined ? 'Paste what this sign-in attempt showed.' : undefined,
+    }, token)
+    const callback = value === undefined ? undefined : toCallback(value)
+    if (callback === undefined)
       return
-    }
-
-    const result = await window.withProgress(
-      { location: ProgressLocation.Notification, cancellable: true, title: `Waiting for ${picked.provider.label} sign-in…` },
-      async (progress, token) => {
-        if (session.userCode !== undefined && session.userCode !== '')
-          progress.report({ message: `Enter code ${session.userCode} in your browser.` })
-        return this.waitForLogin(client, session, picked.provider.provider, before, token)
-      },
-    )
-
-    if (result.status === 'ok') {
-      await this.deps.onAccountsChanged()
-      void window.showInformationMessage(`${picked.provider.label} account connected.`)
-    }
-    else if (result.status === 'error') {
-      void window.showErrorMessage(`${picked.provider.label} sign-in failed: ${result.error}`)
-    }
-    else {
-      void window.showWarningMessage(`${picked.provider.label} sign-in did not complete. Check Show Logs and try again.`)
-    }
+    await client.submitAuthCallback(callback).catch((error: unknown) => {
+      void window.showErrorMessage(`Could not submit sign-in callback: ${errorMessage(error)}`)
+    })
   }
 
   private async waitForLogin(
@@ -219,6 +295,9 @@ export class AccountsService {
         await client.putOpenAICompatibility(remaining)
         await this.deps.persistOpenAICompatibility?.(remaining)
       }
+      else if (this.deps.antigravity !== undefined) {
+        await this.deps.antigravity.removeAccount(client, picked.label)
+      }
       else {
         await client.deleteAuthFile(picked.label)
       }
@@ -228,6 +307,12 @@ export class AccountsService {
     catch (error) {
       void window.showErrorMessage(`Could not remove ${picked.label}: ${errorMessage(error)}`)
     }
+  }
+
+  async maybeWarnLegacyAntigravity(): Promise<void> {
+    const management = this.deps.currentManagement()
+    if (management !== undefined)
+      await this.deps.antigravity?.maybeWarnLegacy(new ManagementClient(management.baseUrl, management.key), async () => this.login(AGY))
   }
 
   async maybePromptLogin(): Promise<void> {

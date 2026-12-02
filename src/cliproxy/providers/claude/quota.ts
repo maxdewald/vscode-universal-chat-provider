@@ -1,6 +1,6 @@
-import type { QuotaProvider, QuotaWindow } from '@src/cliproxy/quota/providers/types'
+import type { QuotaProvider, QuotaWindow } from '@src/cliproxy/providers/types'
 import { Type } from '@sinclair/typebox'
-import { clamp, minRemaining, Nullable, parseReset } from '@src/cliproxy/quota/providers/types'
+import { clamp, minRemaining, Nullable, parseReset, signalNumber } from '@src/cliproxy/providers/types'
 import { asValue } from '@src/shared/json'
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
@@ -38,9 +38,8 @@ const BodySchema = Type.Object({
 }, { additionalProperties: true })
 
 export const claudeProvider: QuotaProvider = {
-  method: 'GET',
-  url: USAGE_URL,
-  header: { 'Authorization': 'Bearer $TOKEN$', 'Accept': 'application/json', 'anthropic-beta': 'oauth-2025-04-20' },
+  source: USAGE_URL,
+  load: async (client, authIndex, signal) => client.callAs(authIndex, { url: USAGE_URL, header: { 'Authorization': 'Bearer $TOKEN$', 'Accept': 'application/json', 'anthropic-beta': 'oauth-2025-04-20' } }, signal),
   apply: (report, data) => {
     report.windows = parseWindows(data)
   },
@@ -55,6 +54,13 @@ export const claudeProvider: QuotaProvider = {
       return family === undefined || id.includes(family)
     }))
   },
+  fromSignals: signals => ([['five_hour', '5h'], ['seven_day', '7d']] as const).flatMap(([key, claim]) => {
+    const used = signalNumber(signals, `Anthropic-Ratelimit-Unified-${claim}-Utilization`)
+    if (used === undefined)
+      return []
+    const resetsAt = parseReset(signalNumber(signals, `Anthropic-Ratelimit-Unified-${claim}-Reset`))
+    return [{ key, label: windowLabel(key)!, remainingPercent: clamp(100 - used * 100, 0, 100), ...(resetsAt === undefined ? {} : { resetsAt }) }]
+  }),
 }
 
 function sevenDayFamily(key: string | undefined): string | undefined {

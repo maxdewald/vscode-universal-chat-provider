@@ -7,16 +7,21 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Type } from '@sinclair/typebox'
+import { upstreamModelId } from '@src/chat/models/model'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { errorMessage } from '@src/shared/errors'
 import { asValue } from '@src/shared/json'
-import { kyFetch } from '@src/shared/kyFetch'
 import { commands, ConfigurationTarget, StatusBarAlignment, ThemeColor, window, workspace } from 'vscode'
 
 const SAMPLE_RATE = 16000
 const FRAME_LENGTH = 1600
 const FRAME_MS = FRAME_LENGTH / SAMPLE_RATE * 1000
-const MAX_SECONDS = 120
+const MAX_FRAMES = 120 * 1000 / FRAME_MS
+// After stop, recording continues while speech is still arriving (Bluetooth mics lag), until a short pause or the cap.
+const TRAILING_QUIET_FRAMES = 2
+const MAX_TAIL_FRAMES = 10
+const MIN_SPEECH_LEVEL = 30
+const SPEECH_OVER_NOISE = 3
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 15_000
 const SILENCE_PEAK = 50
 // Shorter takes are treated as accidental toggles and end quietly.
@@ -81,15 +86,6 @@ export async function selectLanguage(): Promise<void> {
     await dictationSettings().update('language', picked.code, ConfigurationTarget.Global)
 }
 
-export function clipPrompt(language: string | undefined): string {
-  const languageName = language === undefined ? undefined : englishNames.of(language)
-  return [
-    'Transcribe this audio verbatim. Output only the transcript, nothing else.',
-    languageName === undefined ? '' : `The speaker is most likely speaking ${languageName}; transcribe in the language actually spoken.`,
-    VOCABULARY_HINT,
-  ].filter(Boolean).join(' ')
-}
-
 const NATIVE_DIRS: Partial<Record<string, string>> = {
   'darwin-arm64': 'mac/arm64',
   'darwin-x64': 'mac/x86_64',
@@ -114,23 +110,14 @@ const LIVE_ENGINES: Record<string, string> = {
   'gpt-transcribe': 'Codex · most accurate overall · fastest',
   'gpt-live-transcribe': 'Codex · best on long dictation, weaker on casual speech · fastest',
 }
-const CLIP_HINTS: Record<string, string> = {
-  'gemini-3-flash': 'Gemini · good on plain speech, weaker on code terms · slower',
-  'gemini-3.1-flash-lite': 'Gemini · like 3 Flash · slower',
-  'gemini-3.5-flash-lite': 'Gemini · like 3 Flash · slower',
-  'gemini-3.8-flash-high': 'Gemini · slowest, not more accurate',
-}
 
 export const isLiveEngine = (engine: string): boolean => /transcribe|whisper/.test(engine)
 
 export function engineChoices(models: readonly ModelRef[]): Array<{ id: string, label: string, description: string }> {
-  const codex = models.some(entry => entry.proxyOwner === 'openai' && entry.proxyModelId.startsWith('gpt-'))
+  const codex = models.some(entry => entry.proxyOwner === 'openai' && upstreamModelId(entry.proxyModelId).startsWith('gpt-'))
   return [
     { id: '', label: 'None', description: 'Dictation off' },
     ...Object.entries(LIVE_ENGINES).filter(() => codex).map(([id, description]) => ({ id, label: id, description })),
-    ...models
-      .filter(entry => entry.proxyModelId.startsWith('gemini-') && !entry.proxyModelId.includes('image'))
-      .map(({ proxyModelId: id }) => ({ id, label: id, description: CLIP_HINTS[id] ?? 'Gemini · transcribes after you stop' })),
   ]
 }
 
@@ -142,11 +129,21 @@ export async function* record(extensionPath: string, signal: AbortSignal, device
   try {
     check(native.start(handle), 'start recording')
     const startedAt = Date.now()
-    for (let frame = 0; frame < MAX_SECONDS * 1000 / FRAME_MS && !signal.aborted; frame++) {
+    let stopFrame = signal.aborted ? 0 : Infinity
+    signal.addEventListener('abort', () => stopFrame = Math.ceil((Date.now() - startedAt) / FRAME_MS))
+    let noiseFloor = Infinity
+    let quietFrames = TRAILING_QUIET_FRAMES
+    for (let frame = 0; frame < MAX_FRAMES; frame++) {
+      if (frame >= stopFrame && (quietFrames >= TRAILING_QUIET_FRAMES || frame >= stopFrame + MAX_TAIL_FRAMES))
+        break
       // ponytail: read() blocks until a frame is buffered, so sleep until it nearly is; move to a worker if it stalls the host.
       await delay(Math.max(0, startedAt + (frame + 1) * FRAME_MS - 5 - Date.now()))
       const pcm = new Int16Array(FRAME_LENGTH)
       check(native.read(handle, pcm), 'read audio')
+      const level = pcm.reduce((sum, sample) => sum + Math.abs(sample), 0) / pcm.length
+      if (level > 0)
+        noiseFloor = Math.min(noiseFloor, level)
+      quietFrames = level > Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE) ? 0 : quietFrames + 1
       yield pcm
     }
   }
@@ -201,23 +198,6 @@ export function upsample16kTo24k(input: Int16Array): Int16Array {
   return output
 }
 
-export function wav(pcm: Buffer, sampleRate: number): Buffer {
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0)
-  header.writeUInt32LE(36 + pcm.length, 4)
-  header.write('WAVEfmt ', 8)
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20)
-  header.writeUInt16LE(1, 22)
-  header.writeUInt32LE(sampleRate, 24)
-  header.writeUInt32LE(sampleRate * 2, 28)
-  header.writeUInt16LE(2, 32)
-  header.writeUInt16LE(16, 34)
-  header.write('data', 36)
-  header.writeUInt32LE(pcm.length, 40)
-  return Buffer.concat([header, pcm])
-}
-
 const LiveEventSchema = Type.Object({
   type: Type.String(),
   item_id: Type.Optional(Type.String()),
@@ -226,7 +206,7 @@ const LiveEventSchema = Type.Object({
   error: Type.Optional(Type.Object({ code: Type.Optional(Type.String()), message: Type.Optional(Type.String()) })),
 })
 
-export async function transcribeLive(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array>, language?: string): Promise<string> {
+export async function transcribeLive(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array> | Iterable<Int16Array>, language?: string): Promise<string> {
   // Node's WebSocket (undici) accepts headers; the DOM typing does not know that.
   const socket = new WebSocket(`${baseUrl.replace(/^http/, 'ws')}/v1/realtime?model=gpt-realtime`, { headers: { Authorization: `Bearer ${apiKey}` } })
   const order: string[] = []
@@ -250,6 +230,10 @@ export async function transcribeLive(baseUrl: string, apiKey: string, model: str
       const message = asValue(LiveEventSchema, JSON.parse(String(event.data)))
       if (message === undefined)
         return
+      if (message.error?.code === 'token_expired') {
+        reject(new Error(message.error.message ?? 'The Codex token expired.', { cause: 'token_expired' }))
+        return
+      }
       const id = message.item_id
       switch (message.type) {
         case 'input_audio_buffer.committed':
@@ -329,28 +313,6 @@ export async function transcribeLive(baseUrl: string, apiKey: string, model: str
   }
 }
 
-const ChatCompletionSchema = Type.Object({
-  choices: Type.Optional(Type.Array(Type.Object({ message: Type.Optional(Type.Object({ content: Type.Optional(Type.String()) })) }))),
-})
-
-export async function transcribeClip(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array>, language?: string): Promise<string> {
-  const frames: Buffer[] = []
-  for await (const frame of audio)
-    frames.push(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength))
-  const response = await kyFetch.post(`${baseUrl}/v1/chat/completions`, {
-    headers: { Authorization: `Bearer ${apiKey}` },
-    json: {
-      model,
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: clipPrompt(language) },
-        { type: 'input_audio', input_audio: { data: wav(Buffer.concat(frames), SAMPLE_RATE).toString('base64'), format: 'wav' } },
-      ] }],
-    },
-    timeout: 60_000,
-  }).json()
-  return asValue(ChatCompletionSchema, response)?.choices?.[0]?.message?.content?.trim() ?? ''
-}
-
 export async function selectEngine(models: readonly ModelRef[], state: Memento): Promise<void> {
   const settings = dictationSettings()
   const current = settings.get<string>('engine', '')
@@ -362,7 +324,7 @@ export async function selectEngine(models: readonly ModelRef[], state: Memento):
     return
   await settings.update('engine', picked.id, ConfigurationTarget.Global)
   if (picked.id && state.get(BUTTON_CHOICE_KEY) === undefined && workspace.getConfiguration('dictation').get<boolean>('showButton', true)) {
-    const choice = await window.showInformationMessage('Hide VS Code\'s own dictation button in the chat input? Universal Chat Provider dictation uses the mic in the status bar.', 'Hide', 'Keep')
+    const choice = await window.showInformationMessage('Hide VS Code\'s own dictation button in the chat input? Universal Chat Provider dictation has its own mic in the status bar, or below the chat input in the Agents window.', 'Hide', 'Keep')
     if (choice === undefined)
       return
     await state.update(BUTTON_CHOICE_KEY, choice)
@@ -403,17 +365,18 @@ export async function selectMicrophone(extensionPath: string): Promise<void> {
 export function createDictateCommand(
   context: ExtensionContext,
   models: (interactive: boolean) => Promise<readonly ModelRef[]>,
-  connection: ProxyConnection,
+  connection: ProxyConnection & { refreshCodexCredentials: () => Promise<boolean> },
   output: LogOutputChannel,
 ): { run: () => Promise<void>, disposables: Disposable[] } {
   let active: AbortController | undefined
-  // The chat input toolbar forwards its chat widget, which can't be serialized to the extension host, so its clicks never arrive.
   const button = window.createStatusBarItem(StatusBarAlignment.Right, 98)
   button.command = 'universalChatProvider.dictate'
   const render = (state: 'idle' | 'starting' | 'recording' | 'transcribing'): void => {
     button.text = { idle: '$(mic)', starting: '$(loading~spin) Mic starting', recording: '$(debug-stop) Dictating', transcribing: '$(loading~spin) Transcribing' }[state]
     button.tooltip = { idle: 'Dictate to Chat', starting: 'Waiting for the microphone; speak after the sound', recording: 'Stop dictation', transcribing: 'Transcribing…' }[state]
     button.backgroundColor = state === 'recording' ? new ThemeColor('statusBarItem.errorBackground') : undefined
+    // The Agents window has no status bar; its chat input button switches commands on this key.
+    void commands.executeCommand('setContext', 'universalChatProvider.dictation', state === 'starting' ? 'recording' : state)
   }
   const syncVisibility = (): void => {
     if (dictationEngine())
@@ -456,14 +419,73 @@ export function createDictateCommand(
     wasOn = isOn
   })
 
-  const run = async (): Promise<void> => {
+  const soundFailed = (message: string): void => output.warn(`Dictation sound couldn't play: ${message}`)
+
+  function microphoneIndex(microphone: string): number {
+    if (!microphone)
+      return -1
+    const index = listMicrophones(context.extensionPath).indexOf(microphone)
+    if (index === -1)
+      output.warn(`Microphone "${microphone}" isn't connected; using the system default.`)
+    return index
+  }
+
+  // The mic warms up while the proxy and the realtime session get ready; the recorder buffers until the engine reads.
+  async function whenLive(frames: AsyncGenerator<Int16Array>, signal: AbortSignal, setup: string): Promise<AsyncGenerator<Int16Array>> {
+    const startedAt = Date.now()
+    const liveFrames = await untilLive(frames)
+    if (!signal.aborted) {
+      render('recording')
+      playRecordingSound(context.extensionPath, 'Started', soundFailed)
+    }
+    output.info(`Dictation started with ${setup} after ${Date.now() - startedAt} ms.`)
+    return liveFrames
+  }
+
+  async function transcribe(engine: string, apiKey: string, audio: AsyncIterable<Int16Array>, language: string | undefined): Promise<string> {
+    const baseUrl = connection.baseUrl()
+    const recorded: Int16Array[] = []
+    async function* keepCopy(): AsyncGenerator<Int16Array> {
+      for await (const frame of audio) {
+        recorded.push(frame)
+        yield frame
+      }
+    }
+    try {
+      return await transcribeLive(baseUrl, apiKey, engine, keepCopy(), language)
+    }
+    catch (error) {
+      // CLIProxyAPI refreshes Codex tokens for chat requests but not for realtime sessions.
+      if (!(error instanceof Error && error.cause === 'token_expired') || !await connection.refreshCodexCredentials())
+        throw error
+      output.warn(`Dictation failed (${errorMessage(error)}); retrying after refreshing Codex credentials.`)
+      return transcribeLive(baseUrl, apiKey, engine, recorded, language)
+    }
+  }
+
+  async function showResult(text: string, peak: number, microphoneName: string, elapsedMs: number): Promise<void> {
+    if (text) {
+      await commands.executeCommand('workbench.action.chat.open')
+      await commands.executeCommand('workbench.action.chat.focusInput')
+      // `type` inserts at the cursor of the focused editor, keeping whatever the user already wrote.
+      await commands.executeCommand('type', { text: `${text} ` })
+    }
+    else if (peak < SILENCE_PEAK && elapsedMs >= MIN_RECORDING_MS) {
+      void window.showWarningMessage(`Dictation heard only silence from ${microphoneName}. Pick another microphone or check that VS Code may use it.`, 'Select Microphone').then(async choice => choice && selectMicrophone(context.extensionPath))
+    }
+    else if (peak >= SILENCE_PEAK) {
+      void window.showInformationMessage('Dictation didn\'t recognize any speech.')
+    }
+  }
+
+  async function run(): Promise<void> {
     if (active !== undefined) {
       output.info('Dictation stopping.')
       active.abort()
       return
     }
     const engine = dictationEngine()
-    if (!engine) {
+    if (!isLiveEngine(engine)) {
       await selectEngine(await models(false), context.globalState)
       return
     }
@@ -475,7 +497,6 @@ export function createDictateCommand(
 
     const recording = active = new AbortController()
     render('starting')
-    const soundFailed = (message: string): void => output.warn(`Dictation sound couldn't play: ${message}`)
     recording.signal.addEventListener('abort', () => {
       render('transcribing')
       playRecordingSound(context.extensionPath, 'Stopped', soundFailed)
@@ -484,21 +505,10 @@ export function createDictateCommand(
     let microphoneFrames: AsyncGenerator<Int16Array> | undefined
     try {
       const microphone = dictationMicrophone()
-      const deviceIndex = microphone ? listMicrophones(context.extensionPath).indexOf(microphone) : -1
-      if (microphone && deviceIndex === -1)
-        output.warn(`Microphone "${microphone}" isn't connected; using the system default.`)
+      const microphoneName = microphone || 'the system default microphone'
       const language = dictationLanguage()
-      // The mic warms up while the proxy and the realtime session get ready; the recorder buffers until the engine reads.
-      const warmupStartedAt = Date.now()
-      microphoneFrames = record(context.extensionPath, recording.signal, deviceIndex)
-      const live = untilLive(microphoneFrames).then((frames) => {
-        if (!recording.signal.aborted) {
-          render('recording')
-          playRecordingSound(context.extensionPath, 'Started', soundFailed)
-        }
-        output.info(`Dictation started with ${engine} on ${microphone || 'the system default microphone'} after ${Date.now() - warmupStartedAt} ms, language ${language ?? 'auto'}.`)
-        return frames
-      })
+      microphoneFrames = record(context.extensionPath, recording.signal, microphoneIndex(microphone))
+      const live = whenLive(microphoneFrames, recording.signal, `${engine} on ${microphoneName}, language ${language ?? 'auto'},`)
       live.catch(() => {})
       release = await connection.acquireRequest()
       const startedAt = Date.now()
@@ -510,22 +520,9 @@ export function createDictateCommand(
           yield frame
         }
       }
-      const text = isLiveEngine(engine)
-        ? await transcribeLive(connection.baseUrl(), apiKey, engine, metered(), language)
-        : await transcribeClip(connection.baseUrl(), apiKey, engine, metered(), language)
+      const text = await transcribe(engine, apiKey, metered(), language)
       output.info(`Dictation finished: peak level ${peak}, ${text.length} characters.`)
-      if (text) {
-        await commands.executeCommand('workbench.action.chat.open')
-        await commands.executeCommand('workbench.action.chat.focusInput')
-        // `type` inserts at the cursor of the focused editor, keeping whatever the user already wrote.
-        await commands.executeCommand('type', { text: `${text} ` })
-      }
-      else if (peak < SILENCE_PEAK && Date.now() - startedAt >= MIN_RECORDING_MS) {
-        void window.showWarningMessage(`Dictation heard only silence from ${microphone || 'the system default microphone'}. Pick another microphone or check that VS Code may use it.`, 'Select Microphone').then(async choice => choice && selectMicrophone(context.extensionPath))
-      }
-      else if (peak >= SILENCE_PEAK) {
-        void window.showInformationMessage('Dictation didn\'t recognize any speech.')
-      }
+      await showResult(text, peak, microphoneName, Date.now() - startedAt)
     }
     catch (error) {
       const message = `Dictation failed: ${errorMessage(error)}`
@@ -540,5 +537,6 @@ export function createDictateCommand(
       render('idle')
     }
   }
+
   return { run, disposables: [button, configListener, { dispose: stopBlinking }] }
 }
