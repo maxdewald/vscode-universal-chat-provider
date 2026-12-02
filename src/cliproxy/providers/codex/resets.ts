@@ -2,6 +2,7 @@ import type { AuthFileRaw, ManagementClient } from '@src/cliproxy/api/management
 import type { ResetOutcome } from '@src/cliproxy/providers/resets'
 import { Type } from '@sinclair/typebox'
 import { authAccount } from '@src/cliproxy/providers/resets'
+import { Nullable } from '@src/cliproxy/providers/types'
 import { asJsonValue, asValue } from '@src/shared/json'
 
 const RESET_CREDITS_URL = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits'
@@ -31,8 +32,8 @@ const RateLimitWindowSchema = Type.Object({
 })
 
 const RateLimitBodySchema = Type.Object({
-  primary_window: Type.Optional(RateLimitWindowSchema),
-  secondary_window: Type.Optional(RateLimitWindowSchema),
+  primary_window: Nullable(RateLimitWindowSchema),
+  secondary_window: Nullable(RateLimitWindowSchema),
 })
 
 const UsageBodySchema = Type.Object({
@@ -77,10 +78,7 @@ async function hasRemainingUsage(
 ): Promise<boolean> {
   try {
     const rateLimit = asJsonValue(UsageBodySchema, await client.callAs(account.authIndex, { url: USAGE_URL, header: headers(account) }, signal))?.rate_limit
-    if (rateLimit === undefined)
-      return false
-    return [rateLimit.primary_window, rateLimit.secondary_window]
-      .some(window => window !== undefined && (window.used_percent ?? 100) < 100)
+    return [rateLimit?.primary_window, rateLimit?.secondary_window].some(window => (window?.used_percent ?? 100) < 100)
   }
   catch {
     return false

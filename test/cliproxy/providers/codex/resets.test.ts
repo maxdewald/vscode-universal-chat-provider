@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createManagementClientFake, queuedApiCallResponses } from '../../support/management'
 
 describe('codex reset credits', () => {
-  it('lists the soonest available reset for each Codex account', async () => {
+  it.each([null, { used_percent: 100, limit_window_seconds: 604_800 }])('lists the soonest available reset for each Codex account (secondary window %o)', async (secondaryWindow) => {
     const { client, callAs } = createManagementClientFake([
       { provider: 'codex', auth_index: 'codex-1', email: 'one@example.com', id_token: { chatgpt_account_id: 'acct-1' } },
       { type: 'claude', auth_index: 'claude-1' },
@@ -23,7 +23,7 @@ describe('codex reset credits', () => {
       body: JSON.stringify({
         rate_limit: {
           primary_window: { used_percent: 75, limit_window_seconds: 18_000 },
-          secondary_window: { used_percent: 100, limit_window_seconds: 604_800 },
+          secondary_window: secondaryWindow,
         },
       }),
     }]))

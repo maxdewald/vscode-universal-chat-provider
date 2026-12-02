@@ -62,8 +62,26 @@ describe('managed server lifecycle', () => {
     expect(restartUnlocked).not.toHaveBeenCalled()
 
     release()
-    await expect(server.restartPendingWhenIdle()).resolves.toMatchObject({ version: '8.1.0' })
+    await expect(server.restartPendingWhenIdle()).resolves.toBe('binary update')
     expect(restartUnlocked).toHaveBeenCalledWith(undefined, '8.1.0')
+  })
+
+  it('applies a queued configuration restart only when no request is active', async () => {
+    const server = createServer()
+    Object.assign(server, { version: '8.1.11' })
+    const start = vi.fn().mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317, version: '8.1.11' })
+    Object.assign(server, { start })
+    await server.queueConfigRestart()
+    const release = await server.acquireRequest()
+
+    await expect(server.restartPendingWhenIdle()).resolves.toBeUndefined()
+    expect(start).not.toHaveBeenCalled()
+
+    release()
+    await expect(server.restartPendingWhenIdle()).resolves.toBe('proxy configuration changed')
+    expect(start).toHaveBeenCalledWith(undefined, '8.1.11')
+    await expect(server.restartPendingWhenIdle()).resolves.toBeUndefined()
+    expect(start).toHaveBeenCalledOnce()
   })
 
   it('retries a restart twice before succeeding', async () => {

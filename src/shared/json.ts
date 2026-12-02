@@ -11,8 +11,8 @@ export function asValue<T extends TSchema>(schema: T, value: unknown): Static<T>
   if (Value.Check(schema, value))
     return value
 
-  const errors = [...Value.Errors(schema, value)]
-  reportValidationError?.(`TypeBox validation failed for ${JSON.stringify(value)}: ${JSON.stringify(errors)}`)
+  const errors = [...Value.Errors(schema, value)].map(error => `${error.path || '/'} ${error.message}, got ${error.value === null ? 'null' : typeof error.value}`)
+  reportValidationError?.(`TypeBox validation failed: ${errors.join('; ')}`)
   return undefined
 }
 

@@ -10,14 +10,11 @@ describe('json schema validation', () => {
     setJsonValidationErrorReporter(report)
   })
 
-  it('reports TypeBox validation errors', () => {
-    const schema = Type.Object({ name: Type.String() })
+  it('reports the failing path and type without the payload', () => {
+    const schema = Type.Object({ name: Type.String(), email: Type.String() })
 
-    expect(asValue(schema, { name: 42 })).toBeUndefined()
-    expect(report).toHaveBeenCalledOnce()
-    expect(report.mock.calls[0]?.[0]).toContain('TypeBox validation failed for {"name":42}:')
-    expect(report.mock.calls[0]?.[0]).toContain('/name')
-    expect(report.mock.calls[0]?.[0]).toContain('string')
+    expect(asValue(schema, { name: 42, email: 'me@example.com' })).toBeUndefined()
+    expect(report).toHaveBeenCalledExactlyOnceWith('TypeBox validation failed: /name Expected string, got number')
   })
 
   it('does not report valid values', () => {
