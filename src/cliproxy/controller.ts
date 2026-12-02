@@ -57,7 +57,6 @@ export class ServerController implements ProxyConnection {
   private quotaNextFetch = new Map<string, number>()
   private lastStatus: ServerStatus = 'starting'
   private updateCheckStarted = false
-  private pluginUpdateCheckStarted = false
 
   constructor(
     private readonly context: ExtensionContext,
@@ -162,7 +161,6 @@ export class ServerController implements ProxyConnection {
       void this.accounts.maybeWarnLegacyAntigravity()
       void this.applyPendingUpdateWhenIdle()
       void this.maybeUpdateOnStartup()
-      void this.maybeUpdateAgyPluginOnStartup()
     }
     catch (error) {
       this.setStatus('error')
@@ -238,19 +236,19 @@ export class ServerController implements ProxyConnection {
   }
 
   private async applyBinaryUpdate(version: string): Promise<void> {
-    try {
+    await this.applyUpdate('Downloading CLIProxyAPI update…', async () => {
       await this.bootstrap()
       const previous = this.server!.installedVersion()
-      let downloaded: string | undefined
-      await window.withProgress(
-        { location: ProgressLocation.Notification, title: 'Downloading CLIProxyAPI update…' },
-        async () => {
-          downloaded = await this.server!.downloadBinary(version)
-        },
-      )
-      void window.showInformationMessage(previous === downloaded
-        ? `CLIProxyAPI ${downloaded ?? 'binary'} is already running.`
-        : `CLIProxyAPI ${downloaded ?? version} downloaded. It will restart automatically when no requests are active.`)
+      const downloaded = await this.server!.downloadBinary(version)
+      return previous === downloaded
+        ? `CLIProxyAPI ${downloaded} is already running.`
+        : `CLIProxyAPI ${downloaded} downloaded. It will restart automatically when no requests are active.`
+    })
+  }
+
+  private async applyUpdate(title: string, download: () => Promise<string>): Promise<void> {
+    try {
+      void window.showInformationMessage(await window.withProgress({ location: ProgressLocation.Notification, title }, download))
       await this.applyPendingUpdateWhenIdle()
     }
     catch (error) {
@@ -272,63 +270,41 @@ export class ServerController implements ProxyConnection {
     if (policy === 'manual')
       return
     this.updateCheckStarted = true
+    void this.maybeUpdateAgyPluginOnStartup(policy)
 
-    let target: string | null
-    try {
-      target = pickUpdate(installed, await resolveVersion('latest'))
-    }
-    catch (error) {
-      this.output.appendLine(`CLIProxyAPI update check failed: ${errorMessage(error)}`)
-      return
-    }
-    if (target === null)
-      return
-
-    if (await this.confirmUpdate(policy, 'CLIProxyAPI', target, installed))
+    const target = await this.pickConfirmedUpdate(policy, 'CLIProxyAPI', installed, async () => resolveVersion('latest'))
+    if (target !== null)
       await this.applyBinaryUpdate(target)
   }
 
-  private async maybeUpdateAgyPluginOnStartup(): Promise<void> {
-    const policy = this.updatePolicy()
-    if (this.pluginUpdateCheckStarted || this.mode() === 'external' || policy === 'manual' || this.paths === undefined)
-      return
-    const installed = await installedAgyPluginVersion(this.paths.root)
-    if (installed === undefined)
-      return
-    this.pluginUpdateCheckStarted = true
-
-    let target: string | null
-    try {
-      target = pickUpdate(installed, await latestAgyPluginVersion())
-    }
-    catch (error) {
-      this.output.appendLine(`Antigravity plugin update check failed: ${errorMessage(error)}`)
-      return
-    }
-    if (target === null || !await this.confirmUpdate(policy, 'The Antigravity plugin', target, installed))
-      return
-    try {
-      await window.withProgress(
-        { location: ProgressLocation.Notification, title: 'Downloading Antigravity plugin update…' },
-        async () => this.server!.downloadAgyPlugin(target),
-      )
-      void window.showInformationMessage(`Antigravity plugin ${target} downloaded. CLIProxyAPI will restart automatically when no requests are active.`)
-      await this.applyPendingUpdateWhenIdle()
-    }
-    catch (error) {
-      this.surfaceOperationError('update', error)
+  private async maybeUpdateAgyPluginOnStartup(policy: UpdatePolicy): Promise<void> {
+    const installed = await installedAgyPluginVersion(this.paths!.root)
+    const target = installed === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', installed, latestAgyPluginVersion)
+    if (target !== null) {
+      await this.applyUpdate('Downloading Antigravity plugin update…', async () => {
+        await this.server!.downloadAgyPlugin(target)
+        return `Antigravity plugin ${target} downloaded. CLIProxyAPI will restart automatically when no requests are active.`
+      })
     }
   }
 
-  private async confirmUpdate(policy: UpdatePolicy, name: string, target: string, installed: string | undefined): Promise<boolean> {
-    if (policy !== 'suggestUpdates')
-      return true
+  private async pickConfirmedUpdate(policy: UpdatePolicy, name: string, installed: string | undefined, latest: () => Promise<string>): Promise<string | null> {
+    let target: string | null
+    try {
+      target = pickUpdate(installed, await latest())
+    }
+    catch (error) {
+      this.output.appendLine(`${name} update check failed: ${errorMessage(error)}`)
+      return null
+    }
+    if (target === null || policy !== 'suggestUpdates')
+      return target
     const choice = await window.showInformationMessage(
       `${name} ${target} is available (you're on ${installed ?? 'an unknown version'}).`,
       'Update',
       'Not Now',
     )
-    return choice === 'Update'
+    return choice === 'Update' ? target : null
   }
 
   private async applyPendingUpdateWhenIdle(): Promise<void> {

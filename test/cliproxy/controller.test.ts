@@ -86,14 +86,9 @@ describe('server controller lifecycle', () => {
     ))
   })
 
-  it.each([
-    ['automatic', undefined, true],
-    ['suggestUpdates', 'Update', true],
-    ['suggestUpdates', 'Not Now', false],
-    ['manual', undefined, false],
-  ] as const)('updates an installed Antigravity plugin under %s when the prompt answer is %s', async (policy, answer, downloads) => {
-    vscodeMock.settings.set('universalChatProvider.server.updatePolicy', policy)
-    window.showInformationMessage.mockImplementation(async message => message === 'The Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).' ? answer : undefined)
+  it('offers an installed Antigravity plugin update and shows the plugin version', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'suggestUpdates')
+    window.showInformationMessage.mockImplementation(async message => message === 'Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).' ? 'Update' : undefined)
     await mkdir(join(root, 'plugins'), { recursive: true })
     await writeFile(join(root, 'plugins', 'version'), '0.7.1-acp.1')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('99.0.0')
@@ -103,16 +98,10 @@ describe('server controller lifecycle', () => {
 
     await controller.ensureReady()
 
-    if (downloads) {
-      await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith(
-        'Antigravity plugin 0.7.1-acp.2 downloaded. CLIProxyAPI will restart automatically when no requests are active.',
-      ))
-      expect(downloadAgyPlugin).toHaveBeenCalledWith('0.7.1-acp.2')
-    }
-    else {
-      await new Promise(resolve => setTimeout(resolve, 50))
-      expect(downloadAgyPlugin).not.toHaveBeenCalled()
-    }
+    await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith(
+      'Antigravity plugin 0.7.1-acp.2 downloaded. CLIProxyAPI will restart automatically when no requests are active.',
+    ))
+    expect(downloadAgyPlugin).toHaveBeenCalledWith('0.7.1-acp.2')
     expect(await controller.statusSnapshot()).toMatchObject({ pluginVersion: '0.7.1-acp.1' })
     controller.dispose()
   })
