@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.12.0...v1.12.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **chat:** repair Claude tool names garbled from CLIProxyAPI aliases ([#240](https://github.com/maxdewald/vscode-universal-chat-provider/issues/240)) ([1452e8e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1452e8eeeb4d73aff0b3d39bd5655e19a110c549))
+
 ## [1.12.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.11.0...v1.12.0) (2026-12-02)
 
 
