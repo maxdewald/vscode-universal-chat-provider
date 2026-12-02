@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.12.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.11.0...v1.12.0) (2026-12-02)
+
+
+### Features
+
+* **utility-model:** route Copilot execution and search subagents through the utility model ([#238](https://github.com/maxdewald/vscode-universal-chat-provider/issues/238)) ([0a611c9](https://github.com/maxdewald/vscode-universal-chat-provider/commit/0a611c9ff697901c20ab78cdccf9e3fcce842177))
+
+
+### Bug Fixes
+
+* **antigravity:** collapse per-model usage buckets into one row per shared quota ([#236](https://github.com/maxdewald/vscode-universal-chat-provider/issues/236)) ([39b20af](https://github.com/maxdewald/vscode-universal-chat-provider/commit/39b20afbe9b9f2aa70fbccc951aba52671e6abd2))
+
 ## [1.11.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.10.0...v1.11.0) (2026-12-01)
 
 
