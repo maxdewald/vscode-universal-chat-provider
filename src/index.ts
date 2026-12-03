@@ -5,6 +5,7 @@ import { UniversalChatProvider } from '@src/chat/provider'
 import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
+import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
 import { maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
 import { setJsonValidationErrorReporter } from '@src/shared/json'
@@ -35,6 +36,7 @@ export function activate(context: ExtensionContext): void {
   controller.setRefreshListener(async (change) => {
     await provider?.forceRefresh(false, change)
   })
+  controller.setAccountConnectionListener(createInitialChatModelSwitcher(context, provider))
   controller.setStatusListener((status) => {
     lastStatus = status
     renderStatusBar()

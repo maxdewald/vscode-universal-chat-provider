@@ -82,6 +82,25 @@ describe('accounts login completion', () => {
     expect(window.showWarningMessage).not.toHaveBeenCalled()
   })
 
+  it('delegates the connected toast to beginAccountConnection when provided', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ name: 'codex-new.json', provider: 'codex' }])
+    vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockResolvedValue({ status: 'ok' })
+    vi.spyOn(ManagementClient.prototype, 'listAuthFileModels').mockResolvedValue(['gpt-5.5'])
+    const notify = vi.fn(async () => {})
+    const beginAccountConnection = vi.fn(async () => notify)
+    const { service } = serviceWith({ beginAccountConnection })
+
+    const done = service.login()
+    await vi.advanceTimersByTimeAsync(1_500)
+    await done
+
+    expect(beginAccountConnection).toHaveBeenCalledTimes(1)
+    expect(notify).toHaveBeenCalledWith('OpenAI Codex account connected.')
+    expect(window.showInformationMessage).not.toHaveBeenCalled()
+  })
+
   it('displays the device code while waiting for authorization', async () => {
     vi.spyOn(ManagementClient.prototype, 'requestAuthUrl').mockResolvedValue({ url: 'https://example.com/auth', state: 'meta-state', userCode: 'ABCD-EFGH' })
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])

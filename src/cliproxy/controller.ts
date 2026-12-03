@@ -1,3 +1,4 @@
+import type { AccountConnectedNotifier } from '@src/cliproxy/accounts/accounts'
 import type { ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
 import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
@@ -53,6 +54,7 @@ export class ServerController implements ProxyConnection {
   private refreshListener: ((change?: ModelListChange) => Promise<void>) | undefined
   private statusListener: ((status: ServerStatus) => void) | undefined
   private quotaListener: ((reports: QuotaReport[]) => void) | undefined
+  private accountConnectionListener: (() => Promise<AccountConnectedNotifier | undefined>) | undefined
   private quotaReports: QuotaReport[] = []
   private quotaNextFetch = new Map<string, number>()
   private lastStatus: ServerStatus = 'starting'
@@ -72,9 +74,10 @@ export class ServerController implements ProxyConnection {
         ? openAICompatibility.set(providers)
         : undefined,
       onAccountsChanged: async () => this.notifyAccountsChanged(),
-      onEndpointModelsChanged: (change) => {
-        void this.refreshListener?.(change).catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
+      onEndpointModelsChanged: async (change) => {
+        await this.refreshListener?.(change).catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
       },
+      beginAccountConnection: async () => this.accountConnectionListener?.(),
       antigravity: new AntigravityAccounts({
         managed: () => this.mode() === 'external' || this.paths === undefined || this.server === undefined
           ? undefined
@@ -178,6 +181,10 @@ export class ServerController implements ProxyConnection {
 
   setQuotaListener(listener: (reports: QuotaReport[]) => void): void {
     this.quotaListener = listener
+  }
+
+  setAccountConnectionListener(listener: () => Promise<AccountConnectedNotifier | undefined>): void {
+    this.accountConnectionListener = listener
   }
 
   async login(): Promise<void> {

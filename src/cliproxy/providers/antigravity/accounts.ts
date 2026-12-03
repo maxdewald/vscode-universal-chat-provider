@@ -27,7 +27,7 @@ export class AntigravityAccounts {
   constructor(private readonly deps: AntigravityDeps) {}
 
   // The user signs in with agy itself in a terminal, so every login method agy offers (Google Cloud projects included) works.
-  async signIn(client: ManagementClient): Promise<void> {
+  async signIn(client: ManagementClient): Promise<string | undefined> {
     const managed = this.deps.managed()
     if (managed === undefined) {
       void window.showInformationMessage('Antigravity accounts can only be added to the managed server. On your own server, sign in with agy there and add the account to its cliproxy-antigravity plugin.')
@@ -50,12 +50,13 @@ export class AntigravityAccounts {
       const ready = await waitForModels(client, name)
       await this.deps.onAccountsChanged()
       if (ready)
-        void window.showInformationMessage(`Antigravity account ${email} connected.`)
-      else
-        void window.showWarningMessage(`Antigravity account ${email} was added, but its models did not load. Check Show Server Output.`)
+        return `Antigravity account ${email} connected.`
+      void window.showWarningMessage(`Antigravity account ${email} was added, but its models did not load. Check Show Server Output.`)
+      return undefined
     }
     catch (error) {
       void window.showErrorMessage(`Could not set up Antigravity: ${errorMessage(error)}`)
+      return undefined
     }
     finally {
       if (home !== undefined)

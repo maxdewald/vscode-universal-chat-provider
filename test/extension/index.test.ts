@@ -65,6 +65,7 @@ describe('extension activation', () => {
     const setRefreshListener = vi.spyOn(ServerController.prototype, 'setRefreshListener')
     const setStatusListener = vi.spyOn(ServerController.prototype, 'setStatusListener')
     const setQuotaListener = vi.spyOn(ServerController.prototype, 'setQuotaListener')
+    const setAccountConnectionListener = vi.spyOn(ServerController.prototype, 'setAccountConnectionListener')
     const context = createExtensionContext({ globalStoragePath: '/tmp/ucp-index-test' })
 
     expect(activate(context)).toBeUndefined()
@@ -74,6 +75,7 @@ describe('extension activation', () => {
     expect(setRefreshListener).toHaveBeenCalledTimes(1)
     expect(setStatusListener).toHaveBeenCalledTimes(1)
     expect(setQuotaListener).toHaveBeenCalledTimes(1)
+    expect(setAccountConnectionListener).toHaveBeenCalledTimes(1)
 
     const output = outputChannelByName('Universal Chat Provider')
     const serverOutput = outputChannelByName('CLIProxyAPI Server')
