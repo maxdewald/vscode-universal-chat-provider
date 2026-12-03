@@ -31,20 +31,14 @@ export interface ServerDeps {
   onUnexpectedExit?: () => void
 }
 
-export interface RunningServer {
-  baseUrl: string
-  port: number
-  version?: string
-}
-
-export type RestartReason = 'manual command' | 'proxy configuration changed' | 'binary update' | 'plugin update'
+export type RestartReason = 'manual command' | 'binary update' | 'plugin update'
 
 export class ManagedServer {
   private child: ChildProcess | undefined
   private adopted = false
   private port: number | undefined
   private version: string | undefined
-  private startPromise: Promise<RunningServer> | undefined
+  private startPromise: Promise<void> | undefined
 
   constructor(private readonly deps: ServerDeps) {}
 
@@ -57,10 +51,7 @@ export class ManagedServer {
   }
 
   async downloadBinary(requestedVersion: string): Promise<string> {
-    return withOperationLock(this.deps.paths.operationLockPath, async () => {
-      const { version } = await acquireBinary({ binDir: this.deps.paths.binDir, requestedVersion, output: this.deps.output })
-      return version
-    })
+    return withOperationLock(this.deps.paths.operationLockPath, async () => (await acquireBinary({ binDir: this.deps.paths.binDir, requestedVersion, output: this.deps.output })).version)
   }
 
   async downloadAgyPlugin(version: string): Promise<void> {
@@ -72,30 +63,34 @@ export class ManagedServer {
       await this.deps.writeConfig(this.port)
   }
 
-  async ensureRunning(signal?: AbortSignal): Promise<RunningServer> {
+  async ensureRunning(): Promise<void> {
     if (this.startPromise !== undefined)
       return this.startPromise
     if (this.port !== undefined && (this.adopted || (this.child !== undefined && this.child.exitCode === null)))
-      return { baseUrl: this.baseUrl()!, port: this.port, ...(this.version !== undefined ? { version: this.version } : {}) }
+      return
 
-    this.startPromise = withOperationLock(this.deps.paths.operationLockPath, async () => this.start(signal)).finally(() => {
+    this.startPromise = withOperationLock(this.deps.paths.operationLockPath, async () => this.start()).finally(() => {
       this.startPromise = undefined
     })
     return this.startPromise
   }
 
-  async restart(reason: RestartReason, signal?: AbortSignal, requestedVersion?: string): Promise<RunningServer> {
+  async restart(reason: RestartReason, requestedVersion?: string): Promise<void> {
     this.deps.output.appendLine(`Restarting managed CLIProxyAPI (reason: ${reason}).`)
-    const starting = this.startPromise
-    if (starting !== undefined) {
-      try {
-        await starting
-      }
-      catch {}
-    }
+    await this.startPromise?.catch(() => {})
     const version = requestedVersion ?? this.version ?? await readInstalledVersion(this.deps.paths.binDir)
     this.startPromise = withOperationLock(this.deps.paths.operationLockPath, async () => {
-      return this.restartUnlocked(signal, version ?? this.deps.requestedVersion())
+      for (let retry = 0; ; retry++) {
+        try {
+          await this.stopUnlocked()
+          return await this.start(version)
+        }
+        catch (error) {
+          if (retry >= RESTART_RETRIES)
+            throw error
+          this.deps.output.appendLine(`Managed CLIProxyAPI restart attempt ${retry + 1} failed: ${errorMessage(error)} Retrying.`)
+        }
+      }
     }).finally(() => {
       this.startPromise = undefined
     })
@@ -104,20 +99,6 @@ export class ManagedServer {
 
   async stop(): Promise<void> {
     await withOperationLock(this.deps.paths.operationLockPath, async () => this.stopUnlocked())
-  }
-
-  private async restartUnlocked(signal: AbortSignal | undefined, version: string): Promise<RunningServer> {
-    for (let retry = 0; ; retry++) {
-      try {
-        await this.stopUnlocked()
-        return await this.start(signal, version)
-      }
-      catch (error) {
-        if (signal?.aborted || retry >= RESTART_RETRIES)
-          throw error
-        this.deps.output.appendLine(`Managed CLIProxyAPI restart attempt ${retry + 1} failed: ${errorMessage(error)} Retrying.`)
-      }
-    }
   }
 
   private async stopUnlocked(): Promise<void> {
@@ -130,7 +111,7 @@ export class ManagedServer {
     if (child !== undefined && child.exitCode === null) {
       child.kill()
       if (port !== undefined)
-        await waitForStop(this.deps.host, port)
+        await waitForHealth(this.deps.host, port, false, 'stop')
       if (child.pid !== undefined)
         removeServerPid(this.deps.paths.pidPath, child.pid)
       this.deps.output.appendLine('Stopped the managed CLIProxyAPI server.')
@@ -146,7 +127,7 @@ export class ManagedServer {
         throw new Error(`Could not stop the shared CLIProxyAPI server: ${(error as Error).message}`)
       }
       if (port !== undefined)
-        await waitForStop(this.deps.host, port)
+        await waitForHealth(this.deps.host, port, false, 'stop')
       removeServerPid(this.deps.paths.pidPath, pid)
       this.deps.output.appendLine('Stopped the shared managed CLIProxyAPI server.')
     }
@@ -177,10 +158,10 @@ export class ManagedServer {
     rmSync(this.deps.paths.pidPath, { force: true })
   }
 
-  private async start(signal?: AbortSignal, requestedVersion: string = this.deps.requestedVersion()): Promise<RunningServer> {
+  private async start(requestedVersion: string = this.deps.requestedVersion()): Promise<void> {
     const preferred = this.deps.getPort() ?? DEFAULT_PORT
     const preferredBase = `http://${this.deps.host}:${preferred}`
-    if (await isHealthy(this.deps.host, preferred, signal)) {
+    if (await isHealthy(this.deps.host, preferred)) {
       const inspected = this.deps.inspectServer === undefined ? undefined : await this.deps.inspectServer(preferredBase)
       if (inspected !== false) {
         this.adopted = true
@@ -188,7 +169,7 @@ export class ManagedServer {
         this.version = inspected ?? await readInstalledVersion(this.deps.paths.binDir)
         await this.deps.writeConfig(preferred)
         this.deps.output.appendLine(`Adopted a healthy CLIProxyAPI server on port ${preferred}.`)
-        return { baseUrl: preferredBase, port: preferred, ...(this.version !== undefined ? { version: this.version } : {}) }
+        return
       }
       this.deps.output.appendLine(`Port ${preferred} is held by another CLIProxyAPI; starting a separate managed server.`)
     }
@@ -197,18 +178,16 @@ export class ManagedServer {
       binDir: this.deps.paths.binDir,
       requestedVersion,
       output: this.deps.output,
-      ...(signal ? { signal } : {}),
     })
     this.version = version
 
     const port = await getPort({ port: preferred, host: this.deps.host })
     await this.spawnServer(binaryPath, port)
-    await waitForHealthz(this.deps.host, port, signal)
+    await waitForHealth(this.deps.host, port, true, 'become healthy')
     this.adopted = false
     this.port = port
     await this.deps.setPort(port)
     this.deps.output.appendLine(`CLIProxyAPI ${version} is running on port ${port}.`)
-    return { baseUrl: this.baseUrl()!, port, version }
   }
 
   private async spawnServer(binaryPath: string, port: number): Promise<void> {
@@ -245,13 +224,12 @@ export class ManagedServer {
   }
 }
 
-async function isHealthy(host: string, port: number, signal?: AbortSignal): Promise<boolean> {
+async function isHealthy(host: string, port: number): Promise<boolean> {
   try {
     const response = await kyFetch.get(`http://${host}:${port}/healthz`, {
       timeout: HEALTH_TIMEOUT_MS,
       retry: 0,
       throwHttpErrors: false,
-      signal: signal ?? null,
     })
     return response.ok
   }
@@ -260,24 +238,12 @@ async function isHealthy(host: string, port: number, signal?: AbortSignal): Prom
   }
 }
 
-async function waitForHealthz(host: string, port: number, signal?: AbortSignal): Promise<void> {
+async function waitForHealth(host: string, port: number, healthy: boolean, goal: string): Promise<void> {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS
   while (Date.now() < deadline) {
-    if (signal?.aborted)
-      throw new Error('Cancelled while waiting for CLIProxyAPI to start.')
-    if (await isHealthy(host, port, signal))
+    if (await isHealthy(host, port) === healthy)
       return
     await sleep(STARTUP_POLL_MS)
   }
-  throw new Error(`CLIProxyAPI did not become healthy on port ${port} within ${STARTUP_TIMEOUT_MS / 1000}s.`)
-}
-
-async function waitForStop(host: string, port: number): Promise<void> {
-  const deadline = Date.now() + STARTUP_TIMEOUT_MS
-  while (Date.now() < deadline) {
-    if (!(await isHealthy(host, port)))
-      return
-    await sleep(STARTUP_POLL_MS)
-  }
-  throw new Error(`CLIProxyAPI did not stop on port ${port} within ${STARTUP_TIMEOUT_MS / 1000}s.`)
+  throw new Error(`CLIProxyAPI did not ${goal} on port ${port} within ${STARTUP_TIMEOUT_MS / 1000}s.`)
 }

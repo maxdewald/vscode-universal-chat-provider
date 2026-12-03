@@ -264,7 +264,7 @@
               "Manual"
             ],
             "markdownEnumDescriptions": [
-              "Update on startup and restart once no requests are running.",
+              "Update on startup and restart right away, interrupting active requests.",
               "Ask before installing updates.",
               "Stay on `#universalChatProvider.server.version#` and never check for updates."
             ],

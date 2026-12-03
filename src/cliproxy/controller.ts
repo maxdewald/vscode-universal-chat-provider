@@ -237,7 +237,7 @@ export class ServerController implements ProxyConnection {
       const downloaded = await this.server!.downloadBinary(version)
       if (previous === downloaded)
         return `CLIProxyAPI ${downloaded} is already running.`
-      await this.restartForUpdate('binary update', downloaded)
+      await this.restartManaged('binary update', downloaded)
       return `CLIProxyAPI updated to ${downloaded}.`
     })
   }
@@ -251,9 +251,9 @@ export class ServerController implements ProxyConnection {
     }
   }
 
-  private async restartForUpdate(reason: RestartReason, version?: string): Promise<void> {
+  private async restartManaged(reason: RestartReason, version?: string): Promise<void> {
     try {
-      await this.server!.restart(reason, undefined, version)
+      await this.server!.restart(reason, version)
     }
     catch (error) {
       this.setStatus('error')
@@ -287,7 +287,7 @@ export class ServerController implements ProxyConnection {
     if (pluginTarget !== null) {
       await this.applyUpdate('Updating Antigravity plugin…', async () => {
         await this.server!.downloadAgyPlugin(pluginTarget)
-        await this.restartForUpdate('plugin update')
+        await this.restartManaged('plugin update')
         return `Antigravity plugin updated to ${pluginTarget}.`
       })
     }
@@ -327,13 +327,10 @@ export class ServerController implements ProxyConnection {
     try {
       parseExtraConfig(workspace.getConfiguration('universalChatProvider').get<string>('server.extraConfig', ''))
       await this.bootstrap()
-      await this.server!.restart('manual command')
-      this.setStatus('running')
+      await this.restartManaged('manual command')
       void window.showInformationMessage('Managed CLIProxyAPI restarted.')
-      await this.notifyAccountsChanged()
     }
     catch (error) {
-      this.setStatus('error')
       this.surfaceOperationError('restart', error)
     }
   }

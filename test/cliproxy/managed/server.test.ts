@@ -43,10 +43,10 @@ describe('managed server lifecycle', () => {
     const start = vi.fn()
       .mockRejectedValueOnce(new Error('first failure'))
       .mockRejectedValueOnce(new Error('second failure'))
-      .mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317 })
+      .mockResolvedValue(undefined)
     Object.assign(server, { start })
 
-    await expect(server.restart('manual command')).resolves.toMatchObject({ port: 8317 })
+    await server.restart('manual command')
 
     expect(start).toHaveBeenCalledTimes(3)
     expect(appendLine).toHaveBeenCalledWith('Managed CLIProxyAPI restart attempt 1 failed: first failure Retrying.')
