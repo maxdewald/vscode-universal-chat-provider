@@ -42,13 +42,16 @@ async function relayCallback(client: ManagementClient, authUrl: string): Promise
   }
 }
 
+export type AccountConnectedNotifier = (message: string) => Promise<void>
+
 export interface AccountsDeps {
   resolveManagement: (start: boolean) => Promise<ManagementEndpoint | undefined>
   currentManagement: () => ManagementEndpoint | undefined
   state?: Pick<Memento, 'get' | 'update'>
   persistOpenAICompatibility?: (providers: OpenAICompatibilityProvider[]) => Promise<void>
   onAccountsChanged: () => Promise<void>
-  onEndpointModelsChanged: (change: ModelListChange) => void
+  onEndpointModelsChanged: (change: ModelListChange) => Promise<void> | void
+  beginAccountConnection?: () => Promise<AccountConnectedNotifier | undefined>
   antigravity?: AntigravityAccounts
 }
 
@@ -90,19 +93,24 @@ export class AccountsService {
         )
     if (picked === undefined)
       return
-    if (picked.account === 'openai-compatibility') {
-      await this.addOpenAIEndpoint(new ManagementClient(management.baseUrl, management.key))
+    const onConnected = await this.deps.beginAccountConnection?.()
+    const client = new ManagementClient(management.baseUrl, management.key)
+    const message = picked.account === 'openai-compatibility'
+      ? await this.addOpenAIEndpoint(client)
+      : picked.provider.provider === AGY
+        ? await this.deps.antigravity?.signIn(client)
+        : await this.signIn(client, picked)
+    if (message === undefined)
+      return
+    if (onConnected === undefined) {
+      void window.showInformationMessage(message)
       return
     }
-
-    const client = new ManagementClient(management.baseUrl, management.key)
-    if (picked.provider.provider === AGY)
-      await this.deps.antigravity?.signIn(client)
-    else
-      await this.signIn(client, picked)
+    // Not awaited: when login runs inside provideLanguageModelChatInformation, awaiting chat.open would deadlock on VS Code's vendor resolution sequencer.
+    void onConnected(message).catch(() => void window.showInformationMessage(message))
   }
 
-  private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }): Promise<void> {
+  private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }): Promise<string | undefined> {
     const remote = env.remoteName !== undefined
     let session: AuthSession
     let before: AuthFileRaw[]
@@ -142,7 +150,7 @@ export class AccountsService {
 
       if (result.status === 'ok') {
         await this.deps.onAccountsChanged()
-        void window.showInformationMessage(`${picked.provider.label} account connected.`)
+        return `${picked.provider.label} account connected.`
       }
       else if (result.status === 'error') {
         void window.showErrorMessage(`${picked.provider.label} sign-in failed: ${result.error}`)
@@ -150,6 +158,7 @@ export class AccountsService {
       else {
         void window.showWarningMessage(`${picked.provider.label} sign-in did not complete. Check Show Logs and try again.`)
       }
+      return undefined
     }
     finally {
       closeRelay?.()
@@ -225,19 +234,20 @@ export class AccountsService {
     return false
   }
 
-  private async addOpenAIEndpoint(client: ManagementClient): Promise<void> {
+  private async addOpenAIEndpoint(client: ManagementClient): Promise<string | undefined> {
     const draft = await promptOpenAICompatibilityEndpoint(this.deps.state)
     if (draft === undefined)
-      return
+      return undefined
 
     try {
       const existing = await client.listOpenAICompatibility()
       const provider = buildOpenAICompatibilityProvider(draft, existing)
       await this.saveEndpoints(client, existing, [...existing, provider])
-      void window.showInformationMessage(`OpenAI-compatible endpoint “${provider.name}” added (${draft.modelIds.length} models).`)
+      return `OpenAI-compatible endpoint “${provider.name}” added (${draft.modelIds.length} models).`
     }
     catch (error) {
       void window.showErrorMessage(`Could not add OpenAI-compatible endpoint: ${errorMessage(error)}`)
+      return undefined
     }
   }
 
@@ -247,7 +257,7 @@ export class AccountsService {
     const previous = modelIds(before)
     const next = modelIds(after)
     await client.putOpenAICompatibility(after)
-    this.deps.onEndpointModelsChanged({
+    await this.deps.onEndpointModelsChanged({
       added: [...next].filter(id => !previous.has(id)),
       removed: [...previous].filter(id => !next.has(id)),
     })
