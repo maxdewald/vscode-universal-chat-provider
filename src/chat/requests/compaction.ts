@@ -11,7 +11,7 @@ const INLINE_REQUEST_MARKER = 'The conversation has grown too large for the cont
 const CLI_SEPARATE_REQUEST_MARKER = 'The history is being compacted so moving forward, all conversation history will be removed'
 
 // The published enum does not name Copilot's system role.
-const SYSTEM_ROLE = 3
+const SYSTEM_ROLE = 3 as LanguageModelChatMessageRole
 const USER_ROLE: number = LanguageModelChatMessageRole.User
 
 // `separate` is a standalone call whose reply is only stored as a summary, so it may run on
@@ -19,21 +19,15 @@ const USER_ROLE: number = LanguageModelChatMessageRole.User
 export function detectCompaction(
   messages: readonly LanguageModelChatRequestMessage[],
 ): 'separate' | 'inline' | undefined {
-  let hasSummaryPrompt = false
-
-  for (const message of messages) {
-    const role: number = message.role
-    const text = messageText(message)
-    if (role === SYSTEM_ROLE && text.includes(SUMMARY_PROMPT_OPENER))
-      hasSummaryPrompt = true
-    else if (role === USER_ROLE && text.includes(INLINE_REQUEST_MARKER))
-      return 'inline'
-  }
-
+  // Only the latest user turn counts: quoted markers stay in history and would tag every later turn.
   const lastUser = messages.findLast(message => message.role === USER_ROLE)
   if (lastUser === undefined)
     return undefined
   const lastUserText = messageText(lastUser)
+  if (lastUserText.includes(INLINE_REQUEST_MARKER))
+    return 'inline'
+  const hasSummaryPrompt = messages.some(message =>
+    message.role === SYSTEM_ROLE && messageText(message).includes(SUMMARY_PROMPT_OPENER))
   return lastUserText.includes(CLI_SEPARATE_REQUEST_MARKER)
     || (hasSummaryPrompt && lastUserText.includes(SEPARATE_REQUEST_OPENER))
     ? 'separate'

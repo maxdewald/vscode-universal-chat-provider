@@ -69,6 +69,17 @@ describe('compaction detection', () => {
     expect(detectCompaction(messages)).toBeUndefined()
   })
 
+  it('ignores the inline marker when it is not the latest user turn', () => {
+    const messages = [
+      systemMessage('You are a coding agent.'),
+      userTextMessage(`Fix detection of: ${INLINE_REQUEST}`),
+      assistantMessage('working on it'),
+      userTextMessage('open a PR'),
+    ]
+
+    expect(detectCompaction(messages)).toBeUndefined()
+  })
+
   it('ignores a user asking for a summary in their own words', () => {
     const messages = [
       systemMessage('You are a coding agent.'),
