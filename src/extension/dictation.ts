@@ -431,14 +431,12 @@ export function createDictateCommand(
   }
 
   // The mic warms up while the proxy and the realtime session get ready; the recorder buffers until the engine reads.
-  async function whenLive(frames: AsyncGenerator<Int16Array>, signal: AbortSignal, setup: string): Promise<AsyncGenerator<Int16Array>> {
-    const startedAt = Date.now()
+  async function whenLive(frames: AsyncGenerator<Int16Array>, signal: AbortSignal): Promise<AsyncGenerator<Int16Array>> {
     const liveFrames = await untilLive(frames)
     if (!signal.aborted) {
       render('recording')
       playRecordingSound(context.extensionPath, 'Started', soundFailed)
     }
-    output.info(`Dictation started with ${setup} after ${Date.now() - startedAt} ms.`)
     return liveFrames
   }
 
@@ -480,7 +478,6 @@ export function createDictateCommand(
 
   async function run(): Promise<void> {
     if (active !== undefined) {
-      output.info('Dictation stopping.')
       active.abort()
       return
     }
@@ -507,7 +504,7 @@ export function createDictateCommand(
       const microphoneName = microphone || 'the system default microphone'
       const language = dictationLanguage()
       microphoneFrames = record(context.extensionPath, recording.signal, microphoneIndex(microphone))
-      const live = whenLive(microphoneFrames, recording.signal, `${engine} on ${microphoneName}, language ${language ?? 'auto'},`)
+      const live = whenLive(microphoneFrames, recording.signal)
       live.catch(() => {})
       const startedAt = Date.now()
       let peak = 0
@@ -519,8 +516,9 @@ export function createDictateCommand(
         }
       }
       const text = await transcribe(engine, apiKey, metered(), language)
-      output.info(`Dictation finished: peak level ${peak}, ${text.length} characters.`)
-      await showResult(text, peak, microphoneName, Date.now() - startedAt)
+      const elapsedMs = Date.now() - startedAt
+      output.debug(`Dictation (${engine}, ${microphoneName}, ${language ?? 'auto'}): ${text.length} chars, peak ${peak}, ${elapsedMs} ms.`)
+      await showResult(text, peak, microphoneName, elapsedMs)
     }
     catch (error) {
       const message = `Dictation failed: ${errorMessage(error)}`
