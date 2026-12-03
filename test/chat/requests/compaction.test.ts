@@ -6,6 +6,7 @@ import { userTextMessage } from '../../support/chat'
 
 const SUMMARY_PROMPT = 'Your task is to create a comprehensive, detailed summary of the entire conversation that captures all essential information needed to seamlessly continue the work without any loss of context.'
 const SEPARATE_REQUEST = 'Summarize the conversation history so far, paying special attention to the most recent agent commands and tool results that triggered this summarization.'
+const CLI_SEPARATE_REQUEST = 'Please create a detailed summary of the conversation so far. The history is being compacted so moving forward, all conversation history will be removed and you\'ll only have this summary to work from.'
 const INLINE_REQUEST = `The conversation has grown too large for the context window and must be compacted now.\n\n${SUMMARY_PROMPT}\n\nIMPORTANT: Output your summary wrapped in <summary> and </summary> tags.`
 
 function systemMessage(text: string): LanguageModelChatRequestMessage {
@@ -44,6 +45,28 @@ describe('compaction detection', () => {
     ]
 
     expect(detectCompaction(messages)).toBe('inline')
+  })
+
+  it('detects the Copilot CLI summary request under a normal agent prompt', () => {
+    const messages = [
+      systemMessage('You are a coding agent.'),
+      userTextMessage('build the thing'),
+      assistantMessage('done'),
+      userTextMessage(CLI_SEPARATE_REQUEST),
+    ]
+
+    expect(detectCompaction(messages)).toBe('separate')
+  })
+
+  it('ignores the Copilot CLI wording when it is not the latest user turn', () => {
+    const messages = [
+      systemMessage('You are a coding agent.'),
+      userTextMessage(CLI_SEPARATE_REQUEST),
+      assistantMessage('<overview>...</overview>'),
+      userTextMessage('carry on'),
+    ]
+
+    expect(detectCompaction(messages)).toBeUndefined()
   })
 
   it('ignores a user asking for a summary in their own words', () => {

@@ -602,6 +602,17 @@ describe('conversation compaction', () => {
       new CancellationTokenSource().token,
     )
 
+    expect(requestBody().model).toBe('cheap')
+
+    clientMocks.streamResponse.mockClear()
+    await provider.provideLanguageModelChatResponse(
+      expandableModel,
+      [userTextMessage('word '.repeat(250_000)), ...compactionMessages()],
+      { ...options(), modelConfiguration: { contextSize: 500_000 } } as ReturnType<typeof options>,
+      { report: vi.fn() },
+      new CancellationTokenSource().token,
+    )
+
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'model-a',

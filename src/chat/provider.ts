@@ -172,7 +172,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     const requestOptions = options as HostChatResponseOptions
     const compaction = detectCompaction(messages)
     const targetModel = compaction === 'separate'
-      ? this.compactionModel(model, requestOptions.modelConfiguration?.contextSize)
+      ? this.compactionModel(model, messages)
       : model
     this.lastUsedModel = { proxyModelId: targetModel.proxyModelId, proxyOwner: targetModel.proxyOwner, name: targetModel.name }
     const utilityRequest = model.id.includes(UTILITY_SUFFIX)
@@ -281,16 +281,17 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   }
 
   // Falls back to the current model, which still gets the lowest reasoning level and no tools.
-  private compactionModel(current: ProviderModel, selectedContextSize: number | undefined): ProviderModel {
+  private compactionModel(current: ProviderModel, messages: readonly LanguageModelChatRequestMessage[]): ProviderModel {
     const configured = vscode.workspace.getConfiguration('chat').get<string>('utilityModel', '').trim()
     if (!configured.startsWith(UCP_PREFIX))
       return current
     const configuredId = configured.slice(UCP_PREFIX.length).split(UTILITY_SUFFIX)[0]!
     const utility = this.registry.snapshot().find(candidate => candidate.id === configuredId)
-    const requiredContext = selectedContextSize
-      ?? current.configurationSchema?.properties.contextSize.default
-      ?? current.maxInputTokens
-    return utility !== undefined && utility.maxInputTokens >= requiredContext ? utility : current
+    if (utility === undefined)
+      return current
+    const promptTokens = messages.reduce((total, message) => total + estimateTokens(message), 0)
+    const utilityContext = utility.configurationSchema?.properties.contextSize.default ?? utility.maxInputTokens
+    return promptTokens <= utilityContext ? utility : current
   }
 
   private completionDeps(): CompletionDeps {
