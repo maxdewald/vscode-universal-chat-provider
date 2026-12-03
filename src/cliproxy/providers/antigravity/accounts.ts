@@ -105,11 +105,11 @@ export class AntigravityAccounts {
   async maybeWarnLegacy(client: ManagementClient, signInAgain: () => Promise<void>): Promise<void> {
     if (this.legacyWarned)
       return
+    this.legacyWarned = true
     const legacy = (await client.listAuthFilesRaw().catch(() => []))
       .filter(file => (file.provider ?? file.type) === 'antigravity' && file.name !== undefined)
     if (legacy.length === 0)
       return
-    this.legacyWarned = true
     const choice = await window.showWarningMessage(
       `${legacy.length === 1 ? 'Your Antigravity account is' : `${legacy.length} Antigravity accounts are`} connected the old way, which Google may block. Remove and sign in again through the Antigravity CLI.`,
       'Remove and Sign In Again',
