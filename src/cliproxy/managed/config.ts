@@ -64,6 +64,9 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
       'retry': { 'request-retry': 3, 'max-retry-interval': 30 },
       'cooldown': { 'transient-error-cooldown-seconds': -1 },
     },
+    'upstream': {
+      codex: { 'upstream-request-compression': true },
+    },
     'observability': {
       logs: {
         'debug': options.requestLogging ?? false,
