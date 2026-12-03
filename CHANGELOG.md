@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.0...v1.15.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **chat:** only detect inline compaction on the latest user turn ([#257](https://github.com/maxdewald/vscode-universal-chat-provider/issues/257)) ([ec47146](https://github.com/maxdewald/vscode-universal-chat-provider/commit/ec47146f9e1b531f1639fa5e1b7dedf6fb074fbf))
+* **chat:** route Copilot CLI compactions to the utility model ([#255](https://github.com/maxdewald/vscode-universal-chat-provider/issues/255)) ([c829381](https://github.com/maxdewald/vscode-universal-chat-provider/commit/c829381835d861267bfbcb80ec852c1adb82d4cf))
+
 ## [1.15.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.14.0...v1.15.0) (2026-12-03)
 
 
