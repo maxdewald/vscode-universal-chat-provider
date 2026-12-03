@@ -94,14 +94,16 @@ describe('server controller lifecycle', () => {
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('99.0.0')
     vi.stubGlobal('fetch', vi.fn(async (request: Request) => Response.json(request.url.endsWith('/releases/latest') ? { tag_name: 'v0.7.1-acp.2' } : [])))
     const downloadAgyPlugin = vi.spyOn(ManagedServer.prototype, 'downloadAgyPlugin').mockResolvedValue()
+    const restart = vi.spyOn(ManagedServer.prototype, 'restart').mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317 })
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
 
     await controller.ensureReady()
 
     await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith(
-      'Antigravity plugin 0.7.1-acp.2 downloaded. CLIProxyAPI will restart automatically when no requests are active.',
+      'Antigravity plugin updated to 0.7.1-acp.2.',
     ))
     expect(downloadAgyPlugin).toHaveBeenCalledWith('0.7.1-acp.2')
+    expect(restart).toHaveBeenCalledWith('plugin update', undefined, undefined)
     expect(await controller.statusSnapshot()).toMatchObject({ pluginVersion: '0.7.1-acp.1' })
     controller.dispose()
   })
@@ -188,25 +190,18 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
-  it('downloads binary updates without restarting the server', async () => {
+  it('restarts on a downloaded binary update right away', async () => {
     vscodeMock.settings.set('universalChatProvider.server.version', '8.1.0')
     const downloadBinary = vi.spyOn(ManagedServer.prototype, 'downloadBinary').mockResolvedValue('8.1.0')
-    const restart = vi.spyOn(ManagedServer.prototype, 'restart')
+    const restart = vi.spyOn(ManagedServer.prototype, 'restart').mockResolvedValue({ baseUrl: 'http://127.0.0.1:8317', port: 8317, version: '8.1.0' })
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('8.0.3')
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
 
     await controller.updateBinary()
 
     expect(downloadBinary).toHaveBeenCalledWith('8.1.0')
-    expect(restart).not.toHaveBeenCalled()
-    expect(window.showInformationMessage).toHaveBeenCalledWith(
-      'CLIProxyAPI 8.1.0 downloaded. It will restart automatically when no requests are active.',
-    )
-
-    window.showWarningMessage.mockResolvedValueOnce('Restart')
-    restart.mockResolvedValueOnce({ baseUrl: 'http://127.0.0.1:8317', port: 8317, version: '8.1.0' })
-    await controller.restartServer()
-    expect(restart).toHaveBeenCalledWith('manual command')
+    expect(restart).toHaveBeenCalledWith('binary update', undefined, '8.1.0')
+    expect(window.showInformationMessage).toHaveBeenCalledWith('CLIProxyAPI updated to 8.1.0.')
     controller.dispose()
   })
 

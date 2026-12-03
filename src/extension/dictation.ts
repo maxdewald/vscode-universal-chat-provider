@@ -501,7 +501,6 @@ export function createDictateCommand(
       render('transcribing')
       playRecordingSound(context.extensionPath, 'Stopped', soundFailed)
     })
-    let release = (): void => {}
     let microphoneFrames: AsyncGenerator<Int16Array> | undefined
     try {
       const microphone = dictationMicrophone()
@@ -510,7 +509,6 @@ export function createDictateCommand(
       microphoneFrames = record(context.extensionPath, recording.signal, microphoneIndex(microphone))
       const live = whenLive(microphoneFrames, recording.signal, `${engine} on ${microphoneName}, language ${language ?? 'auto'},`)
       live.catch(() => {})
-      release = await connection.acquireRequest()
       const startedAt = Date.now()
       let peak = 0
       async function* metered(): AsyncGenerator<Int16Array> {
@@ -532,7 +530,6 @@ export function createDictateCommand(
     finally {
       recording.abort()
       await microphoneFrames?.return(undefined)
-      release()
       active = undefined
       render('idle')
     }

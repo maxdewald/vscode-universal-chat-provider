@@ -3,12 +3,11 @@ import type { ChildProcess } from 'node:child_process'
 import type { OutputChannel } from 'vscode'
 import { spawn } from 'node:child_process'
 import { closeSync, openSync, rmSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir } from 'node:fs/promises'
 import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
 import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
-import { claimRequestLease, hasActiveRequestLeases, readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
+import { readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
 import { agyServerEnv, installAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
 import { kyFetch } from '@src/shared/kyFetch'
@@ -38,7 +37,7 @@ export interface RunningServer {
   version?: string
 }
 
-export type RestartReason = 'manual command' | 'proxy configuration changed' | 'binary update'
+export type RestartReason = 'manual command' | 'proxy configuration changed' | 'binary update' | 'plugin update'
 
 export class ManagedServer {
   private child: ChildProcess | undefined
@@ -59,43 +58,18 @@ export class ManagedServer {
 
   async downloadBinary(requestedVersion: string): Promise<string> {
     return withOperationLock(this.deps.paths.operationLockPath, async () => {
-      const { version } = await acquireBinary({
-        binDir: this.deps.paths.binDir,
-        requestedVersion,
-        output: this.deps.output,
-      })
-      if (version !== this.version)
-        await writeFile(join(this.deps.paths.root, 'pending-version'), version)
+      const { version } = await acquireBinary({ binDir: this.deps.paths.binDir, requestedVersion, output: this.deps.output })
       return version
     })
   }
 
-  // CLIProxyAPI loads the plugin only at startup, so a new plugin waits for the same idle restart as a new binary.
   async downloadAgyPlugin(version: string): Promise<void> {
-    return withOperationLock(this.deps.paths.operationLockPath, async () => {
-      await installAgyPlugin(this.deps.paths.root, this.deps.output, version)
-      if (await this.pendingVersion() === undefined)
-        await writeFile(join(this.deps.paths.root, 'pending-version'), this.version ?? this.deps.requestedVersion())
-    })
+    return withOperationLock(this.deps.paths.operationLockPath, async () => installAgyPlugin(this.deps.paths.root, this.deps.output, version))
   }
 
   async rewriteConfig(): Promise<void> {
     if (this.port !== undefined)
       await this.deps.writeConfig(this.port)
-  }
-
-  async acquireRequest(): Promise<() => void> {
-    return withOperationLock(this.deps.paths.operationLockPath, async () => claimRequestLease(this.deps.paths.requestLeaseDir))
-  }
-
-  async restartPendingWhenIdle(): Promise<RunningServer | undefined> {
-    return withOperationLock(this.deps.paths.operationLockPath, async () => {
-      const pendingVersion = await this.pendingVersion()
-      if (pendingVersion === undefined || hasActiveRequestLeases(this.deps.paths.requestLeaseDir))
-        return undefined
-      this.deps.output.appendLine('Restarting managed CLIProxyAPI (reason: update).')
-      return this.restartUnlocked(undefined, pendingVersion)
-    })
   }
 
   async ensureRunning(signal?: AbortSignal): Promise<RunningServer> {
@@ -119,7 +93,7 @@ export class ManagedServer {
       }
       catch {}
     }
-    const version = requestedVersion ?? await this.pendingVersion() ?? this.version ?? await readInstalledVersion(this.deps.paths.binDir)
+    const version = requestedVersion ?? this.version ?? await readInstalledVersion(this.deps.paths.binDir)
     this.startPromise = withOperationLock(this.deps.paths.operationLockPath, async () => {
       return this.restartUnlocked(signal, version ?? this.deps.requestedVersion())
     }).finally(() => {
@@ -144,10 +118,6 @@ export class ManagedServer {
         this.deps.output.appendLine(`Managed CLIProxyAPI restart attempt ${retry + 1} failed: ${errorMessage(error)} Retrying.`)
       }
     }
-  }
-
-  private async pendingVersion(): Promise<string | undefined> {
-    return readFile(join(this.deps.paths.root, 'pending-version'), 'utf8').then(value => value.trim() || undefined, () => undefined)
   }
 
   private async stopUnlocked(): Promise<void> {
@@ -208,8 +178,6 @@ export class ManagedServer {
   }
 
   private async start(signal?: AbortSignal, requestedVersion: string = this.deps.requestedVersion()): Promise<RunningServer> {
-    const pendingVersionPath = join(this.deps.paths.root, 'pending-version')
-    requestedVersion = await this.pendingVersion() ?? requestedVersion
     const preferred = this.deps.getPort() ?? DEFAULT_PORT
     const preferredBase = `http://${this.deps.host}:${preferred}`
     if (await isHealthy(this.deps.host, preferred, signal)) {
@@ -239,7 +207,6 @@ export class ManagedServer {
     this.adopted = false
     this.port = port
     await this.deps.setPort(port)
-    await rm(pendingVersionPath, { force: true })
     this.deps.output.appendLine(`CLIProxyAPI ${version} is running on port ${port}.`)
     return { baseUrl: this.baseUrl()!, port, version }
   }

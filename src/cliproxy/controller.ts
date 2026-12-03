@@ -2,7 +2,7 @@ import type { AccountConnectedNotifier } from '@src/cliproxy/accounts/accounts'
 import type { ManagementEndpoint, OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
 import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
-import type { ManagedServer } from '@src/cliproxy/managed/server'
+import type { ManagedServer, RestartReason } from '@src/cliproxy/managed/server'
 import type { UpdatePolicy } from '@src/cliproxy/managed/update-policy'
 import type { ClaudeResetOption } from '@src/cliproxy/providers/claude/resets'
 import type { CodexResetOption } from '@src/cliproxy/providers/codex/resets'
@@ -113,17 +113,6 @@ export class ServerController implements ProxyConnection {
       ?? `http://${DEFAULT_HOST}:${this.context.globalState.get<number>(PORT_STATE_KEY) ?? DEFAULT_PORT}`
   }
 
-  async acquireRequest(): Promise<() => void> {
-    if (this.mode() === 'external')
-      return () => {}
-    await this.bootstrap()
-    const release = await this.server!.acquireRequest()
-    return () => {
-      release()
-      void this.applyPendingUpdateWhenIdle()
-    }
-  }
-
   async statusSnapshot(): Promise<ServerStatusSnapshot> {
     const mode = this.mode()
     const version = this.server?.installedVersion()
@@ -162,7 +151,6 @@ export class ServerController implements ProxyConnection {
         void this.accounts.maybeWarnLegacyAntigravity()
       }
       void this.accounts.maybePromptLogin()
-      void this.applyPendingUpdateWhenIdle()
       void this.maybeUpdateOnStartup()
     }
     catch (error) {
@@ -243,24 +231,36 @@ export class ServerController implements ProxyConnection {
   }
 
   private async applyBinaryUpdate(version: string): Promise<void> {
-    await this.applyUpdate('Downloading CLIProxyAPI update…', async () => {
+    await this.applyUpdate('Updating CLIProxyAPI…', async () => {
       await this.bootstrap()
       const previous = this.server!.installedVersion()
       const downloaded = await this.server!.downloadBinary(version)
-      return previous === downloaded
-        ? `CLIProxyAPI ${downloaded} is already running.`
-        : `CLIProxyAPI ${downloaded} downloaded. It will restart automatically when no requests are active.`
+      if (previous === downloaded)
+        return `CLIProxyAPI ${downloaded} is already running.`
+      await this.restartForUpdate('binary update', downloaded)
+      return `CLIProxyAPI updated to ${downloaded}.`
     })
   }
 
-  private async applyUpdate(title: string, download: () => Promise<string>): Promise<void> {
+  private async applyUpdate(title: string, update: () => Promise<string>): Promise<void> {
     try {
-      void window.showInformationMessage(await window.withProgress({ location: ProgressLocation.Notification, title }, download))
-      await this.applyPendingUpdateWhenIdle()
+      void window.showInformationMessage(await window.withProgress({ location: ProgressLocation.Notification, title }, update))
     }
     catch (error) {
       this.surfaceOperationError('update', error)
     }
+  }
+
+  private async restartForUpdate(reason: RestartReason, version?: string): Promise<void> {
+    try {
+      await this.server!.restart(reason, undefined, version)
+    }
+    catch (error) {
+      this.setStatus('error')
+      throw error
+    }
+    this.setStatus('running')
+    await this.notifyAccountsChanged()
   }
 
   private async maybeUpdateOnStartup(): Promise<void> {
@@ -285,9 +285,10 @@ export class ServerController implements ProxyConnection {
     const plugin = await installedAgyPluginVersion(this.paths!.root)
     const pluginTarget = plugin === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', plugin, latestAgyPluginVersion)
     if (pluginTarget !== null) {
-      await this.applyUpdate('Downloading Antigravity plugin update…', async () => {
+      await this.applyUpdate('Updating Antigravity plugin…', async () => {
         await this.server!.downloadAgyPlugin(pluginTarget)
-        return `Antigravity plugin ${pluginTarget} downloaded. CLIProxyAPI will restart automatically when no requests are active.`
+        await this.restartForUpdate('plugin update')
+        return `Antigravity plugin updated to ${pluginTarget}.`
       })
     }
   }
@@ -309,20 +310,6 @@ export class ServerController implements ProxyConnection {
       'Not Now',
     )
     return choice === 'Update' ? target : null
-  }
-
-  private async applyPendingUpdateWhenIdle(): Promise<void> {
-    try {
-      if (await this.server?.restartPendingWhenIdle() === undefined)
-        return
-      this.setStatus('running')
-      void window.showInformationMessage('CLIProxyAPI update applied after active requests finished.')
-      await this.notifyAccountsChanged()
-    }
-    catch (error) {
-      this.setStatus('error')
-      this.surfaceOperationError('update', error)
-    }
   }
 
   async restartServer(): Promise<void> {
