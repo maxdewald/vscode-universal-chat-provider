@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.13.1...v1.14.0) (2026-12-02)
+
+
+### Features
+
+* **antigravity:** update the plugin like CLIProxyAPI, following the update policy ([#247](https://github.com/maxdewald/vscode-universal-chat-provider/issues/247)) ([d99a8e8](https://github.com/maxdewald/vscode-universal-chat-provider/commit/d99a8e86e152024bba73586bafb29f859a00c389))
+
 ## [1.13.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.13.0...v1.13.1) (2026-12-02)
 
 
