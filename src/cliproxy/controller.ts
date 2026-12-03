@@ -159,9 +159,9 @@ export class ServerController implements ProxyConnection {
             .then(async loaded => loaded ? this.refreshListener?.() : undefined)
             .catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
         }
+        void this.accounts.maybeWarnLegacyAntigravity()
       }
       void this.accounts.maybePromptLogin()
-      void this.accounts.maybeWarnLegacyAntigravity()
       void this.applyPendingUpdateWhenIdle()
       void this.maybeUpdateOnStartup()
     }

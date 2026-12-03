@@ -407,6 +407,22 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
+  it('checks for legacy Antigravity accounts once even when none exist', async () => {
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    vi.spyOn(controller as unknown as { currentManagement: () => { baseUrl: string, key: string } }, 'currentManagement')
+      .mockReturnValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
+    const listAuthFilesRaw = vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+      { name: 'codex.json', provider: 'codex' },
+    ])
+    const accounts = (controller as unknown as { accounts: { maybeWarnLegacyAntigravity: () => Promise<void> } }).accounts
+
+    await Promise.all([accounts.maybeWarnLegacyAntigravity(), accounts.maybeWarnLegacyAntigravity()])
+    await accounts.maybeWarnLegacyAntigravity()
+
+    expect(listAuthFilesRaw).toHaveBeenCalledTimes(1)
+    controller.dispose()
+  })
+
   it('force-refreshes only Codex credentials', async () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
