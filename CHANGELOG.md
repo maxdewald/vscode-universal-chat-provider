@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.15.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.14.0...v1.15.0) (2026-12-03)
+
+
+### Features
+
+* **chat:** auto-switch Chat model on first account login ([#249](https://github.com/maxdewald/vscode-universal-chat-provider/issues/249)) ([9624c55](https://github.com/maxdewald/vscode-universal-chat-provider/commit/9624c556208d6d803f13b2203ef475860cba1a62))
+* **cliproxy:** enable Codex upstream zstd request compression ([#250](https://github.com/maxdewald/vscode-universal-chat-provider/issues/250)) ([9dd478d](https://github.com/maxdewald/vscode-universal-chat-provider/commit/9dd478d949b3256a32fa7dadc336dc878ecfb9f8))
+
+
+### Bug Fixes
+
+* **cliproxy:** check for legacy Antigravity accounts once per session ([#251](https://github.com/maxdewald/vscode-universal-chat-provider/issues/251)) ([e970f5f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/e970f5f086d35830f3c4ccecabe70c29ae7900b5))
+
+
+### Refactoring
+
+* **cliproxy:** drop request leases and restart right after updates ([#254](https://github.com/maxdewald/vscode-universal-chat-provider/issues/254)) ([f0e3f9d](https://github.com/maxdewald/vscode-universal-chat-provider/commit/f0e3f9dedee46dfaad0226ac64408283570f5b79))
+
 ## [1.14.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.13.1...v1.14.0) (2026-12-02)
 
 
