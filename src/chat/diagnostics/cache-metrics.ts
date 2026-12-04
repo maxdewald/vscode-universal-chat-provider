@@ -1,5 +1,5 @@
 import type { ExtensionContext, OutputChannel, StatusBarItem } from 'vscode'
-import { appendFile, mkdir } from 'node:fs/promises'
+import { appendFile, mkdir, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Type } from '@sinclair/typebox'
 import { errorMessage } from '@src/shared/errors'
@@ -7,6 +7,7 @@ import { asValue } from '@src/shared/json'
 import { LanguageModelDataPart, StatusBarAlignment, window, workspace } from 'vscode'
 
 const LOG_FILE = 'debug.jsonl'
+const MAX_LOG_BYTES = 20 * 1024 * 1024
 const DIVERGED_CONTENT_CAP = 6000
 const DIVERGED_CONTENT_LEAD = 200
 const MAX_THREADS_PER_CACHE_KEY = 8
@@ -294,6 +295,9 @@ export class CacheMetricsTracker {
     this.writes = this.writes
       .then(async () => {
         await mkdir(directory, { recursive: true })
+        const size = (await stat(file).catch(() => undefined))?.size ?? 0
+        if (size >= MAX_LOG_BYTES)
+          await rename(file, `${file}.1`)
         await appendFile(file, `${JSON.stringify(entry)}\n`)
       })
       .catch(error => this.output.appendLine(`[cache-metrics] write failed: ${errorMessage(error)}`))

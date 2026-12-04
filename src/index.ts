@@ -11,6 +11,8 @@ import { maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
 import { setJsonValidationErrorReporter } from '@src/shared/json'
 import { lm, window, workspace } from 'vscode'
 
+const ACTIVITY_QUOTA_REFRESH_INTERVAL_MS = 60_000
+
 let provider: UniversalChatProvider | undefined
 let controller: ServerController | undefined
 
@@ -31,7 +33,7 @@ export function activate(context: ExtensionContext): void {
     if (isForeground)
       foreground = { model, at: Date.now() }
     renderStatusBar()
-    void controller!.refreshQuotas()
+    void controller!.refreshQuotas(ACTIVITY_QUOTA_REFRESH_INTERVAL_MS)
   }
   controller.setRefreshListener(async (change) => {
     await provider?.forceRefresh(false, change)

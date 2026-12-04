@@ -403,6 +403,29 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
+  it('skips quota refreshes inside minIntervalMs, including overlapping ones', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-30T12:00:00Z') })
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setQuotaListener(vi.fn())
+    vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
+      .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
+    const listAuthFilesRaw = vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+
+    await Promise.all([controller.refreshQuotas(60_000), controller.refreshQuotas(60_000)])
+    expect(listAuthFilesRaw).toHaveBeenCalledTimes(1)
+
+    await controller.refreshQuotas(60_000)
+    expect(listAuthFilesRaw).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await controller.refreshQuotas(60_000)
+    expect(listAuthFilesRaw).toHaveBeenCalledTimes(2)
+
+    await controller.refreshQuotas()
+    expect(listAuthFilesRaw).toHaveBeenCalledTimes(3)
+    controller.dispose()
+  })
+
   it('checks for legacy Antigravity accounts once even when none exist', async () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     vi.spyOn(controller as unknown as { currentManagement: () => { baseUrl: string, key: string } }, 'currentManagement')
