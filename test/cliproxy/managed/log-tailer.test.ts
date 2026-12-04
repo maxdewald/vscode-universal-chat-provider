@@ -18,7 +18,7 @@ describe('log tailer', () => {
     dir = await makeTempDirectory('ucp-tailer-')
     logPath = join(dir, 'cliproxy.log')
     lines = []
-    channel = { appendLine: (line: string) => lines.push(line) } as unknown as OutputChannel
+    channel = { append: (text: string) => lines.push(...text.split('\n').slice(0, -1)) } as unknown as OutputChannel
   })
 
   afterEach(async () => {

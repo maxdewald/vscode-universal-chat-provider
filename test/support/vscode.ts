@@ -120,6 +120,7 @@ const commandHandlers = new Map<string, (...args: unknown[]) => unknown>()
 
 export interface MockOutputChannel {
   name: string
+  append: ReturnType<typeof vi.fn>
   appendLine: ReturnType<typeof vi.fn>
   show: ReturnType<typeof vi.fn>
   dispose: ReturnType<typeof vi.fn>
@@ -138,6 +139,7 @@ export interface MockStatusBarItem {
 export function createOutputChannelMock(name = 'Test Output'): MockOutputChannel {
   return {
     name,
+    append: vi.fn(),
     appendLine: vi.fn(),
     show: vi.fn(),
     dispose: vi.fn(),
@@ -294,7 +296,7 @@ export function resetVSCodeMock(): void {
   vscodeMock.registeredProviders.length = 0
   outputChannels.length = 0
   statusBarItems.length = 0
-  for (const mock of [vscodeMock.output.appendLine, vscodeMock.output.show, vscodeMock.output.dispose])
+  for (const mock of [vscodeMock.output.append, vscodeMock.output.appendLine, vscodeMock.output.show, vscodeMock.output.dispose])
     mock.mockReset()
   for (const value of Object.values(window))
     value.mockReset()
