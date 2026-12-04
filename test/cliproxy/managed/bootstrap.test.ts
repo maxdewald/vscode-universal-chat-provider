@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { provisionManagedState, watchCredentialFiles } from '@src/cliproxy/managed/bootstrap'
 import { managedPaths } from '@src/cliproxy/managed/config'
 import { describe, expect, it, vi } from 'vitest'
@@ -44,5 +44,30 @@ describe('managed bootstrap', () => {
       routing: { 'strategy': 'fill-first', 'session-affinity': true, 'retry': { 'request-retry': 7 } },
       requests: { 'proxy-url': 'http://127.0.0.1:7890' },
     })
+  })
+
+  it('leaves the server-rewritten config alone until the rendered config changes', async () => {
+    const root = await makeTempDirectory('ucp-bootstrap-')
+    const { configPath } = managedPaths(root)
+    const state = await provisionManagedState({
+      context: createExtensionContext({ globalStoragePath: root, secrets: new Map() }),
+      output: vscodeMock.output as never,
+      requestedVersion: () => '8.0.3',
+      inspectServer: async () => false,
+      onUnexpectedExit: vi.fn(),
+    })
+    const writeConfig = (state.server as unknown as { deps: { writeConfig: (port: number) => Promise<void> } }).deps.writeConfig
+    const serverRewritten = `${await readFile(configPath, 'utf8')}# server-id added by CLIProxyAPI\n`
+    await writeFile(configPath, serverRewritten)
+
+    await writeConfig(8317)
+    expect(await readFile(configPath, 'utf8')).toBe(serverRewritten)
+
+    await writeConfig(8318)
+    expect(parse(await readFile(configPath, 'utf8'))).toMatchObject({ server: { port: 8318 } })
+
+    await rm(configPath)
+    await writeConfig(8318)
+    expect(parse(await readFile(configPath, 'utf8'))).toMatchObject({ server: { port: 8318 } })
   })
 })

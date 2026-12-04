@@ -1,6 +1,7 @@
 import type { ManagedPaths } from '@src/cliproxy/managed/config'
 import type { Disposable, ExtensionContext, OutputChannel } from 'vscode'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { access, mkdir, writeFile } from 'node:fs/promises'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import {
   buildManagedConfig,
@@ -17,6 +18,7 @@ import { RelativePattern, Uri, workspace } from 'vscode'
 
 export const MGMT_KEY_SECRET = 'universalChatProvider.managementKey'
 export const PORT_STATE_KEY = 'universalChatProvider.managedPort'
+const CONFIG_HASH_STATE_KEY = 'universalChatProvider.managedConfigHash'
 
 export interface ManagedState {
   paths: ManagedPaths
@@ -57,10 +59,13 @@ export async function provisionManagedState(options: ProvisionOptions): Promise<
       extraConfig: workspace.getConfiguration('universalChatProvider').get<string>('server.extraConfig', ''),
       requestLogging: workspace.getConfiguration('universalChatProvider').get<string>('debugLevel', 'off') === 'requestLogging',
     })
-    // The server hot-reloads on every write, so skip writes that change nothing.
-    if (await readFile(paths.configPath, 'utf8').catch(() => undefined) === config)
+    // The server hot-reloads on every write and rewrites the file itself (server-id, hashed
+    // secret-key), so compare against what was last written rather than the file contents.
+    const hash = createHash('sha256').update(config).digest('hex')
+    if (context.globalState.get<string>(CONFIG_HASH_STATE_KEY) === hash && await access(paths.configPath).then(() => true, () => false))
       return
     await writeFile(paths.configPath, config)
+    await context.globalState.update(CONFIG_HASH_STATE_KEY, hash)
     output.appendLine(`Wrote managed CLIProxyAPI config to ${paths.configPath}.`)
   }
   await writeConfig(context.globalState.get<number>(PORT_STATE_KEY) ?? DEFAULT_PORT)
