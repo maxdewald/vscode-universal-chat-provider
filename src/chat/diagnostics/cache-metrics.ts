@@ -1,5 +1,4 @@
 import type { ExtensionContext, OutputChannel, StatusBarItem } from 'vscode'
-import { createHash } from 'node:crypto'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Type } from '@sinclair/typebox'
@@ -29,21 +28,6 @@ interface UsageContext {
   promptCacheKey?: string | undefined
   reasoningEffort?: string | undefined
   inputItems?: readonly unknown[] | undefined
-}
-
-const FingerprintItemSchema = Type.Object({
-  role: Type.Optional(Type.String()),
-  type: Type.Optional(Type.String()),
-})
-
-function fingerprintInput(items: readonly unknown[] | undefined): string[] | undefined {
-  return items?.map((item) => {
-    const json = JSON.stringify(item) ?? ''
-    const record = asValue(FingerprintItemSchema, item)
-    const tag = record?.role ?? record?.type ?? 'item'
-    const hash = createHash('sha256').update(json).digest('hex').slice(0, 8)
-    return `${tag}:${json.length}:${hash}`
-  })
 }
 
 interface CrossTurnDiff {
@@ -224,30 +208,31 @@ export class CacheMetricsTracker {
       this.statusBar.hide()
   }
 
+  // The diff runs once usage arrives, off the request path.
   start(context: UsageContext): (usage: unknown) => void {
-    let diff: CrossTurnDiff | undefined
-    if (this.enabled() && context.promptCacheKey !== undefined && context.inputItems !== undefined)
-      diff = this.diffAgainstThread(context.promptCacheKey, context.inputItems)
-    return usage => this.record(usage, context, diff)
-  }
-
-  private diffAgainstThread(cacheKey: string, items: readonly unknown[]): CrossTurnDiff | undefined {
+    const { promptCacheKey: cacheKey, inputItems: items } = context
+    if (!this.enabled() || cacheKey === undefined || items === undefined)
+      return usage => this.record(usage, context, undefined)
     const threads = this.threadsByCacheKey.get(cacheKey) ?? this.threadsByCacheKey.set(cacheKey, []).get(cacheKey)!
-    let bestIndex = -1
-    let best: CrossTurnDiff | undefined
-    for (const [index, thread] of threads.entries()) {
-      const diff = crossTurnDiff(thread, items)
-      if (best === undefined || diff.stablePrefixLen > best.stablePrefixLen) {
-        best = diff
-        bestIndex = index
-      }
-    }
-    if (best !== undefined && best.stablePrefixLen > 0)
-      threads.splice(bestIndex, 1)
-    else if (threads.length >= MAX_THREADS_PER_CACHE_KEY)
+    const candidates = [...threads]
+    // Failed requests never report usage, so the cap also holds here.
+    if (threads.length > MAX_THREADS_PER_CACHE_KEY)
       threads.shift()
     threads.push(items)
-    return best
+    return (usage) => {
+      let best: { diff: CrossTurnDiff, thread: readonly unknown[] } | undefined
+      for (const thread of candidates) {
+        const diff = crossTurnDiff(thread, items)
+        if (best === undefined || diff.stablePrefixLen >= best.diff.stablePrefixLen)
+          best = { diff, thread }
+      }
+      const matched = best !== undefined && best.diff.stablePrefixLen > 0 ? threads.indexOf(best.thread) : -1
+      if (matched >= 0)
+        threads.splice(matched, 1)
+      else if (threads.length > MAX_THREADS_PER_CACHE_KEY)
+        threads.shift()
+      this.record(usage, context, best?.diff)
+    }
   }
 
   private record(usage: unknown, context: UsageContext, diff: CrossTurnDiff | undefined): void {
@@ -301,7 +286,6 @@ export class CacheMetricsTracker {
       uncachedInputTokens: summary.uncachedInputTokens,
       outputTokens: summary.outputTokens,
       hitRate: summary.hitRate ?? null,
-      inputPrefix: fingerprintInput(context.inputItems) ?? null,
       crossTurn: diff ?? null,
       raw: raw ?? null,
     }

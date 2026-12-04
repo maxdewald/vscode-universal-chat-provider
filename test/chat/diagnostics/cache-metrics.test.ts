@@ -179,7 +179,6 @@ describe('cacheMetricsTracker', () => {
     inputTokens: number
     cacheReadTokens: number
     hitRate: number | null
-    inputPrefix: string[] | null
     crossTurn: {
       stablePrefixLen: number
       totalItems: number
@@ -300,7 +299,7 @@ describe('cacheMetricsTracker', () => {
     expect((await entries()).map(entry => entry.hitRate)).toEqual([null, 0.7])
   })
 
-  it('fingerprints the request prefix so a stable lead and a divergent tail are distinguishable', async () => {
+  it('reports the stable prefix and the divergent tail across turns', async () => {
     const metrics = tracker()
     const system = { role: 'system', content: 'you are a helper' }
     record(metrics, { input_tokens: 1, prompt_tokens_details: { cached_tokens: 0 } }, {
@@ -318,9 +317,6 @@ describe('cacheMetricsTracker', () => {
     const logged = await entries()
     const first = logged[0]!
     const second = logged[1]!
-    expect(first.inputPrefix![0]).toBe(second.inputPrefix![0]) // identical system message → identical fingerprint (cacheable prefix)
-    expect(first.inputPrefix![1]).not.toBe(second.inputPrefix![1]) // different user turn → divergent fingerprint
-
     expect(second.crossTurn!.stablePrefixLen).toBe(1)
     expect(second.crossTurn!.diverged[0]!.index).toBe(1)
     expect(second.crossTurn!.diverged[0]!.before).toContain('first')
@@ -384,6 +380,20 @@ describe('cacheMetricsTracker', () => {
     expect(logged[1]!.crossTurn).toMatchObject({ stablePrefixLen: 0 })
     expect(logged[2]!.crossTurn).toMatchObject({ stablePrefixLen: 1, totalItems: 2, diverged: [] })
     expect(logged[3]!.crossTurn).toMatchObject({ stablePrefixLen: 1, totalItems: 2, diverged: [] })
+  })
+
+  it('keeps every thread when one continues at the per-key thread cap', async () => {
+    const metrics = tracker()
+    const usage = { input_tokens: 1, prompt_tokens_details: { cached_tokens: 0 } }
+    const roots = Array.from({ length: 8 }, (_, index) => ({ role: 'system', content: `thread ${index}` }))
+
+    for (const root of roots)
+      record(metrics, usage, { model: 'm', promptCacheKey: 'a', inputItems: [root] })
+    record(metrics, usage, { model: 'm', promptCacheKey: 'a', inputItems: [roots[7]!, { role: 'user', content: 'x' }] })
+    record(metrics, usage, { model: 'm', promptCacheKey: 'a', inputItems: [roots[0]!, { role: 'user', content: 'y' }] })
+    await metrics.flush()
+
+    expect((await entries()).at(-1)!.crossTurn).toMatchObject({ stablePrefixLen: 1 })
   })
 
   it('keeps invocation order when same-key requests complete in reverse order', async () => {

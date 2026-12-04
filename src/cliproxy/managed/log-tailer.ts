@@ -97,13 +97,12 @@ export class LogTailer implements Disposable {
   private emit(text: string): void {
     const lines = (this.pending + text).split(/\r?\n/)
     this.pending = lines.pop() ?? ''
-    let index = 0
-    if (this.skipFirstLine) {
+    if (this.skipFirstLine && lines.length > 0) {
       this.skipFirstLine = false
-      index = 1
+      lines.shift()
     }
-    for (; index < lines.length; index++)
-      this.output.appendLine(lines[index]!)
+    if (lines.length > 0)
+      this.output.append(`${lines.join('\n')}\n`)
   }
 
   private currentStats(): Stats | undefined {
