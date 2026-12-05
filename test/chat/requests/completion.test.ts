@@ -102,6 +102,7 @@ function deps(apiKey?: string, onCredentialsRejected = vi.fn()): CompletionDeps 
       get: vi.fn(async () => apiKey),
     },
     onCredentialsRejected,
+    onSignInRequired: vi.fn(),
   } as unknown as CompletionDeps
 }
 
