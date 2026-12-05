@@ -33,6 +33,7 @@ export function activate(context: ExtensionContext): void {
     renderStatusBar()
     void controller!.refreshQuotas()
   }
+  provider.onSignInRequired = () => void controller!.promptExpiredSignIns(true)
   controller.setRefreshListener(async (change) => {
     await provider?.forceRefresh(false, change)
   })

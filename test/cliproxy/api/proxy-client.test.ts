@@ -65,6 +65,21 @@ describe('cLIProxyClient', () => {
       .toMatchObject({ status: 429, retryAfterMs })
   })
 
+  it('keeps the error code so an expired upstream sign-in is not taken for a bad API key', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      error: { message: 'OAuth access token has expired.', type: 'authentication_error', code: 'upstream_authentication_required' },
+    }, { status: 401 })))
+    const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')
+    const { isProxyCredentialRejection, isUpstreamSignInRequired } = await import('@src/cliproxy/api/errors')
+
+    const error: unknown = await new CLIProxyClient('http://proxy', 'key')
+      .streamResponse(emptyBody, callbacks(), new AbortController().signal)
+      .catch((rejection: unknown) => rejection)
+
+    expect(isUpstreamSignInRequired(error)).toBe(true)
+    expect(isProxyCredentialRejection(error)).toBe(false)
+  })
+
   it('reports a top-level JSON HTTP error message', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
       type: 'error',

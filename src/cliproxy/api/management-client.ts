@@ -66,6 +66,8 @@ export const AuthFileRawSchema = Type.Object({
   chatgpt_account_id: Type.Optional(Type.String()),
   account_id: Type.Optional(Type.String()),
   id_token: Type.Optional(IdTokenSchema),
+  requires_sign_in: Type.Optional(Type.Boolean()),
+  status_message: Type.Optional(Type.String()),
   quota: Type.Optional(Type.Object({
     observed_at: Type.Optional(Type.String()),
     signals: Type.Optional(Type.Record(Type.String(), Type.String())),
@@ -143,10 +145,12 @@ export class ManagementClient {
     })
   }
 
-  async requestAuthUrl(provider: string, relayCallback: boolean, signal?: AbortSignal): Promise<AuthSession> {
+  // `name` re-authenticates that existing credential in place instead of adding a new one.
+  async requestAuthUrl(provider: string, relayCallback: boolean, name?: string): Promise<AuthSession> {
+    const target = name === undefined ? '' : `&name=${encodeURIComponent(name)}`
     const payload = asValue(
       AuthUrlPayloadSchema,
-      await this.http.get(`/oauth/auth-url?provider=${encodeURIComponent(provider)}${relayCallback ? '' : '&is_webui=true'}`, { signal: signal ?? null }).json(),
+      await this.http.get(`/oauth/auth-url?provider=${encodeURIComponent(provider)}${relayCallback ? '' : '&is_webui=true'}${target}`).json(),
     )
     if (typeof payload?.url !== 'string' || typeof payload.state !== 'string' || payload.state.trim() === '')
       throw new Error('CLIProxyAPI returned an invalid auth URL response.')
