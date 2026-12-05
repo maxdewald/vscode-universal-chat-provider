@@ -1,5 +1,52 @@
-import { buildOpenAICompatibilityProvider, withSessionHeaderDefaults } from '@src/cliproxy/accounts/openai-compat-endpoint'
-import { describe, expect, it } from 'vitest'
+import { buildOpenAICompatibilityProvider, promptOpenAICompatibilityEndpoint, withSessionHeaderDefaults } from '@src/cliproxy/accounts/openai-compat-endpoint'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetVSCodeMock, window } from '../../support/vscode'
+
+describe('openai-compatible endpoint prompt', () => {
+  beforeEach(() => {
+    resetVSCodeMock()
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})))
+  })
+
+  it('validates each answer before accepting it', async () => {
+    window.showInputBox
+      .mockResolvedValueOnce('https://example.com/v1')
+      .mockResolvedValueOnce('sk')
+      .mockResolvedValueOnce('a,\nb, a')
+
+    expect(await promptOpenAICompatibilityEndpoint()).toEqual({ baseUrl: 'https://example.com/v1', apiKey: 'sk', modelIds: ['a', 'b'] })
+
+    const [baseUrl, apiKey, models] = window.showInputBox.mock.calls.map(([options]) => options!.validateInput!)
+    for (const invalid of [' ', 'ftp://example.com', 'example.com'])
+      expect(baseUrl!(invalid)).toBe('Enter an http(s) base URL.')
+    expect(baseUrl!(' https://example.com/v1 ')).toBeUndefined()
+    expect(apiKey!(' ')).toBe('API key is required.')
+    expect(apiKey!('sk')).toBeUndefined()
+    expect(models!(' , ')).toBe('Enter at least one model ID.')
+    expect(models!('a')).toBeUndefined()
+  })
+
+  it.each([
+    ['the base URL', []],
+    ['the API key', ['https://example.com/v1']],
+    ['the model list', ['https://example.com/v1', 'sk']],
+  ])('stops when the user dismisses %s', async (_step, answers) => {
+    for (const answer of answers)
+      window.showInputBox.mockResolvedValueOnce(answer)
+
+    expect(await promptOpenAICompatibilityEndpoint()).toBeUndefined()
+    expect(window.showInputBox).toHaveBeenCalledTimes(answers.length + 1)
+  })
+
+  it('stops when the model list has no ids', async () => {
+    window.showInputBox
+      .mockResolvedValueOnce('https://example.com/v1')
+      .mockResolvedValueOnce('sk')
+      .mockResolvedValueOnce(' , ')
+
+    expect(await promptOpenAICompatibilityEndpoint()).toBeUndefined()
+  })
+})
 
 describe('openai-compatible endpoint provider', () => {
   it.each([

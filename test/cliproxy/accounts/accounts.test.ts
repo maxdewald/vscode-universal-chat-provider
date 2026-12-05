@@ -1,3 +1,6 @@
+import type { AddressInfo } from 'node:net'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { AccountsService } from '@src/cliproxy/accounts/accounts'
 import { ManagementClient } from '@src/cliproxy/api/management-client'
 import getPort from 'get-port'
@@ -124,11 +127,14 @@ describe('accounts login completion', () => {
       url: `https://example.com/auth?redirect_uri=${encodeURIComponent(`http://localhost:${port}/callback`)}`,
       state: 'oauth-state',
     })
-    const submit = vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockResolvedValue()
+    const submit = vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockRejectedValueOnce(new Error('state expired')).mockResolvedValue()
     const relayed = Promise.withResolvers<void>()
-    let browser = ''
+    const browser: Array<[number, string]> = []
     env.openExternal.mockImplementation(async () => {
-      browser = await fetch(`http://127.0.0.1:${port}/callback?code=c&state=oauth-state`).then(async response => response.text())
+      for (const target of ['/other', '/callback?code=c&state=oauth-state', '/callback?code=c&state=oauth-state']) {
+        const response = await fetch(`http://127.0.0.1:${port}${target}`)
+        browser.push([response.status, await response.text()])
+      }
       vi.useFakeTimers()
       relayed.resolve()
       return true
@@ -145,9 +151,30 @@ describe('accounts login completion', () => {
 
     expect(requestAuthUrl).toHaveBeenCalledWith('codex', true, undefined)
     expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
-    expect(browser).toContain('Sign-in received')
+    expect(browser).toEqual([[404, ''], [502, 'Sign-in failed: state expired'], [200, 'Sign-in received. You can close this tab.']])
     expect(submit).toHaveBeenCalledWith(`http://localhost:${port}/callback?code=c&state=oauth-state`)
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
+  })
+
+  it('forwards the callback port without relaying when CLIProxyAPI already listens on it', async () => {
+    vi.useRealTimers()
+    env.remoteName = 'ssh-remote'
+    const occupied = createServer().listen(0, '127.0.0.1')
+    await once(occupied, 'listening')
+    const { port } = occupied.address() as AddressInfo
+    vi.spyOn(ManagementClient.prototype, 'requestAuthUrl').mockResolvedValue({
+      url: `https://example.com/auth?redirect_uri=${encodeURIComponent(`http://localhost:${port}/callback`)}`,
+      state: 'oauth-state',
+    })
+    env.openExternal.mockResolvedValue(false)
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+    const { service } = serviceWith()
+
+    await service.login()
+    occupied.close()
+
+    expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
+    expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringMatching(/^Open this URL to finish signing in/))
   })
 
   it('submits a pasted redirect URL for the current login only', async () => {
@@ -177,6 +204,72 @@ describe('accounts login completion', () => {
 
     expect(window.showErrorMessage).toHaveBeenCalledWith('OpenAI Codex sign-in failed: access denied')
     expect(onAccountsChanged).not.toHaveBeenCalled()
+  })
+
+  it('waits for the new account to serve models before reporting success', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('busy'))
+      .mockResolvedValue([{ auth_index: 'codex-0', type: 'codex' }])
+    vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockRejectedValueOnce(new Error('busy')).mockResolvedValue({ status: 'ok' })
+    const models = vi.spyOn(ManagementClient.prototype, 'listAuthFileModels').mockResolvedValueOnce([]).mockResolvedValue(['gpt-5.5'])
+    const { service } = serviceWith()
+
+    const done = service.login()
+    await vi.advanceTimersByTimeAsync(7_500)
+    await done
+
+    expect(models.mock.calls).toEqual([['codex-0'], ['codex-0']])
+    expect(window.showInformationMessage).toHaveBeenCalledWith('OpenAI Codex account connected.')
+  })
+
+  it('cancels the server login session when the user cancels waiting', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+    const cancel = vi.spyOn(ManagementClient.prototype, 'cancelAuthSession').mockResolvedValue()
+    window.withProgress.mockImplementationOnce(async (_options, task) => task({ report: vi.fn() }, { isCancellationRequested: true }))
+    const { service, onAccountsChanged } = serviceWith()
+
+    await service.login()
+
+    expect(cancel).toHaveBeenCalledWith('oauth-state')
+    expect(window.showWarningMessage).toHaveBeenCalledWith('OpenAI Codex sign-in did not complete. Check Show Logs and try again.')
+    expect(onAccountsChanged).not.toHaveBeenCalled()
+  })
+
+  it('shows the sign-in URL when no browser opens', async () => {
+    env.remoteName = 'ssh-remote'
+    env.openExternal.mockResolvedValue(false)
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+    const { service } = serviceWith()
+
+    await service.login()
+
+    expect(env.asExternalUri).not.toHaveBeenCalled()
+    expect(window.showWarningMessage).toHaveBeenCalledWith('Open this URL to finish signing in: https://example.com/auth')
+  })
+
+  it('reports a login that cannot start', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockRejectedValue(new Error('server down'))
+    const { service } = serviceWith()
+
+    await service.login()
+
+    expect(window.showErrorMessage).toHaveBeenCalledWith('Could not start OpenAI Codex login: server down')
+    expect(env.openExternal).not.toHaveBeenCalled()
+  })
+
+  it('reports a pasted redirect URL the server rejects', async () => {
+    window.showInputBox.mockResolvedValueOnce('http://localhost:1455/auth/callback?code=c&state=oauth-state')
+    vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockRejectedValue(new Error('state expired'))
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+    vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockResolvedValue({ status: 'error', error: 'expired' })
+    const { service } = serviceWith()
+
+    const done = service.login()
+    await vi.advanceTimersByTimeAsync(1_500)
+    await done
+
+    expect(window.showErrorMessage).toHaveBeenCalledWith('Could not submit sign-in callback: state expired')
   })
 
   it('shares one account picker across concurrent login requests', async () => {
@@ -445,6 +538,150 @@ describe('openai-compatible endpoint', () => {
     expect(persistOpenAICompatibility).toHaveBeenCalledWith([retained])
     expect(refresh).toHaveBeenCalledExactlyOnceWith({ added: [], removed: ['private/b'] })
     expect(onAccountsChanged).not.toHaveBeenCalled()
+  })
+})
+
+describe('account management', () => {
+  beforeEach(() => {
+    resetVSCodeMock()
+  })
+
+  const antigravityAccounts = () => ({
+    signIn: vi.fn(async () => 'Antigravity account me@example.com connected.'),
+    removeAccount: vi.fn(async () => {}),
+    maybeWarnLegacy: vi.fn(async (_client: unknown, signInAgain: () => Promise<void>) => signInAgain()),
+  })
+
+  it('signs in to Antigravity through its own flow and falls back to a toast when the chat notice fails', async () => {
+    const antigravity = antigravityAccounts()
+    const { service } = serviceWith({
+      antigravity: antigravity as never,
+      currentManagement: () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }),
+      beginAccountConnection: async () => async () => {
+        throw new Error('chat unavailable')
+      },
+    })
+
+    await service.maybeWarnLegacyAntigravity()
+
+    expect(antigravity.maybeWarnLegacy).toHaveBeenCalledOnce()
+    expect(antigravity.signIn).toHaveBeenCalledOnce()
+    expect(window.showQuickPick).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledWith('Antigravity account me@example.com connected.'))
+  })
+
+  it('removes an Antigravity-managed account through its home cleanup', async () => {
+    const antigravity = antigravityAccounts()
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'agy.json', type: 'agy' }])
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockRejectedValue(new Error('old server'))
+    window.showQuickPick.mockImplementation(async items => (items as unknown[])[0])
+    window.showWarningMessage.mockResolvedValue('Remove')
+    const { service, onAccountsChanged } = serviceWith({ antigravity: antigravity as never })
+
+    await service.manageAccounts()
+
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([{ label: 'agy.json', description: 'agy', account: 'oauth' }])
+    expect(antigravity.removeAccount).toHaveBeenCalledWith(expect.any(ManagementClient), 'agy.json')
+    expect(window.showInformationMessage).toHaveBeenCalledWith('Removed agy.json.')
+    expect(onAccountsChanged).toHaveBeenCalledOnce()
+  })
+
+  it('reports an account that cannot be removed', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
+    vi.spyOn(ManagementClient.prototype, 'deleteAuthFile').mockRejectedValue(new Error('locked'))
+    window.showQuickPick.mockImplementation(async items => (items as unknown[])[0])
+    window.showWarningMessage.mockResolvedValue('Remove')
+    const { service, onAccountsChanged } = serviceWith()
+
+    await service.manageAccounts()
+
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([{ label: 'codex.json', account: 'oauth' }])
+    expect(window.showErrorMessage).toHaveBeenCalledWith('Could not remove codex.json: locked')
+    expect(onAccountsChanged).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['picking no account', undefined],
+    ['declining the confirmation', { label: 'codex.json', account: 'oauth' }],
+  ])('keeps accounts after %s', async (_case, picked) => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
+    const remove = vi.spyOn(ManagementClient.prototype, 'deleteAuthFile')
+    window.showQuickPick.mockResolvedValue(picked)
+    const { service } = serviceWith()
+
+    await service.manageAccounts()
+
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('reports accounts that cannot be listed', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockRejectedValue(new Error('server down'))
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
+    const { service } = serviceWith()
+
+    await service.manageAccounts()
+
+    expect(window.showErrorMessage).toHaveBeenCalledWith('Could not list accounts: server down')
+    expect(window.showQuickPick).not.toHaveBeenCalled()
+  })
+
+  it('offers to add an account when none are connected', async () => {
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([])
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
+    window.showInformationMessage.mockResolvedValue('Add Account')
+    const { service } = serviceWith()
+
+    await service.manageAccounts()
+
+    expect(window.showInformationMessage).toHaveBeenCalledWith('No accounts are connected.', 'Add Account')
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Connect a CLIProxyAPI Account' }))
+  })
+
+  it('does nothing without a management endpoint', async () => {
+    const { service } = serviceWith({ resolveManagement: async () => undefined })
+
+    await service.login()
+    await service.manageAccounts()
+    await service.maybeWarnLegacyAntigravity()
+    await service.maybePromptLogin()
+
+    expect(window.showQuickPick).not.toHaveBeenCalled()
+    expect(window.showInformationMessage).not.toHaveBeenCalled()
+  })
+
+  describe('first-run prompt', () => {
+    const running = { currentManagement: () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }) }
+
+    it('asks once to add an account while none are connected, and again after a reset', async () => {
+      const list = vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([])
+      vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockRejectedValue(new Error('old server'))
+      window.showInformationMessage.mockResolvedValue('Add Account')
+      const { service } = serviceWith(running)
+
+      await service.maybePromptLogin()
+      await service.maybePromptLogin()
+      service.reset()
+      await service.maybePromptLogin()
+
+      expect(list).toHaveBeenCalledTimes(2)
+      expect(window.showInformationMessage).toHaveBeenCalledWith('CLIProxyAPI is running but no model accounts are connected yet.', 'Add Account', 'Later')
+      expect(window.showQuickPick).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['an account is connected', () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])],
+      ['the accounts cannot be listed', () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockRejectedValue(new Error('server down'))],
+    ])('stays silent when %s', async (_case, setup) => {
+      setup()
+      vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
+      const { service } = serviceWith(running)
+
+      await service.maybePromptLogin()
+
+      expect(window.showInformationMessage).not.toHaveBeenCalled()
+    })
   })
 })
 
