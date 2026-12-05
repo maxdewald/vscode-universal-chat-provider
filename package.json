@@ -74,10 +74,7 @@
       {
         "command": "universalChatProvider.manage",
         "title": "Universal Chat Provider: Manage Provider",
-        "icon": {
-          "light": "media/provider-icon-light.svg",
-          "dark": "media/provider-icon-dark.svg"
-        }
+        "icon": "$(universal-chat-provider-logo)"
       },
       {
         "command": "universalChatProvider.manage.label",
