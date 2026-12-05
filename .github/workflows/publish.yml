@@ -6,6 +6,8 @@ on:
       tag:
         required: true
         type: string
+      artifact:
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -22,6 +24,7 @@ permissions:
 
 jobs:
   package:
+    if: ${{ !inputs.artifact }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -45,6 +48,7 @@ jobs:
 
   open-vsx:
     needs: package
+    if: ${{ !cancelled() && (needs.package.result == 'success' || needs.package.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -52,7 +56,7 @@ jobs:
       - name: Download package
         uses: actions/download-artifact@v8
         with:
-          name: extension
+          name: ${{ inputs.artifact || 'extension' }}
 
       - name: Publish
         run: npx --yes ovsx@1.0.2 publish ./*.vsix
@@ -61,6 +65,7 @@ jobs:
 
   marketplace:
     needs: package
+    if: ${{ !cancelled() && (needs.package.result == 'success' || needs.package.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -68,7 +73,7 @@ jobs:
       - name: Download package
         uses: actions/download-artifact@v8
         with:
-          name: extension
+          name: ${{ inputs.artifact || 'extension' }}
 
       - name: Publish
         run: npx --yes @vscode/vsce@3.9.2 publish --packagePath ./*.vsix
