@@ -1,12 +1,29 @@
 import type { LogOutputChannel } from 'vscode'
+import { join } from 'node:path'
 import process from 'node:process'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
-import { createDictateCommand, engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
+import { createDictateCommand, dictationLanguage, dictationLanguageLabel, engineChoices, listMicrophones, playRecordingSound, record, selectEngine, selectLanguage, selectMicrophone, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { commands, createExtensionContext, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
+import { commands, createExtensionContext, resetVSCodeMock, ThemeColor, vscodeMock, window, workspace } from '../support/vscode'
+
+const execFile = vi.hoisted(() => vi.fn<(command: string, ...args: unknown[]) => void>())
+vi.mock('node:child_process', () => ({ execFile }))
 
 const gemini = { proxyModelId: 'gemini-3-flash', proxyOwner: 'antigravity' }
 const claude = { proxyModelId: 'claude-sonnet-5-5', proxyOwner: 'anthropic' }
+const codex = { proxyModelId: 'codex/gpt-test', proxyOwner: 'openai' }
+
+function failingExecFile(): void {
+  execFile.mockImplementation((...args: unknown[]) => (args.at(-1) as (error: Error) => void)(new Error(`${String(args[0])} failed`)))
+}
+
+function onPlatform(platform: NodeJS.Platform): void {
+  const original = process.platform
+  Object.defineProperty(process, 'platform', { value: platform })
+  onTestFinished(() => {
+    Object.defineProperty(process, 'platform', { value: original })
+  })
+}
 
 describe('engineChoices', () => {
   it('offers None and the Codex transcription models, never Gemini', () => {
@@ -16,6 +33,125 @@ describe('engineChoices', () => {
 
   it('offers only None without a Codex account', () => {
     expect(engineChoices([claude, gemini]).map(choice => choice.id)).toEqual([''])
+  })
+})
+
+describe('dictation settings', () => {
+  const languageSetting = 'universalChatProvider.dictation.language'
+
+  beforeEach(() => {
+    resetVSCodeMock()
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ locale: 'de-DE' } as Intl.ResolvedDateTimeFormatOptions)
+  })
+
+  it('saves the OS language once and lets Automatic send no hint', () => {
+    expect(dictationLanguage()).toBe('de')
+    expect(vscodeMock.settings.get(languageSetting)).toBe('de')
+    expect(dictationLanguageLabel()).toBe('German (Deutsch)')
+
+    vscodeMock.settings.set(languageSetting, 'auto')
+    expect(dictationLanguage()).toBeUndefined()
+    expect(dictationLanguageLabel()).toBe('Automatic')
+    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
+
+    vscodeMock.settings.set(languageSetting, 'EN')
+    expect(dictationLanguageLabel()).toBe('English')
+  })
+
+  it('lists the system language first, marks the current one, and saves the pick', async () => {
+    vscodeMock.settings.set(languageSetting, 'fr')
+    window.showQuickPick.mockImplementationOnce(async items => (items as Array<{ code: string }>).at(-1))
+    await selectLanguage()
+
+    const [items] = window.showQuickPick.mock.calls[0]!
+    expect(items).toEqual(expect.arrayContaining([
+      { label: 'French (français)', code: 'fr', description: 'current' },
+      { label: 'Automatic', code: 'auto', description: 'no hint, the engine guesses' },
+    ]))
+    expect((items as unknown[])[0]).toEqual({ label: 'German (Deutsch)', code: 'de', description: 'system' })
+    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
+
+    await selectLanguage()
+    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
+  })
+
+  it('marks the current microphone and saves the pick', async () => {
+    vscodeMock.settings.set('universalChatProvider.dictation.microphone', 'USB Mic')
+    fakeMicrophone(() => 0, ['USB Mic', 'Built-in'])
+    window.showQuickPick.mockImplementationOnce(async items => (items as unknown[])[0])
+    await selectMicrophone('/ext')
+
+    expect(window.showQuickPick.mock.calls[0]![0]).toEqual([
+      { label: 'System Default', name: '' },
+      { label: 'USB Mic', name: 'USB Mic', description: 'current' },
+      { label: 'Built-in', name: 'Built-in' },
+    ])
+    expect(vscodeMock.settings.get('universalChatProvider.dictation.microphone')).toBe('')
+  })
+
+  it('refuses to load the recorder on an unsupported platform', () => {
+    onPlatform('aix')
+    expect(() => listMicrophones('/ext')).toThrow(`Dictation is not supported on aix-${process.arch}.`)
+  })
+})
+
+describe('selectEngine', () => {
+  const engineSetting = 'universalChatProvider.dictation.engine'
+
+  beforeEach(() => {
+    resetVSCodeMock()
+  })
+
+  it('keeps VS Code\'s button when asked and does not ask again', async () => {
+    const { globalState } = createExtensionContext()
+    vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
+    window.showQuickPick.mockImplementation(async items => (items as Array<{ id: string }>).find(item => item.id === 'gpt-live-transcribe'))
+    window.showInformationMessage.mockResolvedValueOnce('Keep')
+    await selectEngine([codex], globalState)
+    await selectEngine([codex], globalState)
+
+    expect(window.showQuickPick.mock.calls[0]![0]).toContainEqual({ id: 'gpt-transcribe', label: 'gpt-transcribe', description: 'Codex · most accurate overall · fastest · current' })
+    expect(vscodeMock.settings.get(engineSetting)).toBe('gpt-live-transcribe')
+    expect(globalState.get('dictation.builtInButtonChoice')).toBe('Keep')
+    expect(window.showInformationMessage).toHaveBeenCalledOnce()
+    expect(vscodeMock.settings.get('dictation.showButton')).toBeUndefined()
+  })
+
+  it('asks again next time when the button question is dismissed', async () => {
+    const { globalState } = createExtensionContext()
+    window.showQuickPick.mockImplementation(async items => (items as Array<{ id: string }>).find(item => item.id === 'gpt-transcribe'))
+    await selectEngine([codex], globalState)
+    await selectEngine([codex], globalState)
+
+    expect(window.showInformationMessage).toHaveBeenCalledTimes(2)
+    expect(globalState.get('dictation.builtInButtonChoice')).toBeUndefined()
+  })
+})
+
+describe('playRecordingSound', () => {
+  beforeEach(() => {
+    resetVSCodeMock()
+  })
+
+  it('plays through PowerShell on Windows, quoting the path', () => {
+    onPlatform('win32')
+    const onError = vi.fn()
+    failingExecFile()
+    playRecordingSound('it\'s', 'Started', onError)
+
+    const quoted = join('it\'\'s', 'media', 'voiceRecordingStarted.wav')
+    expect(execFile).toHaveBeenCalledWith('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object Media.SoundPlayer '${quoted}').PlaySync()`], { windowsHide: true }, expect.any(Function))
+    expect(onError).toHaveBeenCalledWith('powershell failed')
+  })
+
+  it('falls back from paplay to aplay on Linux and reports only the last failure', () => {
+    onPlatform('linux')
+    const onError = vi.fn()
+    failingExecFile()
+    playRecordingSound('/ext', 'Stopped', onError)
+
+    expect(execFile.mock.calls.map(([command]) => command)).toEqual(['paplay', 'aplay'])
+    expect(onError).toHaveBeenCalledExactlyOnceWith('aplay failed')
   })
 })
 
@@ -47,11 +183,12 @@ describe('untilLive', () => {
   })
 })
 
-function fakeMicrophone(levels: (frame: number) => number) {
+function fakeMicrophone(levels: (frame: number) => number, devices: string[] = [], openStatus = 0) {
   let frame = 0
   return vi.spyOn(process, 'dlopen').mockImplementation((module) => {
     (module as { exports: object }).exports = {
-      init: () => ({ handle: {}, status: 0 }),
+      get_available_devices: () => devices,
+      init: () => ({ handle: {}, status: openStatus }),
       start: () => 0,
       read: (_handle: unknown, pcm: Int16Array) => {
         pcm.fill(levels(frame++))
@@ -118,26 +255,50 @@ class FakeRealtimeSocket {
 
   constructor(readonly url: string) {
     FakeRealtimeSocket.instance = this
-    queueMicrotask(() => {
-      this.readyState = 1
-      this.onopen?.()
-    })
+    queueMicrotask(() => this.open())
+  }
+
+  open(): void {
+    this.readyState = 1
+    this.onopen?.()
   }
 
   send(data: string): void {
     const message = JSON.parse(data) as { type: string }
     this.sent.push(message)
-    if (message.type === 'input_audio_buffer.commit') {
-      for (const event of [
-        { type: 'input_audio_buffer.committed', item_id: 'a' },
-        { type: 'conversation.item.input_audio_transcription.delta', item_id: 'a', delta: 'Hello' },
-        { type: 'conversation.item.input_audio_transcription.completed', item_id: 'a', transcript: 'Hello world.' },
-      ])
-        this.onmessage?.({ data: JSON.stringify(event) })
-    }
+    if (message.type === 'input_audio_buffer.commit')
+      this.commit()
+  }
+
+  commit(): void {
+    this.emit(
+      { type: 'input_audio_buffer.committed', item_id: 'a' },
+      { type: 'conversation.item.input_audio_transcription.delta', item_id: 'a', delta: 'Hello' },
+      { type: 'conversation.item.input_audio_transcription.completed', item_id: 'a', transcript: 'Hello world.' },
+    )
+  }
+
+  emit(...events: object[]): void {
+    for (const event of events)
+      this.onmessage?.({ data: JSON.stringify(event) })
   }
 
   close(): void {}
+}
+
+function onCommit(respond: (socket: FakeRealtimeSocket) => void): void {
+  vi.stubGlobal('WebSocket', class extends FakeRealtimeSocket {
+    override commit(): void {
+      respond(this)
+    }
+  })
+}
+
+function emptyTranscript(socket: FakeRealtimeSocket): void {
+  socket.emit(
+    { type: 'input_audio_buffer.committed', item_id: 'a' },
+    { type: 'conversation.item.input_audio_transcription.completed', item_id: 'a', transcript: '' },
+  )
 }
 
 describe('createDictateCommand', () => {
@@ -156,14 +317,152 @@ describe('createDictateCommand', () => {
   function setup() {
     const context = { ...createExtensionContext(), extensionPath: '/ext' }
     const connection = { baseUrl: () => 'http://localhost:1', ensureReady: vi.fn(), refreshCodexCredentials: vi.fn(async () => true) }
-    const output = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as LogOutputChannel
-    const command = createDictateCommand(context, async () => [{ proxyModelId: 'codex/gpt-test', proxyOwner: 'openai' }], connection, output)
+    const output = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const command = createDictateCommand(context, async () => [codex], connection, output as unknown as LogOutputChannel)
     onTestFinished(() => {
       for (const item of command.disposables)
         item.dispose()
     })
-    return { run: command.run, connection, button: vscodeMock.statusBarItems[0]!.item }
+    return { run: command.run, connection, output, button: vscodeMock.statusBarItems[0]!.item }
   }
+
+  async function dictate(run: () => Promise<void>, ms: number): Promise<void> {
+    const recording = run()
+    await vi.advanceTimersByTimeAsync(ms)
+    await run()
+    await vi.advanceTimersByTimeAsync(100)
+    await recording
+  }
+
+  function typed() {
+    return commands.executeCommand.mock.calls.filter(([id]) => id === 'type')
+  }
+
+  it('warns about an unplugged microphone and offers another one when it hears only silence', async () => {
+    vscodeMock.settings.set('universalChatProvider.dictation.microphone', 'USB Mic')
+    fakeMicrophone(() => 0, ['Built-in'])
+    onCommit(emptyTranscript)
+    window.showWarningMessage.mockResolvedValueOnce('Select Microphone')
+    const { run, output } = setup()
+    await dictate(run, 3500)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(output.warn).toHaveBeenCalledWith('Microphone "USB Mic" isn\'t connected; using the system default.')
+    expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('heard only silence from USB Mic'), 'Select Microphone')
+    expect(window.showQuickPick).toHaveBeenCalledWith(
+      [{ label: 'System Default', name: '' }, { label: 'Built-in', name: 'Built-in' }],
+      { title: 'Dictation Microphone' },
+    )
+    expect(typed()).toEqual([])
+  })
+
+  it('ends a short accidental recording quietly', async () => {
+    vscodeMock.settings.set('universalChatProvider.dictation.microphone', 'Built-in')
+    fakeMicrophone(() => 0, ['Built-in'])
+    onCommit(emptyTranscript)
+    const { run, output, button } = setup()
+    await dictate(run, 500)
+
+    expect(output.warn).not.toHaveBeenCalled()
+    expect(window.showWarningMessage).not.toHaveBeenCalled()
+    expect(window.showInformationMessage).not.toHaveBeenCalled()
+    expect(button.text).toBe('$(mic)')
+  })
+
+  it('says so when it heard sound but recognized no speech', async () => {
+    fakeMicrophone(() => 100)
+    onCommit(emptyTranscript)
+    const { run } = setup()
+    await dictate(run, 150)
+
+    expect(window.showInformationMessage).toHaveBeenCalledWith('Dictation didn\'t recognize any speech.')
+    expect(typed()).toEqual([])
+  })
+
+  it('shows the error when the microphone cannot be opened', async () => {
+    fakeMicrophone(() => 0, [], 1)
+    const { run, output, button } = setup()
+    await run()
+
+    const message = 'Dictation failed: Couldn\'t open the microphone (recorder status 1). Check that VS Code may use the microphone.'
+    expect(output.error).toHaveBeenCalledWith(message)
+    expect(window.showErrorMessage).toHaveBeenCalledWith(message)
+    expect(button.text).toBe('$(mic)')
+  })
+
+  it('opens the engine picker instead of recording while dictation is off', async () => {
+    vscodeMock.settings.delete(engineSetting)
+    const openMicrophone = fakeMicrophone(() => 100)
+    const { run } = setup()
+    await run()
+
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'gpt-transcribe' })]), expect.objectContaining({ title: 'Dictation Engine' }))
+    expect(openMicrophone).not.toHaveBeenCalled()
+  })
+
+  it('asks to connect first when no API key is stored', async () => {
+    vscodeMock.secrets.clear()
+    const openMicrophone = fakeMicrophone(() => 100)
+    const { run } = setup()
+    await run()
+
+    expect(window.showWarningMessage).toHaveBeenCalledWith('Connect Universal Chat Provider before using dictation.')
+    expect(openMicrophone).not.toHaveBeenCalled()
+  })
+
+  it('plays the start and stop sounds and logs when they cannot play', async () => {
+    vscodeMock.settings.delete('accessibility.signals.voiceRecordingStarted')
+    vscodeMock.settings.delete('accessibility.signals.voiceRecordingStopped')
+    onPlatform('darwin')
+    failingExecFile()
+    fakeMicrophone(() => 100)
+    const { run, output } = setup()
+    await dictate(run, 150)
+
+    expect(execFile.mock.calls.map(([, args]) => (args as string[])[0])).toEqual([
+      join('/ext', 'media', 'voiceRecordingStarted.wav'),
+      join('/ext', 'media', 'voiceRecordingStopped.wav'),
+    ])
+    expect(output.warn).toHaveBeenCalledWith('Dictation sound couldn\'t play: afplay failed')
+  })
+
+  it('blinks the mic after dictation is turned on until the user starts dictating', async () => {
+    vscodeMock.settings.delete(engineSetting)
+    fakeMicrophone(() => 100)
+    const { run, button } = setup()
+    vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
+    workspace.onDidChangeConfiguration.mock.calls[0]![0]({ affectsConfiguration: key => key === engineSetting })
+
+    await vi.advanceTimersByTimeAsync(500)
+    expect(button.text).toBe('$(mic-filled) Dictate')
+    expect(button.backgroundColor).toEqual(new ThemeColor('statusBarItem.warningBackground'))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(button.backgroundColor).toBeUndefined()
+
+    const recording = run()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(button.text).toBe('$(debug-stop) Dictating')
+    await run()
+    await vi.advanceTimersByTimeAsync(100)
+    await recording
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(button.text).toBe('$(mic)')
+  })
+
+  it('stops blinking on its own after a while', async () => {
+    vscodeMock.settings.delete(engineSetting)
+    const { button } = setup()
+    vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
+    const [notify] = workspace.onDidChangeConfiguration.mock.calls[0]!
+    notify({ affectsConfiguration: () => false })
+    expect(button.show).not.toHaveBeenCalled()
+    notify({ affectsConfiguration: key => key === engineSetting })
+
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(button.text).toBe('$(mic-filled) Dictate')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(button.text).toBe('$(mic)')
+  })
 
   it('stops dictation, inserts the transcript at the chat cursor, and returns to idle', async () => {
     fakeMicrophone(() => 100)
@@ -259,5 +558,43 @@ describe('transcribeLive', () => {
 
     const transcribing = transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [new Int16Array(1600)])
     await expect(transcribing).rejects.toMatchObject({ message: 'Token expired.', cause: 'token_expired' })
+  })
+
+  const transcribe = async () => transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [new Int16Array(1600)], 'de')
+
+  it('returns an empty transcript when nothing was recorded', async () => {
+    onCommit(socket => socket.emit({ type: 'error', error: { code: 'input_audio_buffer_commit_empty' } }))
+    expect(await transcribe()).toBe('')
+  })
+
+  it('surfaces realtime errors', async () => {
+    onCommit(socket => socket.emit({ type: 'error', error: { message: 'Rate limited.' } }))
+    await expect(transcribe()).rejects.toThrow('Rate limited.')
+  })
+
+  it('fails when the connection closes before the transcript is complete', async () => {
+    onCommit((socket) => {
+      socket.emit({ type: 'input_audio_buffer.committed', item_id: 'a' }, { type: 'session.updated' }, { type: 'malformed', item_id: 7 })
+      socket.onclose?.()
+    })
+    await expect(transcribe()).rejects.toThrow('The realtime connection closed before the transcript was complete.')
+  })
+
+  it('fails when it cannot connect', async () => {
+    vi.stubGlobal('WebSocket', class extends FakeRealtimeSocket {
+      override open(): void {
+        this.onerror?.()
+      }
+    })
+    await expect(transcribe()).rejects.toThrow('Couldn\'t connect to the CLIProxyAPI realtime endpoint.')
+  })
+
+  it('gives up waiting for the final transcript', async () => {
+    vi.useFakeTimers()
+    onCommit(() => {})
+    const transcribing = expect(transcribe()).rejects.toThrow('Timed out waiting for the final transcript.')
+    await vi.advanceTimersByTimeAsync(15_000)
+    await transcribing
+    expect(FakeRealtimeSocket.instance.sent[0]).toMatchObject({ session: { audio: { input: { transcription: { language: 'de' } } } } })
   })
 })
