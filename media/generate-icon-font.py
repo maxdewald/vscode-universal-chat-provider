@@ -1,4 +1,4 @@
-# Builds images/icons.woff, the font behind $(universal-chat-provider-logo). Needs: pip install fonttools
+# Builds media/icons.woff, the font behind $(universal-chat-provider-logo). Needs: pip install fonttools
 import math
 from pathlib import Path
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="images/logo.png" width="132" alt="Universal Chat Provider logo" />
+<img src="media/logo.png" width="132" alt="Universal Chat Provider logo" />
 
 <h1>Universal Chat Provider</h1>
 
@@ -47,7 +47,7 @@
 ## Demo
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/maxdewald/vscode-universal-chat-provider/main/images/showcase.webp" width="960" alt="Universal Chat Provider showcase: connect subscription accounts, choose chat models and reasoning effort, inspect quota, configure a utility model, and generate a Git commit message" />
+  <img src="https://raw.githubusercontent.com/maxdewald/vscode-universal-chat-provider/main/media/showcase.webp" width="960" alt="Universal Chat Provider showcase: connect subscription accounts, choose chat models and reasoning effort, inspect quota, configure a utility model, and generate a Git commit message" />
 </p>
 
 ## Quick start
@@ -77,9 +77,9 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 
 <p align="center">
   <picture>
-    <source srcset="images/how-it-works.svg" type="image/svg+xml" />
-    <source media="(prefers-color-scheme: dark)" srcset="images/how-it-works-dark.png" />
-    <img src="images/how-it-works-light.png" alt="Your subscriptions run through a local CLIProxyAPI proxy over OAuth and appear in VS Code Copilot Chat as models and as the utility model." width="750" />
+    <source srcset="media/how-it-works.svg" type="image/svg+xml" />
+    <source media="(prefers-color-scheme: dark)" srcset="media/how-it-works-dark.png" />
+    <img src="media/how-it-works-light.png" alt="Your subscriptions run through a local CLIProxyAPI proxy over OAuth and appear in VS Code Copilot Chat as models and as the utility model." width="750" />
   </picture>
 </p>
 
