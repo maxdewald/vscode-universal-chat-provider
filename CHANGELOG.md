@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.15.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.1...v1.15.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **antigravity:** refresh models after managed restarts ([#267](https://github.com/maxdewald/vscode-universal-chat-provider/issues/267)) ([81094fd](https://github.com/maxdewald/vscode-universal-chat-provider/commit/81094fd85932f02866bfd8b431af6a50b9a8e73b))
+* **cliproxy:** recover expired account sign-ins and prompt to re-authenticate ([#266](https://github.com/maxdewald/vscode-universal-chat-provider/issues/266)) ([1fa545b](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1fa545b226e441521ec724c87fe926a4fc3c3248))
+* **managed:** stop rewriting config.yaml after the server edits it ([#261](https://github.com/maxdewald/vscode-universal-chat-provider/issues/261)) ([7fbe0a0](https://github.com/maxdewald/vscode-universal-chat-provider/commit/7fbe0a0d9588f2cd47cc33635d23c75a808891eb))
+
+
+### Performance Improvements
+
+* **diagnostics:** keep debug logging off the request path ([#258](https://github.com/maxdewald/vscode-universal-chat-provider/issues/258)) ([de78a8d](https://github.com/maxdewald/vscode-universal-chat-provider/commit/de78a8de42323b679e6d907de66f42169bd05edc))
+* **quota:** refresh quotas at most once a minute after chats ([#260](https://github.com/maxdewald/vscode-universal-chat-provider/issues/260)) ([08eae9e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/08eae9e7661c0802f4baaa72eda215d503479044))
+
 ## [1.15.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.0...v1.15.1) (2026-12-03)
 
 
