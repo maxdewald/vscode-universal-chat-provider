@@ -1,11 +1,12 @@
 import type { OutputChannel } from 'vscode'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { acquireBinary, normalizeVersion, readInstalledVersion, resolveAsset, resolveVersion } from '@src/cliproxy/managed/binary'
 import { extractArchive, parseChecksums } from '@src/cliproxy/managed/github-release'
 import { zipSync } from 'fflate'
 import { createTarGzip } from 'nanotar'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTempDirectories } from '../../support/temp'
 
 const makeTempDirectory = useTempDirectories()
@@ -92,10 +93,6 @@ describe('readInstalledVersion', () => {
 })
 
 describe('resolveVersion', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('skips the newest release until its assets are uploaded', async () => {
     const assetName = resolveAsset(process.platform, process.arch, '8.0.38').assetName
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json([
@@ -116,9 +113,17 @@ describe('acquireBinary', () => {
     binDir = await makeTempDirectory('ucp-bin-')
   })
 
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
+  async function archiveWith(isZip: boolean, name: string): Promise<Uint8Array> {
+    const data = new TextEncoder().encode('new')
+    return isZip ? zipSync({ [name]: data }) : createTarGzip([{ name, data }])
+  }
+
+  function stubRelease(assetName: string, archive: Uint8Array): void {
+    const checksum = createHash('sha256').update(archive).digest('hex')
+    vi.stubGlobal('fetch', vi.fn(async (request: Request) => request.url.endsWith('/checksums.txt')
+      ? new Response(`${checksum}  ${assetName}\n`)
+      : new Response(archive)))
+  }
 
   it('uses cached binary when release resolution fails (e.g. rate limit)', async () => {
     const version = '8.0.3'
@@ -146,6 +151,29 @@ describe('acquireBinary', () => {
 
     await expect(acquireBinary({ binDir, requestedVersion: version, output })).rejects.toThrow(`CLIProxyAPI ${version} is no longer supported`)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('downloads a verified release, makes it executable, and prunes older versions', async () => {
+    const version = '8.0.4'
+    const asset = resolveAsset(process.platform, process.arch, version)
+    await mkdir(join(binDir, '8.0.3'), { recursive: true })
+    await writeFile(join(binDir, '8.0.3', asset.binaryName), 'old')
+    stubRelease(asset.assetName, await archiveWith(asset.isZip, asset.binaryName))
+
+    const result = await acquireBinary({ binDir, requestedVersion: `v${version}`, output })
+
+    expect(result).toEqual({ binaryPath: join(binDir, version, asset.binaryName), version })
+    expect(await readFile(result.binaryPath, 'utf8')).toBe('new')
+    expect(await readdir(binDir)).toEqual([version])
+    if (process.platform !== 'win32')
+      expect((await stat(result.binaryPath)).mode & 0o777).toBe(0o755)
+  })
+
+  it('rejects a release archive without the server binary', async () => {
+    const asset = resolveAsset(process.platform, process.arch, '8.0.4')
+    stubRelease(asset.assetName, await archiveWith(asset.isZip, 'README.md'))
+
+    await expect(acquireBinary({ binDir, requestedVersion: '8.0.4', output })).rejects.toThrow(`Extracted archive did not contain ${asset.binaryName}.`)
   })
 
   it('rethrows error when release resolution fails and no cached binary exists', async () => {
