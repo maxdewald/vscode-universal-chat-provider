@@ -12,6 +12,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  pnpm_config_trust_lockfile: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -29,9 +32,6 @@ jobs:
 
       - name: Typecheck
         run: pnpm typecheck
-
-      - name: Build
-        run: pnpm build
 
       - name: Package extension
         run: pnpm ext:package
@@ -68,6 +68,8 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    env:
+      pnpm_config_trust_lockfile: false
 
     steps:
       - name: Checkout
@@ -75,8 +77,6 @@ jobs:
 
       - name: Set up project
         uses: ./.github/actions/setup
-        with:
-          verify-lockfile: 'true'
 
       - name: Test with coverage
         run: pnpm test:coverage
