@@ -119,26 +119,21 @@ describe('management client', () => {
 
   it('retries transient local api-call failures with ky', async () => {
     vi.useFakeTimers()
-    try {
-      let attempts = 0
-      const fetchMock = vi.fn(async (request: Request) => {
-        expect(request.url).toBe('http://127.0.0.1:8317/v8/management/requests/api-call')
-        attempts++
-        return attempts < 3
-          ? Response.json({ error: 'busy' }, { status: 503 })
-          : Response.json({ status_code: 200, body: '{}' })
-      })
-      vi.stubGlobal('fetch', fetchMock)
-      const client = createClient()
+    let attempts = 0
+    const fetchMock = vi.fn(async (request: Request) => {
+      expect(request.url).toBe('http://127.0.0.1:8317/v8/management/requests/api-call')
+      attempts++
+      return attempts < 3
+        ? Response.json({ error: 'busy' }, { status: 503 })
+        : Response.json({ status_code: 200, body: '{}' })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const client = createClient()
 
-      const call = client.callAs('a1', { url: 'https://example.com' })
-      await vi.advanceTimersByTimeAsync(1_000)
-      await expect(call).resolves.toBe('{}')
-      expect(fetchMock).toHaveBeenCalledTimes(3)
-    }
-    finally {
-      vi.useRealTimers()
-    }
+    const call = client.callAs('a1', { url: 'https://example.com' })
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(call).resolves.toBe('{}')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('throws the upstream status, headers, and body for a non-2xx reply', async () => {

@@ -2,7 +2,7 @@ import type { LogOutputChannel } from 'vscode'
 import process from 'node:process'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { createDictateCommand, engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { commands, createExtensionContext, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
 
 const gemini = { proxyModelId: 'gemini-3-flash', proxyOwner: 'antigravity' }
@@ -66,10 +66,6 @@ function fakeMicrophone(levels: (frame: number) => number) {
 describe('record', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-  })
-
-  afterEach(() => {
-    vi.useRealTimers()
   })
 
   async function recordUntilStoppedAfter(ms: number): Promise<number[]> {
