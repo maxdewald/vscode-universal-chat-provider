@@ -9,7 +9,6 @@ export class ProxyHttpError extends Error {
   }
 }
 
-// CLIProxyAPI tags a signed-in account whose sign-in expired; the proxy API key itself is fine.
 export function isUpstreamSignInRequired(error: unknown): error is ProxyHttpError {
   return error instanceof ProxyHttpError && error.code === 'upstream_authentication_required'
 }

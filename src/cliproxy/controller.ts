@@ -545,7 +545,6 @@ export class ServerController implements ProxyConnection {
       this.signInDismissed.add(file.name)
       return
     }
-    this.signInDismissed.delete(file.name)
     await this.accounts.login(provider, file.name)
     this.quotaNextFetch.clear()
     void this.refreshQuotas()
