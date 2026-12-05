@@ -3,7 +3,7 @@ import type { StreamCallbacks } from '@src/cliproxy/api/proxy-client'
 import type { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import type { ProxyConnection } from '@src/cliproxy/connection'
 import type { CancellationToken } from 'vscode'
-import { isProxyCredentialRejection, ProxyHttpError } from '@src/cliproxy/api/errors'
+import { isProxyCredentialRejection, isUpstreamSignInRequired, ProxyHttpError } from '@src/cliproxy/api/errors'
 import { CLIProxyClient } from '@src/cliproxy/api/proxy-client'
 import { LanguageModelError } from 'vscode'
 
@@ -11,6 +11,7 @@ export interface CompletionDeps {
   connection: ProxyConnection
   credentials: CredentialStore
   onCredentialsRejected: () => void
+  onSignInRequired: () => void
 }
 
 export async function streamCompletion(
@@ -36,6 +37,8 @@ export async function streamCompletion(
       return
     if (isProxyCredentialRejection(error))
       deps.onCredentialsRejected()
+    if (isUpstreamSignInRequired(error))
+      deps.onSignInRequired()
     throw mapProviderError(error)
   }
   finally {

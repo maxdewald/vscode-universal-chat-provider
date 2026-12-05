@@ -488,7 +488,19 @@ describe('language model provider', () => {
     expect(provider.currentModelQuota()).toBeUndefined()
   })
 
-  it.todo('asks the user to sign in again when an upstream account expired (streamCompletion maps the error before the check)')
+  it('asks the user to sign in again when an upstream account expired', async () => {
+    const provider = createProvider('secret')
+    const onSignInRequired = vi.fn()
+    provider.onSignInRequired = onSignInRequired
+    clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('OAuth access token has expired.', 401, undefined, 'upstream_authentication_required'))
+
+    await expect(provider.provideLanguageModelChatResponse(model(), [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token))
+      .rejects
+      .toMatchObject({ code: 'NoPermissions' })
+
+    expect(onSignInRequired).toHaveBeenCalledOnce()
+    expect(window.showWarningMessage).not.toHaveBeenCalled()
+  })
 
   it('refreshes models on startup when credentials are stored', async () => {
     const provider = createProvider('secret')
