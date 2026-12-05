@@ -12,6 +12,7 @@
 <p>
   <a href="https://marketplace.visualstudio.com/items?itemName=maxdewald.universal-chat-provider"><img src="https://vsmarketplacebadges.dev/version-short/maxdewald.universal-chat-provider.svg?label=Marketplace&color=654FF0" alt="VS Code Marketplace version" /></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=maxdewald.universal-chat-provider"><img src="https://vsmarketplacebadges.dev/installs-short/maxdewald.universal-chat-provider.svg?label=Installs&color=007ACC" alt="Marketplace installs" /></a>
+  <a href="https://maxdewald.github.io/vscode-universal-chat-provider/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmaxdewald.github.io%2Fvscode-universal-chat-provider%2Fcoverage-summary.json&query=%24.total.lines.pct&suffix=%25&label=coverage&color=3da639" alt="Test coverage" /></a>
   <img src="https://img.shields.io/badge/VS%20Code-1.131%2B-007ACC?logo=visualstudiocode&logoColor=white" alt="VS Code 1.131+" />
   <img src="https://img.shields.io/badge/license-MIT-3da639?logo=opensourceinitiative&logoColor=white" alt="MIT License" />
 </p>
