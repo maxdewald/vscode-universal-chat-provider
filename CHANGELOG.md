@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.15.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.2...v1.15.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **agents-window:** match the logo size to the mic and label below the chat input ([#278](https://github.com/maxdewald/vscode-universal-chat-provider/issues/278)) ([3ed5457](https://github.com/maxdewald/vscode-universal-chat-provider/commit/3ed5457fe30e437c4fb4bea75fb67a704a33433c))
+* **chat:** prompt to sign in again when an account expires mid-chat ([#277](https://github.com/maxdewald/vscode-universal-chat-provider/issues/277)) ([828544f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/828544f992e63ca36fad6ab0c21b4582503bbbf1))
+
+
+### Performance Improvements
+
+* **ci:** speed up checks and enforce test coverage floors ([#268](https://github.com/maxdewald/vscode-universal-chat-provider/issues/268)) ([831c02e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/831c02eb3632cd12dc8fdb367155b462530f6e6e))
+
+
+### Refactoring
+
+* **ci:** drop redundant setup inputs, build step, and timer cleanup ([#272](https://github.com/maxdewald/vscode-universal-chat-provider/issues/272)) ([ae9d84e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/ae9d84e68f1517925a542654426bb25bb1a86945))
+
 ## [1.15.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.1...v1.15.2) (2026-12-05)
 
 
