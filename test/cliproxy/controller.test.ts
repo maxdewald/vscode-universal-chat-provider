@@ -3,8 +3,10 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { ManagementClient } from '@src/cliproxy/api/management-client'
+import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { ServerController } from '@src/cliproxy/controller'
 import { resolveAsset } from '@src/cliproxy/managed/binary'
+import { MGMT_KEY_SECRET } from '@src/cliproxy/managed/bootstrap'
 import { managedPaths } from '@src/cliproxy/managed/config'
 import { claimLease } from '@src/cliproxy/managed/leases'
 import { OPENAI_COMPATIBILITY_SECRET } from '@src/cliproxy/managed/openai-compatibility-store'
@@ -452,9 +454,10 @@ describe('server controller lifecycle', () => {
 
   it('force-refreshes only Codex credentials', async () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    await expect(controller.refreshCodexCredentials()).resolves.toBe(false)
     vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
       .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
-    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+    const listAuthFilesRaw = vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
       { name: 'codex.json', provider: 'codex' },
       { name: 'claude.json', provider: 'claude' },
     ])
@@ -462,6 +465,9 @@ describe('server controller lifecycle', () => {
 
     await expect(controller.refreshCodexCredentials()).resolves.toBe(true)
     expect(refresh).toHaveBeenCalledExactlyOnceWith('codex.json')
+
+    listAuthFilesRaw.mockRejectedValueOnce(new Error('offline'))
+    await expect(controller.refreshCodexCredentials()).resolves.toBe(false)
     controller.dispose()
   })
 
@@ -533,6 +539,287 @@ describe('server controller lifecycle', () => {
       'Show Server Output',
     )
     expect(await controller.statusSnapshot()).toMatchObject({ status: 'error' })
+  })
+
+  it('explains what needs a management key or the managed server in external mode', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.mode', 'external')
+    const statuses: string[] = []
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setStatusListener(status => statuses.push(status))
+
+    await controller.ensureReady()
+    await controller.updateBinary()
+    await controller.restartServer()
+    await expect(controller.listCodexResets()).resolves.toEqual([])
+    await expect(controller.claimClaudeReset({ account: { authIndex: 'a1', label: 'me' }, credit: { id: 'grant-1' }, availableCount: 1 }, 'request-1')).resolves.toBe('failed')
+    await controller.login()
+    await controller.manageAccounts()
+
+    expect(statuses).toEqual(['external'])
+    expect(window.showInformationMessage.mock.calls).toEqual([
+      ['Binary updates apply only to the managed server.'],
+      ['The managed server is not active in external mode.'],
+    ])
+    expect(window.showWarningMessage).toHaveBeenCalledTimes(4)
+    expect(window.showWarningMessage).toHaveBeenCalledWith(
+      'To manage accounts on your own server, enter its management key in the universalChatProvider.server.managementKey setting.',
+    )
+  })
+
+  it('starts account connections on an external server, where Antigravity sign-in is unavailable', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.mode', 'external')
+    vscodeMock.settings.set('universalChatProvider.server.managementKey', 'mgmt-secret')
+    window.showQuickPick.mockImplementationOnce(async items => (items as Array<{ label: string }>).find(item => item.label === 'Antigravity'))
+    const beginConnection = vi.fn(async () => undefined)
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setAccountConnectionListener(beginConnection)
+
+    await controller.login()
+
+    expect(beginConnection).toHaveBeenCalledOnce()
+    expect(window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('Antigravity accounts can only be added to the managed server.'))
+  })
+
+  it.each([
+    {
+      provider: 'codex',
+      usageUrl: 'https://chatgpt.com/backend-api/wham/usage',
+      replies: {
+        'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits': { credits: [{ id: 'credit-1' }] },
+        'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume': { code: 'reset' },
+      },
+      claimAll: async (controller: ServerController) => Promise.all((await controller.listCodexResets()).map(async option => controller.claimCodexReset(option, 'request-1'))),
+      // Listing Codex resets also reads usage once to tell whether the account still has quota left.
+      usageReads: 3,
+    },
+    {
+      provider: 'claude',
+      usageUrl: 'https://api.anthropic.com/api/oauth/usage',
+      replies: {
+        'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1': { cedar_ember: { eligible: true, at_limit: true, grants: [{ id: 'grant-1', resets_left: 1, usable_now: true }] } },
+        'https://api.anthropic.com/api/oauth/profile': { organization: { uuid: '00000000-0000-4000-8000-000000000000' } },
+        'https://api.anthropic.com/api/organizations/00000000-0000-4000-8000-000000000000/reset_rate_limits': { result: 'reset' },
+      },
+      claimAll: async (controller: ServerController) => Promise.all((await controller.listClaudeResets()).map(async option => controller.claimClaudeReset(option, 'request-1'))),
+      usageReads: 2,
+    },
+  ])('claims a $provider reset and reads fresh quotas despite the cache', async ({ provider, usageUrl, replies, claimAll, usageReads }) => {
+    vscodeMock.settings.set('universalChatProvider.server.mode', 'external')
+    vscodeMock.settings.set('universalChatProvider.server.managementKey', 'mgmt-secret')
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setQuotaListener(vi.fn())
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([{ name: `${provider}.json`, provider, auth_index: 'a1' }])
+    const callAs = vi.spyOn(ManagementClient.prototype, 'callAs')
+      .mockImplementation(async (_authIndex, request) => JSON.stringify((replies as Record<string, unknown>)[request.url] ?? {}))
+    await controller.refreshQuotas()
+
+    await expect(claimAll(controller)).resolves.toEqual(['success'])
+
+    expect(callAs.mock.calls.filter(([, request]) => request.url === usageUrl)).toHaveLength(usageReads)
+  })
+
+  it('asks to retry account actions while the managed server is not ready', async () => {
+    vi.spyOn(ManagedServer.prototype, 'ensureRunning').mockRejectedValue(new Error('port in use'))
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+
+    await expect(controller.listClaudeResets()).resolves.toEqual([])
+    await controller.login()
+
+    expect(window.showWarningMessage.mock.calls.filter(([message]) => message === 'The managed CLIProxyAPI server is not ready yet. Try again in a moment.')).toHaveLength(2)
+    expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('CLIProxyAPI could not start'), 'Retry', 'Show Logs', 'Show Server Output', 'Use External Server')
+    expect(await controller.statusSnapshot()).toMatchObject({ status: 'error' })
+    controller.dispose()
+  })
+
+  it.each([
+    ['Retry', ({ ensureRunning }) => expect(ensureRunning).toHaveBeenCalledTimes(2)],
+    ['Show Logs', ({ providerOutput }) => expect(providerOutput.show).toHaveBeenCalledWith(true)],
+    ['Show Server Output', ({ serverOutput }) => expect(serverOutput.show).toHaveBeenCalledWith(true)],
+    ['Use External Server', () => expect(vscodeMock.settings.get('universalChatProvider.server.mode')).toBe('external')],
+  ] as Array<[string, (mocks: { ensureRunning: unknown, providerOutput: { show: unknown }, serverOutput: { show: unknown } }) => void]>)('offers %s when the managed server cannot start', async (choice, check) => {
+    const ensureRunning = vi.spyOn(ManagedServer.prototype, 'ensureRunning').mockRejectedValue(new Error('port in use'))
+    window.showWarningMessage.mockResolvedValueOnce(choice)
+    const providerOutput = { ...vscodeMock.output, appendLine: vi.fn(), show: vi.fn() }
+    const serverOutput = { ...vscodeMock.output, show: vi.fn() }
+    const controller = new ServerController(context(root), providerOutput as never, serverOutput as never)
+
+    await controller.ensureReady()
+
+    expect(providerOutput.appendLine).toHaveBeenCalledWith('Managed CLIProxyAPI failed to start: port in use')
+    expect(window.showWarningMessage).toHaveBeenCalledWith('CLIProxyAPI could not start: port in use', 'Retry', 'Show Logs', 'Show Server Output', 'Use External Server')
+    await vi.waitFor(() => check({ ensureRunning, providerOutput, serverOutput }))
+    controller.dispose()
+  })
+
+  it('resets the managed server with fresh keys only after confirmation and reports a failed reset', async () => {
+    const stop = vi.spyOn(ManagedServer.prototype, 'stop').mockResolvedValue()
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    await controller.ensureReady()
+    const apiKey = vscodeMock.secrets.get(SECRET_KEY)
+    const managementKey = vscodeMock.secrets.get(MGMT_KEY_SECRET)
+
+    await controller.resetServer()
+    expect(stop).not.toHaveBeenCalled()
+
+    window.showWarningMessage.mockResolvedValueOnce('Reset')
+    await controller.resetServer()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(vscodeMock.secrets.get(SECRET_KEY)).toEqual(expect.any(String))
+    expect(vscodeMock.secrets.get(SECRET_KEY)).not.toBe(apiKey)
+    expect(vscodeMock.secrets.get(MGMT_KEY_SECRET)).not.toBe(managementKey)
+    expect(await controller.statusSnapshot()).toMatchObject({ status: 'running' })
+
+    stop.mockRejectedValueOnce(new Error('locked'))
+    window.showWarningMessage.mockResolvedValueOnce('Reset')
+    await controller.resetServer()
+    expect(window.showErrorMessage).toHaveBeenCalledWith('Could not reset CLIProxyAPI: locked', 'Show Logs', 'Show Server Output')
+    expect(await controller.statusSnapshot()).toMatchObject({ status: 'error' })
+    controller.dispose()
+  })
+
+  it('recognizes its own running server by the management API version', async () => {
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    await controller.ensureReady()
+    const server = (controller as unknown as { server: ManagedServer }).server
+    const { inspectServer } = (server as unknown as { deps: { inspectServer: (baseUrl: string) => Promise<string | undefined | false> } }).deps
+    vi.spyOn(ManagementClient.prototype, 'serverVersion').mockResolvedValueOnce('8.1.0').mockRejectedValueOnce(new Error('401'))
+
+    await expect(inspectServer('http://127.0.0.1:8317')).resolves.toBe('8.1.0')
+    await expect(inspectServer('http://127.0.0.1:8317')).resolves.toBe(false)
+    controller.dispose()
+  })
+
+  it('uses a management key rotated by another window', async () => {
+    let onSecretChange!: (event: { key: string }) => void
+    const rotatingContext = context(root)
+    Object.assign(rotatingContext.secrets, {
+      onDidChange: (listener: typeof onSecretChange) => {
+        onSecretChange = listener
+        return { dispose: () => {} }
+      },
+    })
+    vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
+    const fetch = vi.fn(async (_request: Request) => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetch)
+    const controller = new ServerController(rotatingContext, vscodeMock.output as never, vscodeMock.output as never)
+    await controller.ensureReady()
+
+    vscodeMock.secrets.set(MGMT_KEY_SECRET, 'rotated-key')
+    onSecretChange({ key: MGMT_KEY_SECRET })
+
+    await vi.waitFor(async () => {
+      fetch.mockClear()
+      await controller.refreshModelCatalog()
+      expect(fetch.mock.calls.at(-1)?.[0].headers.get('authorization')).toBe('Bearer rotated-key')
+    })
+    controller.dispose()
+  })
+
+  it('logs quota failures and asks an expired account to sign in again', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.mode', 'external')
+    vscodeMock.settings.set('universalChatProvider.server.managementKey', 'mgmt-secret')
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setQuotaListener(vi.fn())
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue([{ name: 'claude.json', provider: 'claude', auth_index: 'a1', email: 'me@example.com', requires_sign_in: true }])
+
+    await controller.refreshQuotas()
+    await controller.refreshQuotas()
+
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Quota refresh failed: offline')
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Quota fetch failed for claude (me@example.com): sign-in required')
+    await vi.waitFor(() => expect(window.showWarningMessage).toHaveBeenCalledWith(
+      'Your Anthropic Claude account me@example.com needs to sign in again.',
+      expect.objectContaining({ modal: true }),
+      'Sign In Again',
+    ))
+  })
+
+  it('logs a failed model catalog refresh', async () => {
+    vscodeMock.settings.set('universalChatProvider.server.mode', 'external')
+    vscodeMock.settings.set('universalChatProvider.server.managementKey', 'mgmt-secret')
+    vi.spyOn(ManagementClient.prototype, 'refreshModels').mockRejectedValue(new Error('offline'))
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+
+    await controller.refreshModelCatalog()
+
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Model catalog refresh failed: offline')
+  })
+
+  it('asks again once a dismissed account recovered and expired again, and logs a failed check', async () => {
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
+      .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
+    const expired = { name: 'kimi.json', type: 'kimi', requires_sign_in: true, status_message: 'Refresh token revoked.' }
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
+      .mockResolvedValueOnce([expired])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([expired])
+      .mockRejectedValueOnce(new Error('offline'))
+
+    await controller.promptExpiredSignIns()
+    await controller.promptExpiredSignIns()
+    await controller.promptExpiredSignIns()
+    await controller.promptExpiredSignIns()
+
+    expect(window.showWarningMessage).toHaveBeenCalledTimes(2)
+    expect(window.showWarningMessage).toHaveBeenCalledWith(
+      'Your Kimi account kimi.json needs to sign in again.',
+      { modal: true, detail: 'Refresh token revoked.' },
+      'Sign In Again',
+    )
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Sign-in check failed: offline')
+    controller.dispose()
+  })
+
+  it('removes an OpenAI-compatible endpoint and keeps the managed copy in sync', async () => {
+    const endpoint = { 'name': 'openrouter.ai', 'base-url': 'https://openrouter.ai/api/v1', 'models': [{ name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' }] }
+    vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
+    vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([endpoint])
+    const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
+    window.showQuickPick.mockImplementationOnce(async items => (items as unknown[])[0])
+    window.showWarningMessage.mockResolvedValueOnce('Remove')
+    const refresh = vi.fn<(change?: unknown) => Promise<void>>().mockRejectedValue(new Error('offline'))
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setRefreshListener(refresh)
+
+    await controller.manageAccounts()
+
+    expect(put).toHaveBeenCalledWith([])
+    expect(refresh).toHaveBeenCalledWith({ added: [], removed: ['openrouter.ai/gpt-5.5'] })
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Model refresh failed: offline')
+    expect(vscodeMock.secrets.get(OPENAI_COMPATIBILITY_SECRET)).toBe('[]')
+    expect(window.showInformationMessage).toHaveBeenCalledWith('Removed openrouter.ai.')
+    controller.dispose()
+  })
+
+  it('rewrites the config and refreshes models when credential files change', async () => {
+    vi.useFakeTimers()
+    let onCredentialChange!: () => void
+    workspace.createFileSystemWatcher.mockImplementationOnce((() => ({
+      onDidCreate: (listener: () => void) => {
+        onCredentialChange = listener
+        return { dispose: () => {} }
+      },
+      onDidChange: () => ({ dispose: () => {} }),
+      onDidDelete: () => ({ dispose: () => {} }),
+      dispose: () => {},
+    })) as never)
+    const rewriteConfig = vi.spyOn(ManagedServer.prototype, 'rewriteConfig').mockRejectedValue(new Error('disk full'))
+    const refresh = vi.fn(async () => {})
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    controller.setRefreshListener(refresh)
+    await controller.ensureReady()
+
+    onCredentialChange()
+    await vi.advanceTimersByTimeAsync(750)
+
+    expect(rewriteConfig).toHaveBeenCalledOnce()
+    expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Could not update the managed config: disk full')
+    expect(refresh).toHaveBeenCalledOnce()
+    controller.dispose()
   })
 })
 
