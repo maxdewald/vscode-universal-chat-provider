@@ -127,11 +127,14 @@ describe('accounts login completion', () => {
       url: `https://example.com/auth?redirect_uri=${encodeURIComponent(`http://localhost:${port}/callback`)}`,
       state: 'oauth-state',
     })
-    const submit = vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockResolvedValue()
+    const submit = vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockRejectedValueOnce(new Error('state expired')).mockResolvedValue()
     const relayed = Promise.withResolvers<void>()
-    let browser = ''
+    const browser: Array<[number, string]> = []
     env.openExternal.mockImplementation(async () => {
-      browser = await fetch(`http://127.0.0.1:${port}/callback?code=c&state=oauth-state`).then(async response => response.text())
+      for (const target of ['/other', '/callback?code=c&state=oauth-state', '/callback?code=c&state=oauth-state']) {
+        const response = await fetch(`http://127.0.0.1:${port}${target}`)
+        browser.push([response.status, await response.text()])
+      }
       vi.useFakeTimers()
       relayed.resolve()
       return true
@@ -148,34 +151,9 @@ describe('accounts login completion', () => {
 
     expect(requestAuthUrl).toHaveBeenCalledWith('codex', true, undefined)
     expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
-    expect(browser).toContain('Sign-in received')
+    expect(browser).toEqual([[404, ''], [502, 'Sign-in failed: state expired'], [200, 'Sign-in received. You can close this tab.']])
     expect(submit).toHaveBeenCalledWith(`http://localhost:${port}/callback?code=c&state=oauth-state`)
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
-  })
-
-  it('relays only the expected callback path and reports a rejected callback to the browser', async () => {
-    vi.useRealTimers()
-    env.remoteName = 'ssh-remote'
-    const port = await getPort()
-    vi.spyOn(ManagementClient.prototype, 'requestAuthUrl').mockResolvedValue({
-      url: `https://example.com/auth?redirect_uri=${encodeURIComponent(`http://localhost:${port}/callback`)}`,
-      state: 'oauth-state',
-    })
-    vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockRejectedValue(new Error('state expired'))
-    const responses: Array<[number, string]> = []
-    env.openExternal.mockImplementation(async () => {
-      for (const target of ['/other', '/callback?state=oauth-state']) {
-        const response = await fetch(`http://127.0.0.1:${port}${target}`)
-        responses.push([response.status, await response.text()])
-      }
-      return false
-    })
-    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
-    const { service } = serviceWith()
-
-    await service.login()
-
-    expect(responses).toEqual([[404, ''], [502, 'Sign-in failed: state expired']])
   })
 
   it('forwards the callback port without relaying when CLIProxyAPI already listens on it', async () => {
