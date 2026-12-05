@@ -14,7 +14,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AccountsService } from '@src/cliproxy/accounts/accounts'
 import { pinAccountsToProviders } from '@src/cliproxy/accounts/provider-prefixes'
-import { ManagementClient } from '@src/cliproxy/api/management-client'
+import { LOGIN_PROVIDERS, ManagementClient } from '@src/cliproxy/api/management-client'
 import { normalizeBaseUrl, SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { isSupportedVersion, MIN_CLIPROXY_VERSION, resolveVersion } from '@src/cliproxy/managed/binary'
 import { MGMT_KEY_SECRET, PORT_STATE_KEY, provisionManagedState, watchCredentialFiles } from '@src/cliproxy/managed/bootstrap'
@@ -58,6 +58,8 @@ export class ServerController implements ProxyConnection {
   private quotaReports: QuotaReport[] = []
   private quotaNextFetch = new Map<string, number>()
   private lastQuotaRefreshAt = 0
+  private signInPrompt: Promise<void> | undefined
+  private readonly signInDismissed = new Set<string>()
   private lastStatus: ServerStatus = 'starting'
   private updateCheckStarted = false
 
@@ -506,10 +508,49 @@ export class ServerController implements ProxyConnection {
       }
       this.quotaReports = reports
       this.quotaListener?.(reports)
+      if (reports.some(report => report.error !== undefined))
+        void this.promptExpiredSignIns()
     }
     catch (error) {
       this.output.appendLine(`Quota refresh failed: ${errorMessage(error)}`)
     }
+  }
+
+  // A foreground prompt follows a failed chat request, so it asks again even after a dismissal.
+  async promptExpiredSignIns(foreground = false): Promise<void> {
+    this.signInPrompt ??= this.doPromptExpiredSignIns(foreground)
+      .catch(error => this.output.appendLine(`Sign-in check failed: ${errorMessage(error)}`))
+      .finally(() => this.signInPrompt = undefined)
+    return this.signInPrompt
+  }
+
+  private async doPromptExpiredSignIns(foreground: boolean): Promise<void> {
+    const management = await this.managementForStatus()
+    if (management === undefined)
+      return
+    const expired = (await new ManagementClient(management.baseUrl, management.key).listAuthFilesRaw())
+      .filter((file): file is typeof file & { name: string } => file.requires_sign_in === true && file.name !== undefined)
+    for (const name of this.signInDismissed) {
+      if (!expired.some(file => file.name === name))
+        this.signInDismissed.delete(name)
+    }
+    const file = expired.find(candidate => foreground || !this.signInDismissed.has(candidate.name))
+    if (file === undefined)
+      return
+    const provider = (file.provider ?? file.type ?? '').toLowerCase()
+    const label = LOGIN_PROVIDERS.find(entry => entry.provider === provider)?.label ?? provider
+    const choice = await window.showWarningMessage(
+      `Your ${label} account ${file.email ?? file.name} needs to sign in again.`,
+      { modal: true, detail: file.status_message ?? 'Its sign-in expired and could not be renewed automatically.' },
+      'Sign In Again',
+    )
+    if (choice !== 'Sign In Again') {
+      this.signInDismissed.add(file.name)
+      return
+    }
+    await this.accounts.login(provider, file.name)
+    this.quotaNextFetch.clear()
+    void this.refreshQuotas()
   }
 
   private async resolveManagement(start: boolean): Promise<ManagementEndpoint | undefined> {

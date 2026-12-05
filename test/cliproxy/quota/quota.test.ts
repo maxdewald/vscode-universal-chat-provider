@@ -75,6 +75,35 @@ describe('fetchQuotas', () => {
     expect(report).toMatchObject({ windows: previous[0]!.windows, error: expect.stringContaining('HTTP 401') as string })
   })
 
+  it('refreshes an expired token once and retries the quota fetch', async () => {
+    let expired = true
+    const { client, callAs } = createManagementClientFake([{ name: 'claude.json', type: 'claude', auth_index: 'a1' }], url =>
+      expired ? { statusCode: 401, body: 'OAuth access token has expired.' } : respondOk(url))
+    const refreshAuthFile = vi.fn(async () => {
+      expired = false
+    })
+    Object.assign(client, { refreshAuthFile })
+
+    const [report] = await fetchQuotas(client)
+
+    expect(refreshAuthFile).toHaveBeenCalledExactlyOnceWith('claude.json', undefined)
+    expect(callAs).toHaveBeenCalledTimes(2)
+    expect(report!.windows).toContainEqual(expect.objectContaining({ key: 'five_hour', remainingPercent: 80 }))
+    expect(report!.error).toBeUndefined()
+  })
+
+  it('skips the usage endpoint for an account that must sign in again', async () => {
+    const { client, callAs } = createManagementClientFake(
+      [{ name: 'claude.json', type: 'claude', auth_index: 'a1', requires_sign_in: true, status_message: 'refresh token revoked' }],
+      respondOk,
+    )
+
+    const [report] = await fetchQuotas(client)
+
+    expect(callAs).not.toHaveBeenCalled()
+    expect(report!.error).toBe('refresh token revoked')
+  })
+
   it('parses codex reset_at as epoch seconds, falling back to reset_after_seconds', async () => {
     const now = Date.now()
     const body = JSON.stringify({

@@ -75,7 +75,7 @@ describe('accounts login completion', () => {
     await done
 
     expect(list).toHaveBeenCalled()
-    expect(requestAuthUrl).toHaveBeenCalledWith(endpoint, false)
+    expect(requestAuthUrl).toHaveBeenCalledWith(endpoint, false, undefined)
     expect(env.openExternal.mock.calls[0]?.[0].toString()).toBe('https://example.com/auth')
     expect(window.showInformationMessage).toHaveBeenCalledWith(`${label} account connected.`)
     expect(onAccountsChanged).toHaveBeenCalledTimes(1)
@@ -136,7 +136,7 @@ describe('accounts login completion', () => {
 
     await service.login()
 
-    expect(requestAuthUrl).toHaveBeenCalledWith('codex', true)
+    expect(requestAuthUrl).toHaveBeenCalledWith('codex', true, undefined)
     expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
     expect(await browser).toContain('Sign-in received')
     expect(submit).toHaveBeenCalledWith(`http://localhost:${port}/callback?code=c&state=oauth-state`)

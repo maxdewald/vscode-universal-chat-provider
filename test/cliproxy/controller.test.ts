@@ -457,6 +457,33 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
+  it('asks an account that must sign in again to re-authenticate in place, once per dismissal', async () => {
+    const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
+    vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
+      .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+      { name: 'codex.json', provider: 'codex' },
+      { name: 'claude.json', provider: 'claude', email: 'me@example.com', requires_sign_in: true },
+    ])
+    const accounts = (controller as unknown as { accounts: { login: (provider?: string, name?: string) => Promise<void> } }).accounts
+    const login = vi.spyOn(accounts, 'login').mockResolvedValue()
+
+    window.showWarningMessage.mockResolvedValueOnce(undefined)
+    await controller.promptExpiredSignIns()
+    await controller.promptExpiredSignIns()
+    expect(window.showWarningMessage).toHaveBeenCalledTimes(1)
+    expect(window.showWarningMessage).toHaveBeenCalledWith(
+      'Your Anthropic Claude account me@example.com needs to sign in again.',
+      expect.objectContaining({ modal: true }),
+      'Sign In Again',
+    )
+
+    window.showWarningMessage.mockResolvedValueOnce('Sign In Again')
+    await controller.promptExpiredSignIns(true)
+    expect(login).toHaveBeenCalledExactlyOnceWith('claude', 'claude.json')
+    controller.dispose()
+  })
+
   it('refreshes all quota providers before a model becomes active', async () => {
     const listener = vi.fn()
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)

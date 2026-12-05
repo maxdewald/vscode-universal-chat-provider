@@ -21,6 +21,7 @@ import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { buildRequest } from '@src/chat/requests/request-builder'
 import { repairToolName } from '@src/chat/requests/tool-names'
+import { isUpstreamSignInRequired } from '@src/cliproxy/api/errors'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
 import { runMigrations } from '@src/migrations/index'
@@ -57,6 +58,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   private quotaReports: QuotaReport[] = []
   private lastUsedModel: { proxyModelId: string, proxyOwner: string, name: string } | undefined
   onActivity: ((model: ProviderModel, foreground: boolean) => void) | undefined
+  onSignInRequired: (() => void) | undefined
 
   constructor(
     context: ExtensionContext,
@@ -240,6 +242,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
         + `${effort === undefined ? '' : ` effort=${effort}`}`
         + ` error=${errorMessage(error)}`,
       )
+      if (isUpstreamSignInRequired(error))
+        this.onSignInRequired?.()
       if (utilityRequest || compaction !== undefined)
         void vscode.window.showErrorMessage(`Utility model request failed: ${errorMessage(error)}`)
       // Copilot Chat renders `message: stack` and a LanguageModelError gets a fresh stack after IPC; others keep its code.

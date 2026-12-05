@@ -42,9 +42,11 @@ export async function fetchQuotas(
     const account = accountOf(entry)
     const last = previous.find(report => report.provider === provider && account !== undefined && report.account?.authIndex === account.authIndex)
       ?? { provider, windows: [], ...(account === undefined ? {} : { account }) }
+    if (entry.requires_sign_in === true)
+      return [Promise.resolve({ ...last, error: entry.status_message ?? 'sign-in required' })]
     if ((nextFetch.get(account?.authIndex ?? '') ?? 0) > Date.now())
       return [Promise.resolve(withSignals(last, source, entry))]
-    return [loadQuota(source, client, signal, nextFetch, last)]
+    return [loadQuota(source, client, signal, nextFetch, last, entry.name)]
   }))
 }
 
@@ -100,6 +102,7 @@ async function loadQuota(
   signal: AbortSignal | undefined,
   nextFetch: Map<string, number>,
   last: QuotaReport,
+  name: string | undefined,
 ): Promise<QuotaReport> {
   const authIndex = last.account?.authIndex
   if (authIndex === undefined)
@@ -107,7 +110,15 @@ async function loadQuota(
   // Claimed before awaiting so overlapping refreshes don't fetch the same account twice.
   nextFetch.set(authIndex, Date.now() + FETCH_INTERVAL_MS)
   try {
-    const body = await source.load(client, authIndex, signal)
+    const body = await source.load(client, authIndex, signal).catch(async (error: unknown) => {
+      // The management api-call passes the stored token as-is, so an expired one needs an explicit refresh.
+      if (!(error instanceof UpstreamError) || error.status !== 401 || name === undefined)
+        throw error
+      await client.refreshAuthFile(name, signal).catch(() => {
+        throw error
+      })
+      return source.load(client, authIndex, signal)
+    })
     nextFetch.set(authIndex, Date.now() + (source.fromSignals !== undefined ? SIGNAL_FETCH_INTERVAL_MS : FETCH_INTERVAL_MS))
     const data = asJsonValue(ObjectSchema, body)
     if (data === undefined)

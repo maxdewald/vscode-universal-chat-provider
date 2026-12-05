@@ -68,6 +68,14 @@ describe('streamCompletion', () => {
     expect(rejected).toHaveBeenCalledTimes(recovers ? 1 : 0)
   })
 
+  it('does not blame the proxy API key when an upstream account must sign in again', async () => {
+    const rejected = vi.fn()
+    clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('OAuth access token has expired.', 401, undefined, 'upstream_authentication_required'))
+
+    await expect(streamCompletion(deps('key', rejected), emptyBody, callbacks())).rejects.toMatchObject({ code: 'NoPermissions' })
+    expect(rejected).not.toHaveBeenCalled()
+  })
+
   it('forwards Retry-After on rate limits', async () => {
     clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('slow down', 429, 30_000))
 

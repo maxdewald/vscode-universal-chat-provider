@@ -6,7 +6,7 @@
   "version": "1.15.1",
   "packageManager": "pnpm@12.6.0",
   "volta": {
-    "node": "24.21.0",
+    "node": "24.23.0",
     "pnpm": "12.6.0"
   },
   "description": "Claude, Codex, Antigravity & more in GitHub Copilot Chat. No API key, just OAuth.",
@@ -28,13 +28,13 @@
     "Chat"
   ],
   "main": "./dist/index.cjs",
-  "icon": "images/logo.png",
+  "icon": "media/logo.png",
   "files": [
     "LICENSE.md",
     "dist/**",
-    "images/icons.woff",
-    "images/logo.png",
-    "images/provider-icon-*.svg",
+    "media/icons.woff",
+    "media/logo.png",
+    "media/provider-icon-*.svg",
     "media/*.wav"
   ],
   "engines": {
@@ -54,7 +54,7 @@
       "universal-chat-provider-logo": {
         "description": "Universal Chat Provider logo",
         "default": {
-          "fontPath": "images/icons.woff",
+          "fontPath": "media/icons.woff",
           "fontCharacter": "\\E000"
         }
       }
@@ -64,8 +64,8 @@
         "vendor": "universal-chat-provider",
         "displayName": "Universal Chat Provider",
         "icon": {
-          "light": "images/provider-icon-light.svg",
-          "dark": "images/provider-icon-dark.svg"
+          "light": "media/provider-icon-light.svg",
+          "dark": "media/provider-icon-dark.svg"
         },
         "managementCommand": "universalChatProvider.manage"
       }
@@ -75,8 +75,8 @@
         "command": "universalChatProvider.manage",
         "title": "Universal Chat Provider: Manage Provider",
         "icon": {
-          "light": "images/provider-icon-light.svg",
-          "dark": "images/provider-icon-dark.svg"
+          "light": "media/provider-icon-light.svg",
+          "dark": "media/provider-icon-dark.svg"
         }
       },
       {
