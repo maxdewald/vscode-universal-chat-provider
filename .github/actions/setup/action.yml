@@ -1,12 +1,6 @@
 name: Set up project
 description: Install pnpm, Node.js, and project dependencies
 
-inputs:
-  verify-lockfile:
-    description: Verify pnpm-lock.yaml against supply-chain policies
-    required: false
-    default: 'false'
-
 runs:
   using: composite
   steps:
@@ -14,9 +8,6 @@ runs:
       uses: jdx/mise-action@v5
       env:
         MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: pnpm
-      with:
-        install_args: pnpm
-        add_shims_to_path: false
 
     - name: Set up Node.js
       uses: actions/setup-node@v7
@@ -26,4 +17,4 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile ${{ inputs.verify-lockfile == 'true' && '--no-trust-lockfile' || '--trust-lockfile' }}
+      run: pnpm install --frozen-lockfile
