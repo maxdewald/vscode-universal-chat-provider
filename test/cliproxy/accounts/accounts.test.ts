@@ -125,20 +125,27 @@ describe('accounts login completion', () => {
       state: 'oauth-state',
     })
     const submit = vi.spyOn(ManagementClient.prototype, 'submitAuthCallback').mockResolvedValue()
-    let browser: Promise<string> | undefined
+    const relayed = Promise.withResolvers<void>()
+    let browser = ''
     env.openExternal.mockImplementation(async () => {
-      browser = fetch(`http://127.0.0.1:${port}/callback?code=c&state=oauth-state`).then(async response => response.text())
+      browser = await fetch(`http://127.0.0.1:${port}/callback?code=c&state=oauth-state`).then(async response => response.text())
+      vi.useFakeTimers()
+      relayed.resolve()
       return true
     })
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockResolvedValue({ status: 'error', error: 'expired' })
     const { service } = serviceWith()
 
-    await service.login()
+    const done = service.login()
+    await relayed.promise
+    await vi.advanceTimersByTimeAsync(1_500)
+    await done
+    vi.useRealTimers()
 
     expect(requestAuthUrl).toHaveBeenCalledWith('codex', true, undefined)
     expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
-    expect(await browser).toContain('Sign-in received')
+    expect(browser).toContain('Sign-in received')
     expect(submit).toHaveBeenCalledWith(`http://localhost:${port}/callback?code=c&state=oauth-state`)
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
   })

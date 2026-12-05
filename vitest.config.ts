@@ -17,6 +17,13 @@ export default defineConfig({
       exclude: ['src/generated/**'],
       reporter: ['text', 'html', 'json-summary', 'json'],
       reportOnFailure: true,
+      thresholds: {
+        autoUpdate: coverage => Math.floor(coverage / 5) * 5,
+        lines: 85,
+        branches: 75,
+        functions: 80,
+        statements: 80,
+      },
     },
     include: ['test/**/*.test.ts'],
     clearMocks: true,

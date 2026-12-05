@@ -5,12 +5,12 @@ import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import process from 'node:process'
-import { setTimeout as delay } from 'node:timers/promises'
 import { Type } from '@sinclair/typebox'
 import { upstreamModelId } from '@src/chat/models/model'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { errorMessage } from '@src/shared/errors'
 import { asValue } from '@src/shared/json'
+import { sleep } from 'moderndash'
 import { commands, ConfigurationTarget, StatusBarAlignment, ThemeColor, window, workspace } from 'vscode'
 
 const SAMPLE_RATE = 16000
@@ -137,7 +137,7 @@ export async function* record(extensionPath: string, signal: AbortSignal, device
       if (frame >= stopFrame && (quietFrames >= TRAILING_QUIET_FRAMES || frame >= stopFrame + MAX_TAIL_FRAMES))
         break
       // ponytail: read() blocks until a frame is buffered, so sleep until it nearly is; move to a worker if it stalls the host.
-      await delay(Math.max(0, startedAt + (frame + 1) * FRAME_MS - 5 - Date.now()))
+      await sleep(Math.max(0, startedAt + (frame + 1) * FRAME_MS - 5 - Date.now()))
       const pcm = new Int16Array(FRAME_LENGTH)
       check(native.read(handle, pcm), 'read audio')
       const level = pcm.reduce((sum, sample) => sum + Math.abs(sample), 0) / pcm.length
@@ -303,7 +303,7 @@ export async function transcribeLive(baseUrl: string, apiKey: string, model: str
     socket.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
     return await Promise.race([
       done,
-      delay(FINAL_TRANSCRIPT_TIMEOUT_MS).then(() => {
+      sleep(FINAL_TRANSCRIPT_TIMEOUT_MS).then(() => {
         throw new Error('Timed out waiting for the final transcript.')
       }),
     ])

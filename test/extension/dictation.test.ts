@@ -1,7 +1,9 @@
+import type { LogOutputChannel } from 'vscode'
 import process from 'node:process'
-import { setTimeout as delay } from 'node:timers/promises'
-import { engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
-import { describe, expect, it, vi } from 'vitest'
+import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
+import { createDictateCommand, engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { commands, createExtensionContext, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
 
 const gemini = { proxyModelId: 'gemini-3-flash', proxyOwner: 'antigravity' }
 const claude = { proxyModelId: 'claude-sonnet-5-5', proxyOwner: 'anthropic' }
@@ -45,23 +47,38 @@ describe('untilLive', () => {
   })
 })
 
+function fakeMicrophone(levels: (frame: number) => number) {
+  let frame = 0
+  return vi.spyOn(process, 'dlopen').mockImplementation((module) => {
+    (module as { exports: object }).exports = {
+      init: () => ({ handle: {}, status: 0 }),
+      start: () => 0,
+      read: (_handle: unknown, pcm: Int16Array) => {
+        pcm.fill(levels(frame++))
+        return 0
+      },
+      stop: () => 0,
+      delete: () => {},
+    }
+  })
+}
+
 describe('record', () => {
-  function fakeMicrophone(levels: (frame: number) => number): void {
-    let frame = 0
-    vi.spyOn(process, 'dlopen').mockImplementation((module) => {
-      (module as { exports: object }).exports = {
-        init: () => ({ handle: {}, status: 0 }),
-        start: () => 0,
-        read: (_handle: unknown, pcm: Int16Array) => {
-          pcm.fill(levels(frame++))
-          return 0
-        },
-        stop: () => 0,
-        delete: () => {},
-      }
-    })
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function recordUntilStoppedAfter(ms: number): Promise<number[]> {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), ms)
+    const done = collect(record('/ext', controller.signal))
+    await vi.runAllTimersAsync()
+    return done
   }
-  const recordUntilStoppedAfter = async (ms: number): Promise<number[]> => collect(record('/ext', AbortSignal.timeout(ms)))
 
   it('stops right away when the stop comes during silence', async () => {
     fakeMicrophone(() => 10)
@@ -82,10 +99,14 @@ describe('record', () => {
     fakeMicrophone(() => 10)
     const controller = new AbortController()
     const frames = record('/ext', controller.signal)
-    await frames.next()
-    await delay(250)
+    const first = frames.next()
+    await vi.advanceTimersByTimeAsync(100)
+    await first
+    await vi.advanceTimersByTimeAsync(250)
     controller.abort()
-    expect(await collect(frames)).toHaveLength(3)
+    const remaining = collect(frames)
+    await vi.runAllTimersAsync()
+    expect(await remaining).toHaveLength(3)
   })
 })
 
@@ -122,6 +143,102 @@ class FakeRealtimeSocket {
 
   close(): void {}
 }
+
+describe('createDictateCommand', () => {
+  const engineSetting = 'universalChatProvider.dictation.engine'
+
+  beforeEach(() => {
+    resetVSCodeMock()
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeRealtimeSocket)
+    vscodeMock.secrets.set(SECRET_KEY, 'key')
+    vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
+    for (const kind of ['Started', 'Stopped'])
+      vscodeMock.settings.set(`accessibility.signals.voiceRecording${kind}`, { sound: 'off' })
+  })
+
+  function setup() {
+    const context = { ...createExtensionContext(), extensionPath: '/ext' }
+    const connection = { baseUrl: () => 'http://localhost:1', ensureReady: vi.fn(), refreshCodexCredentials: vi.fn(async () => true) }
+    const output = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as LogOutputChannel
+    const command = createDictateCommand(context, async () => [{ proxyModelId: 'codex/gpt-test', proxyOwner: 'openai' }], connection, output)
+    onTestFinished(() => {
+      for (const item of command.disposables)
+        item.dispose()
+    })
+    return { run: command.run, connection, button: vscodeMock.statusBarItems[0]!.item }
+  }
+
+  it('stops dictation, inserts the transcript at the chat cursor, and returns to idle', async () => {
+    fakeMicrophone(() => 100)
+    const { run, button } = setup()
+    const recording = run()
+    await vi.advanceTimersByTimeAsync(150)
+    expect(button.tooltip).toBe('Stop dictation')
+    await run()
+    expect(button.tooltip).toBe('Transcribing…')
+    await vi.advanceTimersByTimeAsync(100)
+    await recording
+
+    expect(commands.executeCommand.mock.calls.filter(([id]) => id !== 'setContext')).toEqual([
+      ['workbench.action.chat.open'],
+      ['workbench.action.chat.focusInput'],
+      ['type', { text: 'Hello world. ' }],
+    ])
+    expect(commands.executeCommand).toHaveBeenLastCalledWith('setContext', 'universalChatProvider.dictation', 'idle')
+  })
+
+  it('restores the built-in mic when the selected engine is disabled', async () => {
+    vscodeMock.settings.delete(engineSetting)
+    const { run, button } = setup()
+    const notify = () => workspace.onDidChangeConfiguration.mock.calls[0]![0]({ affectsConfiguration: key => key === engineSetting })
+    window.showQuickPick.mockResolvedValueOnce({ id: 'gpt-transcribe' })
+    window.showInformationMessage.mockResolvedValueOnce('Hide')
+    expect(button.hide).toHaveBeenCalledOnce()
+    await run()
+    expect(vscodeMock.settings.get(engineSetting)).toBe('gpt-transcribe')
+    notify()
+    expect(button.show).toHaveBeenCalledOnce()
+    expect(vscodeMock.settings.get('dictation.showButton')).toBe(false)
+
+    vscodeMock.settings.set(engineSetting, '')
+    notify()
+    expect(button.hide).toHaveBeenCalledTimes(2)
+    expect(vscodeMock.settings.get('dictation.showButton')).toBeUndefined()
+  })
+
+  it('refreshes an expired token and replays the same audio without recording or inserting twice', async () => {
+    class ExpireOnCommit extends FakeRealtimeSocket {
+      override send(data: string): void {
+        if ((JSON.parse(data) as { type: string }).type === 'input_audio_buffer.commit') {
+          this.onmessage?.({ data: JSON.stringify({ type: 'error', error: { code: 'token_expired' } }) })
+          return
+        }
+        super.send(data)
+      }
+    }
+    vi.stubGlobal('WebSocket', ExpireOnCommit)
+    const openMicrophone = fakeMicrophone(frame => 100 + frame)
+    const { run, connection } = setup()
+    connection.refreshCodexCredentials.mockImplementationOnce(async () => {
+      vi.stubGlobal('WebSocket', FakeRealtimeSocket)
+      return true
+    })
+    const recording = run()
+    await vi.advanceTimersByTimeAsync(150)
+    const original = FakeRealtimeSocket.instance
+    await run()
+    await vi.advanceTimersByTimeAsync(100)
+    await recording
+
+    const audio = (socket: FakeRealtimeSocket) => socket.sent.filter(message => message.type === 'input_audio_buffer.append')
+    expect(connection.refreshCodexCredentials).toHaveBeenCalledOnce()
+    expect(openMicrophone).toHaveBeenCalledOnce()
+    expect(audio(original)).toHaveLength(2)
+    expect(audio(FakeRealtimeSocket.instance)).toEqual(audio(original))
+    expect(commands.executeCommand.mock.calls.filter(([id]) => id === 'type')).toEqual([['type', { text: 'Hello world. ' }]])
+  })
+})
 
 describe('transcribeLive', () => {
   it('streams audio and resolves with the completed transcript', async () => {
