@@ -36,6 +36,14 @@ jobs:
       - name: Package extension
         run: pnpm ext:package
 
+      - name: Upload package
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension-ci
+          path: ./*.vsix
+          retention-days: 1
+
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -96,6 +104,7 @@ jobs:
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
 
     steps:
       - name: Run release-please
@@ -111,4 +120,5 @@ jobs:
     uses: ./.github/workflows/publish.yml
     with:
       tag: ${{ needs.release.outputs.tag }}
+      artifact: ${{ needs.release.outputs.sha == github.sha && 'extension-ci' || '' }}
     secrets: inherit
