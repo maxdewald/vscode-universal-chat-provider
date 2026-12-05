@@ -57,6 +57,7 @@ export class ServerController implements ProxyConnection {
   private accountConnectionListener: (() => Promise<AccountConnectedNotifier | undefined>) | undefined
   private quotaReports: QuotaReport[] = []
   private quotaNextFetch = new Map<string, number>()
+  private lastQuotaRefreshAt = 0
   private signInPrompt: Promise<void> | undefined
   private readonly signInDismissed = new Set<string>()
   private lastStatus: ServerStatus = 'starting'
@@ -461,6 +462,7 @@ export class ServerController implements ProxyConnection {
   }
 
   private async notifyAccountsChanged(): Promise<void> {
+    this.lastQuotaRefreshAt = 0
     await this.pinAccounts()
     await this.refreshListener?.()
   }
@@ -491,9 +493,10 @@ export class ServerController implements ProxyConnection {
     return results.some(result => result.status === 'fulfilled')
   }
 
-  async refreshQuotas(): Promise<void> {
-    if (this.quotaListener === undefined)
+  async refreshQuotas(minIntervalMs = 0): Promise<void> {
+    if (this.quotaListener === undefined || Date.now() - this.lastQuotaRefreshAt < minIntervalMs)
       return
+    this.lastQuotaRefreshAt = Date.now()
     const management = await this.managementForStatus()
     if (management === undefined)
       return

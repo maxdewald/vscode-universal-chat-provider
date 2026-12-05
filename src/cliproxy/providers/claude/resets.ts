@@ -16,6 +16,7 @@ const HEADERS = {
   // Reset eligibility is gated on the Claude Code client version (ineligible_reason: cli_version).
   'User-Agent': 'claude-cli/2.1.280 (external, cli)',
 }
+const ClaimResultSchema = Type.Object({ result: Type.Optional(Type.String()) })
 
 export interface ClaudeResetOption {
   account: { authIndex: string, label: string }
@@ -93,7 +94,7 @@ export async function claimClaudeReset(
       header: HEADERS,
       data: JSON.stringify({ program: 'cedar_ember', grant_id: option.credit.id, request_id: requestId }),
     }, signal)
-    const result = asJsonValue(Type.Object({ result: Type.Optional(Type.String()) }), body)?.result
+    const result = asJsonValue(ClaimResultSchema, body)?.result
     return CLAIM_OUTCOMES[result ?? ''] ?? 'failed'
   }
   catch {

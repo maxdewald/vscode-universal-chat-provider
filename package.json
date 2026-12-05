@@ -32,10 +32,10 @@
   "files": [
     "LICENSE.md",
     "dist/**",
+    "media/*.wav",
     "media/icons.woff",
     "media/logo.png",
-    "media/provider-icon-*.svg",
-    "media/*.wav"
+    "media/provider-icon-*.svg"
   ],
   "engines": {
     "node": ">=22.18.0",
