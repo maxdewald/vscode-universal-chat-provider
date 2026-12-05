@@ -361,7 +361,7 @@ describe('server controller lifecycle', () => {
     controller.dispose()
   })
 
-  it('refreshes models again once Antigravity plugin models load after startup', async () => {
+  it.each(['startup', 'restart'])('refreshes again when Antigravity models load after %s', async (operation) => {
     const refresh = vi.fn(async () => {})
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setRefreshListener(refresh)
@@ -371,10 +371,16 @@ describe('server controller lifecycle', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValue(['gemini-4-neon'])
 
-    await controller.ensureReady()
-    expect(refresh).not.toHaveBeenCalled()
-
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+    if (operation === 'restart') {
+      window.showWarningMessage.mockResolvedValueOnce('Restart')
+      await controller.restartServer()
+    }
+    else {
+      await controller.ensureReady()
+    }
+    const immediateRefreshes = operation === 'restart' ? 1 : 0
+    expect(refresh).toHaveBeenCalledTimes(immediateRefreshes)
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(immediateRefreshes + 1), { timeout: 2_000 })
     expect(models).toHaveBeenCalledWith('antigravity.json')
     controller.dispose()
   })
