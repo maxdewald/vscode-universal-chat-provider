@@ -37,7 +37,7 @@ export interface StreamCallbacks {
 }
 
 const ErrorBodySchema = Type.Object({
-  error: Type.Optional(Type.Union([Type.String(), Type.Object({ message: Type.Optional(Type.String()) })])),
+  error: Type.Optional(Type.Union([Type.String(), Type.Object({ message: Type.Optional(Type.String()), code: Type.Optional(Type.String()) })])),
   message: Type.Optional(Type.String()),
 })
 
@@ -63,6 +63,7 @@ const toProxyHttpError: BeforeErrorHook = ({ error }) => {
     message || `CLIProxyAPI request failed with HTTP ${error.response.status}.`,
     error.response.status,
     retryAfterMs(error.response.headers.get('retry-after')),
+    typeof objectBody?.error === 'object' ? objectBody.error.code : undefined,
   )
 }
 

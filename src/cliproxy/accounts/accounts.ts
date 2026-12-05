@@ -65,14 +65,14 @@ export class AccountsService {
     this.loginPrompted = false
   }
 
-  async login(provider?: string): Promise<void> {
-    this.loginPromise ??= this.doLogin(provider).finally(() => {
+  async login(provider?: string, name?: string): Promise<void> {
+    this.loginPromise ??= this.doLogin(provider, name).finally(() => {
       this.loginPromise = undefined
     })
     return this.loginPromise
   }
 
-  private async doLogin(preselected?: string): Promise<void> {
+  private async doLogin(preselected?: string, name?: string): Promise<void> {
     const management = await this.deps.resolveManagement(true)
     if (management === undefined)
       return
@@ -99,7 +99,7 @@ export class AccountsService {
       ? await this.addOpenAIEndpoint(client)
       : picked.provider.provider === AGY
         ? await this.deps.antigravity?.signIn(client)
-        : await this.signIn(client, picked)
+        : await this.signIn(client, picked, name)
     if (message === undefined)
       return
     if (onConnected === undefined) {
@@ -110,14 +110,14 @@ export class AccountsService {
     void onConnected(message).catch(() => void window.showInformationMessage(message))
   }
 
-  private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }): Promise<string | undefined> {
+  private async signIn(client: ManagementClient, picked: { provider: typeof LOGIN_PROVIDERS[number] }, name?: string): Promise<string | undefined> {
     const remote = env.remoteName !== undefined
     let session: AuthSession
     let before: AuthFileRaw[]
     let closeRelay: (() => void) | undefined
     try {
       before = await client.listAuthFilesRaw()
-      session = await client.requestAuthUrl(picked.provider.provider, remote)
+      session = await client.requestAuthUrl(picked.provider.provider, remote, name)
       closeRelay = remote ? await relayCallback(client, session.url) : undefined
     }
     catch (error) {

@@ -31,6 +31,7 @@ export function createManagementClientFake(
   return {
     client: {
       listAuthFilesRaw: vi.fn(async () => authFiles),
+      refreshAuthFile: vi.fn().mockRejectedValue(new Error('refresh failed')),
       callAs,
     } as unknown as ManagementClient,
     callAs,
