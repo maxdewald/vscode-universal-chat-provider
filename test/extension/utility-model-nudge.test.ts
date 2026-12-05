@@ -1,6 +1,6 @@
-import { setUtilityModel, shouldNudge } from '@src/extension/utility-model-nudge'
+import { maybeSuggestUtilityModel, setUtilityModel, shouldNudge } from '@src/extension/utility-model-nudge'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
+import { commands, createExtensionContext, extensions, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
 
 beforeEach(() => {
   resetVSCodeMock()
@@ -19,6 +19,21 @@ describe('shouldNudge', () => {
     ['other provider selected', { utilityModel: 'some-other-vendor/model' }, true],
   ])('%s', (_name, overrides, expected) => {
     expect(shouldNudge({ ...base, ...overrides })).toBe(expected)
+  })
+})
+
+describe('maybeSuggestUtilityModel', () => {
+  it('nudges once and opens the picker when the user accepts', async () => {
+    const context = createExtensionContext()
+    const provider = providerWith(model()) as never
+    extensions.getExtension.mockReturnValue({})
+    window.showInformationMessage.mockResolvedValueOnce('Choose Model')
+
+    await maybeSuggestUtilityModel(context, provider)
+    await maybeSuggestUtilityModel(context, provider)
+
+    expect(window.showInformationMessage).toHaveBeenCalledTimes(1)
+    expect(commands.executeCommand).toHaveBeenCalledExactlyOnceWith('universalChatProvider.setUtilityModel')
   })
 })
 
@@ -59,6 +74,26 @@ describe('setUtilityModel', () => {
     )
   })
 
+  it.each([
+    ['no reasoning levels', [], 'universal-chat-provider/model-a', 'Model A.'],
+    ['a single reasoning level', ['xhigh'], 'universal-chat-provider/model-a:utility-xhigh', 'Model A (Extra High).'],
+  ])('skips the effort picker for a model with %s', async (_name, reasoningLevels, value, suffix) => {
+    const { detail: _, ...withoutDetail } = model()
+    window.showQuickPick.mockImplementationOnce(async items => (items as unknown[])[0])
+
+    await setUtilityModel(providerWith({ ...withoutDetail, reasoningLevels }) as never)
+
+    expect(window.showQuickPick).toHaveBeenCalledTimes(1)
+    expect(vscodeMock.settings.get('chat.utilityModel')).toBe(value)
+    expect(window.showInformationMessage).toHaveBeenCalledWith(`Copilot's utility tasks and Explore agent now use ${suffix}`)
+  })
+
+  it('does not change utility settings when model selection is cancelled', async () => {
+    await setUtilityModel(providerWith(model()) as never)
+
+    expect(vscodeMock.settings.size).toBe(0)
+  })
+
   it('does not change utility settings when effort selection is cancelled', async () => {
     const provider = providerWith(model())
     window.showQuickPick
@@ -80,7 +115,7 @@ function model() {
   }
 }
 
-function providerWith(...models: ReturnType<typeof model>[]) {
+function providerWith(...models: Array<Omit<ReturnType<typeof model>, 'detail'>>) {
   return {
     getModels: vi.fn(async () => models),
   }

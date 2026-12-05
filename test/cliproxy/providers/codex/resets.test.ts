@@ -60,6 +60,38 @@ describe('codex reset credits', () => {
   })
 
   it.each([
+    ['malformed', { statusCode: 200, body: 'nope' }],
+    ['without credits', { statusCode: 200, body: '{}' }],
+    ['a failed request', { statusCode: 503, body: '' }],
+  ])('omits an account whose reset credits reply is %s', async (_name, reply) => {
+    const { client } = createManagementClientFake(
+      [{ provider: 'codex', auth_index: 'codex-1' }],
+      queuedApiCallResponses([reply]),
+    )
+
+    await expect(listCodexResets(client)).resolves.toEqual([])
+  })
+
+  it.each([
+    ['unknown usage', { statusCode: 200, body: JSON.stringify({ rate_limit: { primary_window: { used_percent: null } } }) }],
+    ['a failed usage request', { statusCode: 503, body: '' }],
+  ])('counts usable credits and assumes no remaining usage for %s', async (_name, usage) => {
+    const { client } = createManagementClientFake(
+      [{ provider: 'codex', auth_index: 'codex-1', account_id: 'acct-1' }],
+      queuedApiCallResponses([{
+        statusCode: 200,
+        body: JSON.stringify({ credits: [{ status: 'available' }, { id: ' ' }, { id: 'credit-1', expires_at: 'soon' }, { id: 'credit-2' }] }),
+      }, usage]),
+    )
+
+    await expect(listCodexResets(client)).resolves.toEqual([{
+      account: { authIndex: 'codex-1', label: 'Codex account', accountId: 'acct-1' },
+      credit: { id: 'credit-1' },
+      availableCount: 2,
+    }])
+  })
+
+  it.each([
     ['reset', 'success'],
     ['already_redeemed', 'success'],
     ['nothing_to_reset', 'nothingToReset'],

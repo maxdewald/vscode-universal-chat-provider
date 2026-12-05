@@ -74,6 +74,7 @@ describe('response request conversion', () => {
         role: LanguageModelChatMessageRole.Assistant,
         content: [
           new LanguageModelTextPart('answer'),
+          LanguageModelDataPart.text('cited'),
           new LanguageModelToolCallPart('call-1', 'lookup', { q: 'x' }),
         ],
         name: undefined,
@@ -97,7 +98,7 @@ describe('response request conversion', () => {
     expect(await convertAll(messages)).toEqual([
       {
         role: 'assistant',
-        content: [{ type: 'output_text', text: 'answer' }],
+        content: [{ type: 'output_text', text: 'answer' }, { type: 'output_text', text: 'cited' }],
       },
       {
         type: 'function_call',
@@ -127,13 +128,14 @@ describe('response request conversion', () => {
       image,
       LanguageModelDataPart.text('after'),
       image,
+      { value: 1 },
     ])
     const input = await convertMessage({ role: LanguageModelChatMessageRole.User, content: [result], name: undefined })
     const expectedImage = { type: 'input_image', image_url: `data:image/png;base64,${Buffer.from(PNG_BYTES).toString('base64')}` }
     expect(input).toEqual([{
       type: 'function_call_output',
       call_id: 'screenshot',
-      output: [{ type: 'input_text', text: 'before' }, expectedImage, { type: 'input_text', text: 'after' }, expectedImage],
+      output: [{ type: 'input_text', text: 'before' }, expectedImage, { type: 'input_text', text: 'after' }, expectedImage, { type: 'input_text', text: '{"value":1}' }],
     }])
   })
 
@@ -320,6 +322,39 @@ describe('response request conversion', () => {
 
     expect(key).toMatch(/^[a-f0-9]{32}$/)
     expect((await buildRequest(model, secondTurn, options)).prompt_cache_key).toBe(key)
+  })
+
+  it('keys the prompt cache on every non-marker part of the opening messages', async () => {
+    const options = { toolMode: LanguageModelChatToolMode.Auto }
+    const keyFor = async (...content: Parameters<typeof convertMessage>[0]['content']) =>
+      (await buildRequest(model, [{ role: LanguageModelChatMessageRole.User, content, name: undefined }], options)).prompt_cache_key
+    const base = [
+      new LanguageModelTextPart('hello'),
+      LanguageModelDataPart.text('notes'),
+      new LanguageModelDataPart(PNG_BYTES, 'image/png'),
+      new LanguageModelToolResultPart('call-1', [new LanguageModelTextPart('done')]),
+      new LanguageModelToolCallPart('call-2', 'lookup', { q: 'x' }),
+    ]
+    const key = await keyFor(...base)
+
+    await expect(keyFor(...base, new LanguageModelDataPart(new Uint8Array([1]), 'cache_control'), { unknown: true })).resolves.toBe(key)
+    for (const [index, changed] of [
+      [1, LanguageModelDataPart.text('other notes')],
+      [2, new LanguageModelDataPart(PDF_BYTES, 'image/png')],
+      [3, new LanguageModelToolResultPart('call-1', [new LanguageModelTextPart('failed')])],
+      [4, new LanguageModelToolCallPart('call-2', 'lookup', { q: 'y' })],
+    ] as const)
+      await expect(keyFor(...base.with(index, changed))).resolves.not.toBe(key)
+    await expect(keyFor()).resolves.toBeUndefined()
+  })
+
+  it('keys a chat that opens with an assistant turn on its first user message', async () => {
+    const options = { toolMode: LanguageModelChatToolMode.Auto }
+    const greeting = { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelTextPart('Hi!')], name: undefined }
+    const key = (await buildRequest(model, [greeting, userTextMessage('hello')], options)).prompt_cache_key
+
+    expect(key).toMatch(/^[a-f0-9]{32}$/)
+    expect((await buildRequest(model, [greeting, userTextMessage('bye')], options)).prompt_cache_key).not.toBe(key)
   })
 
   it('uses model-scoped conversation ids independently of prompt content', async () => {

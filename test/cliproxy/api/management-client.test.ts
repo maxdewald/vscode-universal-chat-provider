@@ -35,6 +35,15 @@ describe('management client', () => {
     expect(session.userCode).toBe(expected)
   })
 
+  it('re-authenticates a named credential through the relay callback', async () => {
+    const fetchMock = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json({ url: 'https://login', state: 's' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await createClient().requestAuthUrl('claude', true, 'claude user.json')
+
+    expect(fetchMock.mock.calls[0]![0].url).toBe('http://127.0.0.1:8317/v8/management/oauth/auth-url?provider=claude&name=claude%20user.json')
+  })
+
   it('rejects auth URL responses without state', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'ok', url: 'https://login' })))
     const client = createClient()
@@ -46,6 +55,7 @@ describe('management client', () => {
     ['wait', { status: 'wait' }, { status: 'wait' }],
     ['ok', { status: 'ok' }, { status: 'ok' }],
     ['error', { status: 'error', error: 'access denied' }, { status: 'error', error: 'access denied' }],
+    ['unexplained error', { status: 'error', error: ' ' }, { status: 'error', error: 'Authentication failed.' }],
   ] as const)('reads %s auth status', async (_name, response, expected) => {
     const fetchMock = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(response))
     vi.stubGlobal('fetch', fetchMock)
@@ -79,7 +89,7 @@ describe('management client', () => {
 
   it('lists auth files defensively and skips malformed entries', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      files: [{ name: 'a.json', type: 'codex' }, { size: 1 }, { name: 'b.json' }],
+      files: [{ name: 'a.json', type: 'codex' }, { size: 1 }, { name: 42 }, { name: 'b.json' }],
     })))
     const client = createClient()
 
@@ -117,6 +127,55 @@ describe('management client', () => {
     await expect(client.listAuthFiles()).rejects.toMatchObject({ message: 'invalid key' })
   })
 
+  it.each([
+    ['a plain-text body', 'upstream exploded\n', 'upstream exploded'],
+    ['an empty body', '', 'Management request failed with HTTP 500.'],
+  ])('surfaces management errors with %s', async (_name, body, message) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 500 })))
+
+    await expect(createClient().refreshAuthFile('codex.json')).rejects.toMatchObject({ message })
+  })
+
+  it('sends OAuth callbacks, prefix changes, and token refreshes as JSON', async () => {
+    const requests: Array<{ method: string, url: string, body: unknown }> = []
+    vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+      requests.push({ method: request.method, url: request.url, body: await request.json() })
+      return Response.json({ status: 'ok' })
+    }))
+    const client = createClient()
+
+    await client.submitAuthCallback('http://localhost:1455/auth/callback?code=c')
+    await client.setAuthFilePrefix('codex.json', 'work')
+    await client.refreshAuthFile('codex.json')
+
+    expect(requests).toEqual([
+      { method: 'POST', url: 'http://127.0.0.1:8317/v8/management/oauth/callback', body: { redirect_url: 'http://localhost:1455/auth/callback?code=c' } },
+      { method: 'PATCH', url: 'http://127.0.0.1:8317/v8/management/credentials/fields', body: { name: 'codex.json', prefix: 'work' } },
+      { method: 'POST', url: 'http://127.0.0.1:8317/v8/management/credentials/refresh', body: { name: 'codex.json' } },
+    ])
+  })
+
+  it('returns no models for a credential the server lists none for', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})))
+
+    await expect(createClient().listAuthFileModels('codex.json')).resolves.toEqual([])
+  })
+
+  it('returns plugin quota text and throws the plugin status on failure', async () => {
+    const fetchMock = vi.fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('{"groups":[]}'))
+      .mockResolvedValueOnce(new Response('agy not signed in', { status: 502 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const client = createClient()
+
+    await expect(client.pluginQuota('cliproxy-antigravity', 'g 1')).resolves.toBe('{"groups":[]}')
+    await expect(client.pluginQuota('cliproxy-antigravity', 'g 1')).rejects.toMatchObject({
+      status: 502,
+      message: 'HTTP 502 — agy not signed in',
+    })
+    expect(fetchMock.mock.calls[0]![0].url).toBe('http://127.0.0.1:8317/v8/management/plugins/cliproxy-antigravity/quota?auth_index=g%201')
+  })
+
   it('retries transient local api-call failures with ky', async () => {
     vi.useFakeTimers()
     let attempts = 0
@@ -144,6 +203,22 @@ describe('management client', () => {
       headers: { 'Retry-After': ['30'] },
       message: 'HTTP 429 — slow down',
     })
+  })
+
+  it.each([
+    ['a JSON body', { statusCode: 403, body: { error: 'forbidden' } }, 'HTTP 403 — {"error":"forbidden"}'],
+    ['an empty body', { statusCode: 500, body: ' ' }, 'HTTP 500 — empty body'],
+    ['no status', { body: 'ok?' }, 'HTTP 0 — ok?'],
+  ])('reports an upstream failure with %s', async (_name, reply, message) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(reply)))
+
+    await expect(createClient().callAs('a1', { url: 'https://example.com' })).rejects.toMatchObject({ message, headers: {} })
+  })
+
+  it('accepts the camelCase upstream status field', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ statusCode: 204 })))
+
+    await expect(createClient().callAs('a1', { url: 'https://example.com' })).resolves.toBeUndefined()
   })
 
   it('exposes the supported login providers in picker order', () => {

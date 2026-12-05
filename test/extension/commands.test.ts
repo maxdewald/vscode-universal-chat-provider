@@ -144,6 +144,36 @@ describe('manageProvider', () => {
     expect(labels).not.toContain('$(key) Import API Key from Config')
   })
 
+  it('shows dictation settings only while an engine is on', async () => {
+    createCommandHarness()
+
+    await commands.executeCommand('universalChatProvider.manage')
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toContainEqual(expect.objectContaining({ label: '$(mic) Dictation: Off', description: 'Unofficial speech-to-text' }))
+    expect(quickPickLabels()).not.toContain('$(record) Microphone: System Default')
+
+    vscodeMock.settings.set('universalChatProvider.dictation.engine', 'gpt-transcribe')
+    vscodeMock.settings.set('universalChatProvider.dictation.language', 'auto')
+    window.showQuickPick.mockClear()
+    await commands.executeCommand('universalChatProvider.manage')
+
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: '$(mic-filled) Dictation: gpt-transcribe', description: 'Change engine or turn off' }),
+      expect.objectContaining({ label: '$(record) Microphone: System Default' }),
+      expect.objectContaining({ label: '$(globe) Language: Automatic' }),
+    ]))
+  })
+
+  it('opens the dictation engine and language pickers', async () => {
+    const { provider } = createCommandHarness()
+
+    await commands.executeCommand('universalChatProvider.selectDictationEngine')
+    await commands.executeCommand('universalChatProvider.selectDictationLanguage')
+
+    expect(provider.getModels).toHaveBeenCalledWith(true)
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Dictation Engine' }))
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Dictation Language' }))
+  })
+
   it.each([
     ['managed', { mode: 'managed', status: 'running', baseUrl: 'http://127.0.0.1:8317' }, 'universalChatProvider.showServerLogs'],
     ['external', { mode: 'external', status: 'external', baseUrl: 'http://127.0.0.1:8317' }, 'universalChatProvider.showLogs'],

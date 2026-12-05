@@ -1,8 +1,10 @@
 import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
 import type { StreamCallbacks } from '@src/cliproxy/api/proxy-client'
 import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
+import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
+import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CancellationTokenSource,
@@ -387,6 +389,107 @@ describe('language model provider', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
+  it('re-discovers models when the latest-only filter changes', async () => {
+    createProvider('secret')
+    clientMocks.discover.mockResolvedValueOnce(discovery())
+    const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
+
+    listener?.({ affectsConfiguration: section => section === 'universalChatProvider.models.showLatestOnly' })
+
+    await vi.waitFor(() => expect(clientMocks.discover).toHaveBeenCalledTimes(1))
+  })
+
+  it('stops publishing model changes once disposed', () => {
+    const provider = createProvider()
+    const changed = vi.fn()
+    provider.onDidChangeLanguageModelChatInformation(changed)
+    const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
+
+    provider.dispose()
+    listener?.({ affectsConfiguration: section => section === 'chat.utilityModel' })
+
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('offers onboarding once when no API key is stored', async () => {
+    const provider = createProvider()
+
+    await provider.initialize()
+    await expect(provider.getModels(true)).resolves.toEqual([])
+
+    expect(window.showInformationMessage).toHaveBeenCalledExactlyOnceWith(
+      'CLIProxyAPI setup is incomplete. Configure a connection to load local models.',
+      'Configure Connection',
+    )
+    expect(clientMocks.discover).not.toHaveBeenCalled()
+  })
+
+  it('offers credential recovery once when the proxy rejects the stored key', async () => {
+    const provider = createProvider('stale')
+    clientMocks.discover.mockRejectedValueOnce(new ProxyHttpError('invalid api key', 401))
+    clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('invalid api key', 401))
+
+    await expect(provider.getModels(false)).resolves.toEqual([])
+    await expect(provider.provideLanguageModelChatResponse(model(), [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token))
+      .rejects
+      .toMatchObject({ code: 'NoPermissions' })
+
+    expect(window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+      'CLIProxyAPI rejected the stored API key. Enter a new API key or configure the connection.',
+      'Enter API Key',
+      'Configure',
+    )
+  })
+
+  it('reconfigures the connection, then clears the key and asks to set it up again', async () => {
+    const provider = createProvider('secret')
+    const changed = vi.fn()
+    provider.onDidChangeLanguageModelChatInformation(changed)
+    window.showInputBox.mockResolvedValueOnce('http://proxy-2/')
+    clientMocks.discover.mockResolvedValueOnce(discovery())
+
+    await provider.configure()
+
+    expect(vscodeMock.settings.get('universalChatProvider.baseUrl')).toBe('http://proxy-2')
+    expect(clientMocks.discover).toHaveBeenCalledTimes(1)
+
+    changed.mockClear()
+    await provider.clearCredentials()
+
+    expect(vscodeMock.secrets.has('universalChatProvider.apiKey')).toBe(false)
+    expect(changed).toHaveBeenCalled()
+    expect(window.showInformationMessage).toHaveBeenCalledWith(
+      'CLIProxyAPI setup is incomplete. Configure a connection to load local models.',
+      'Configure Connection',
+    )
+    await expect(provider.forceRefresh()).resolves.toEqual([])
+  })
+
+  it('reports the last used model quota and finds its Fast variant', async () => {
+    const provider = createProvider('secret')
+    vi.mocked(fetchCatalog).mockResolvedValueOnce({
+      router: new Map(),
+      modelsDev: new Map([['model-a', { id: 'model-a', fastCostMultiplier: 2 }]]),
+    })
+    clientMocks.discover.mockResolvedValueOnce(discovery())
+    clientMocks.streamResponse.mockResolvedValue(undefined)
+    provider.setQuotas([{ provider: 'codex', windows: [{ label: '5h Quota', remainingPercent: 40 }] }])
+    const [standard, fast] = await provider.getModels(false)
+
+    expect(provider.currentModelQuota()).toBeUndefined()
+    expect(provider.fastModel(standard!)).toBe(fast)
+    expect(fast).toMatchObject({ id: 'model-a:fast', serviceTier: 'priority' })
+    expect(provider.fastModel(fast!)).toBeUndefined()
+
+    await provider.provideLanguageModelChatResponse(standard!, [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token)
+    expect(provider.currentModelQuota()).toEqual({ name: standard!.name, remainingPercent: 40 })
+
+    provider.setQuotas([])
+    expect(provider.currentModelQuota()).toBeUndefined()
+  })
+
+  it.todo('asks the user to sign in again when an upstream account expired (streamCompletion maps the error before the check)')
+
   it('refreshes models on startup when credentials are stored', async () => {
     const provider = createProvider('secret')
     clientMocks.discover.mockResolvedValueOnce(discovery())
@@ -623,8 +726,9 @@ describe('conversation compaction', () => {
     )
   })
 
-  it('keeps the current model at the lowest effort when no utility model is set', async () => {
+  it.each(['', 'universal-chat-provider/not-discovered'])('keeps the current model at the lowest effort when the utility model is "%s"', async (utilityModel) => {
     const provider = createProvider('secret')
+    vscodeMock.settings.set('chat.utilityModel', utilityModel)
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
       callbacks.onUsage?.({ output_tokens: 1 })
     })
