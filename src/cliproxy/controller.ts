@@ -144,12 +144,7 @@ export class ServerController implements ProxyConnection {
       this.setStatus('running')
       if (!alreadyUp) {
         await this.pinAccounts()
-        const management = this.currentManagement()
-        if (management !== undefined) {
-          void waitForStartupModels(new ManagementClient(management.baseUrl, management.key))
-            .then(async loaded => loaded ? this.refreshListener?.() : undefined)
-            .catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
-        }
+        this.refreshWhenAntigravityModelsLoad()
         void this.accounts.maybeWarnLegacyAntigravity()
       }
       void this.accounts.maybePromptLogin()
@@ -263,6 +258,16 @@ export class ServerController implements ProxyConnection {
     }
     this.setStatus('running')
     await this.notifyAccountsChanged()
+    this.refreshWhenAntigravityModelsLoad()
+  }
+
+  private refreshWhenAntigravityModelsLoad(): void {
+    const management = this.currentManagement()
+    if (management !== undefined) {
+      void waitForStartupModels(new ManagementClient(management.baseUrl, management.key))
+        .then(async loaded => loaded ? this.refreshListener?.() : undefined)
+        .catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
+    }
   }
 
   private async maybeUpdateOnStartup(): Promise<void> {
