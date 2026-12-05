@@ -257,7 +257,7 @@ importers:
         version: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
       jest-mock-vscode:
         specifier: ^4.12.0
-        version: 4.13.0(@types/vscode@1.146.0)
+        version: 4.14.0(@types/vscode@1.146.0)
       tsdown:
         specifier: ^0.23.0
         version: 0.23.8(tsrs@0.20.0-ts7.1.0-beta)(typescript@6.0.3)
@@ -2161,8 +2161,8 @@ packages:
     resolution: {integrity: sha512-5mbUj3SiZXCuRf9fT3ibzbSSEWiy63gFfksmGfdOzujPjW3k+z8WvIBxcJHBoQNlaZaiyB25deviif2+osLmLw==}
     engines: {node: '>=4'}
 
-  jest-mock-vscode@4.13.0:
-    resolution: {integrity: sha512-6zsDIUYW715JbyY0e5jvXlYmlba3KNV3vwrmccNAC5r8808NZF5HToB/Vshdr7AOGWRuz3uB4NhRBc1TUTPT5Q==}
+  jest-mock-vscode@4.14.0:
+    resolution: {integrity: sha512-+aSQpPxjM3MW7DfnXVDTL8Cyy3LdiBX73u7r/4+uM/YBZORhNKeOiTsw89SyEhvYXSGRDqPUNI5TJlJ+BmZ1/g==}
     engines: {node: '>22.0.0'}
     peerDependencies:
       '@types/vscode': ^1.90.0
@@ -5138,7 +5138,7 @@ snapshots:
       editions: 6.22.0
       textextensions: 6.11.0
 
-  jest-mock-vscode@4.13.0(@types/vscode@1.146.0):
+  jest-mock-vscode@4.14.0(@types/vscode@1.146.0):
     dependencies:
       '@types/vscode': 1.146.0
       vscode-uri: 3.2.0
