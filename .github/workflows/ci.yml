@@ -1,6 +1,9 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -10,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  lint:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -27,12 +30,18 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Build
+        run: pnpm build
+
+      - name: Package extension
+        run: pnpm ext:package
+
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
       fail-fast: false
 
     steps:
@@ -58,6 +67,8 @@ jobs:
 
       - name: Set up project
         uses: ./.github/actions/setup
+        with:
+          verify-lockfile: 'true'
 
       - name: Test with coverage
         run: pnpm test:coverage
@@ -69,26 +80,9 @@ jobs:
           json-summary-path: ./test/coverage/coverage-summary.json
           json-final-path: ./test/coverage/coverage-final.json
 
-  test-build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up project
-        uses: ./.github/actions/setup
-
-      - name: Build
-        run: pnpm build
-
-      - name: Package extension
-        run: pnpm ext:package
-
   release:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    needs: [lint, test, test-coverage, test-build]
+    needs: [check, test, test-coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

@@ -1,7 +1,6 @@
 import process from 'node:process'
-import { setTimeout as delay } from 'node:timers/promises'
 import { engineChoices, record, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const gemini = { proxyModelId: 'gemini-3-flash', proxyOwner: 'antigravity' }
 const claude = { proxyModelId: 'claude-sonnet-5-5', proxyOwner: 'anthropic' }
@@ -46,6 +45,14 @@ describe('untilLive', () => {
 })
 
 describe('record', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   function fakeMicrophone(levels: (frame: number) => number): void {
     let frame = 0
     vi.spyOn(process, 'dlopen').mockImplementation((module) => {
@@ -61,7 +68,14 @@ describe('record', () => {
       }
     })
   }
-  const recordUntilStoppedAfter = async (ms: number): Promise<number[]> => collect(record('/ext', AbortSignal.timeout(ms)))
+
+  async function recordUntilStoppedAfter(ms: number): Promise<number[]> {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), ms)
+    const done = collect(record('/ext', controller.signal))
+    await vi.runAllTimersAsync()
+    return done
+  }
 
   it('stops right away when the stop comes during silence', async () => {
     fakeMicrophone(() => 10)
@@ -82,10 +96,14 @@ describe('record', () => {
     fakeMicrophone(() => 10)
     const controller = new AbortController()
     const frames = record('/ext', controller.signal)
-    await frames.next()
-    await delay(250)
+    const first = frames.next()
+    await vi.advanceTimersByTimeAsync(100)
+    await first
+    await vi.advanceTimersByTimeAsync(250)
     controller.abort()
-    expect(await collect(frames)).toHaveLength(3)
+    const remaining = collect(frames)
+    await vi.runAllTimersAsync()
+    expect(await remaining).toHaveLength(3)
   })
 })
 

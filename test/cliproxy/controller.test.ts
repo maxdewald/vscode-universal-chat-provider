@@ -362,6 +362,7 @@ describe('server controller lifecycle', () => {
   })
 
   it.each(['startup', 'restart'])('refreshes again when Antigravity models load after %s', async (operation) => {
+    vi.useFakeTimers()
     const refresh = vi.fn(async () => {})
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setRefreshListener(refresh)
@@ -380,7 +381,8 @@ describe('server controller lifecycle', () => {
     }
     const immediateRefreshes = operation === 'restart' ? 1 : 0
     expect(refresh).toHaveBeenCalledTimes(immediateRefreshes)
-    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(immediateRefreshes + 1), { timeout: 2_000 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(refresh).toHaveBeenCalledTimes(immediateRefreshes + 1)
     expect(models).toHaveBeenCalledWith('antigravity.json')
     controller.dispose()
   })
