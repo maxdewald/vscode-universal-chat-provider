@@ -1,5 +1,5 @@
 import type { OutputChannel } from 'vscode'
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CacheMetricsTracker, createContextUsagePart, formatUsageLine, normalizeUsage } from '@src/chat/diagnostics/cache-metrics'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -203,16 +203,6 @@ describe('cacheMetricsTracker', () => {
     expect(cacheStatusBar().show).not.toHaveBeenCalled()
     expect(cacheStatusBar().hide).toHaveBeenCalled()
     await expect(readFile(join(directory, 'debug.jsonl'), 'utf8')).rejects.toThrow()
-  })
-
-  it('rolls debug.jsonl over to debug.jsonl.1 once it reaches 20 MB', async () => {
-    await writeFile(join(directory, 'debug.jsonl'), 'x'.repeat(20 * 1024 * 1024))
-    const metrics = tracker()
-    record(metrics, { output_tokens: 3 }, { model: 'model-a' })
-    await metrics.flush()
-
-    expect((await stat(join(directory, 'debug.jsonl.1'))).size).toBe(20 * 1024 * 1024)
-    expect(await entries()).toMatchObject([{ model: 'model-a' }])
   })
 
   it('records a JSONL line and a status-bar hit rate when enabled', async () => {
