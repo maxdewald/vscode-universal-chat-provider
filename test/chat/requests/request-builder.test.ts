@@ -256,7 +256,7 @@ describe('response request conversion', () => {
       stream: true,
       max_output_tokens: 4096,
       prompt_cache_key: expect.stringMatching(/^[a-f0-9]{32}$/) as unknown,
-      reasoning: { effort: 'high', summary: 'detailed' },
+      reasoning: { effort: 'high', summary: 'concise' },
       tools: [{
         type: 'function',
         name: 'lookup',
@@ -407,7 +407,7 @@ describe('response request conversion', () => {
       tools: [{ name: 'empty', description: 'No input' }],
     }, { reasoningEffort: 'medium' })
 
-    expect(request).toHaveProperty('reasoning', { effort: 'low', summary: 'detailed' })
+    expect(request).toHaveProperty('reasoning', { effort: 'low', summary: 'concise' })
     expect(request).not.toHaveProperty('prompt_cache_key')
     expect(request).toMatchObject({
       tools: [{
@@ -434,6 +434,6 @@ describe('response request conversion', () => {
     expect(request).not.toHaveProperty('tools')
     expect(request).not.toHaveProperty('tool_choice')
     expect(request).not.toHaveProperty('parallel_tool_calls')
-    expect(request).toHaveProperty('reasoning', { effort: 'low', summary: 'detailed' })
+    expect(request).toHaveProperty('reasoning', { effort: 'low', summary: 'concise' })
   })
 })

@@ -68,8 +68,9 @@ export async function buildRequest(
   const effort = reasoningEffort !== undefined && model.reasoningLevels.includes(reasoningEffort)
     ? reasoningEffort
     : model.reasoningEffort ?? model.reasoningLevels[0]
+  // On GPT-6.2 'detailed' and 'auto' hold the stream ~3 s longer and show no more text than 'concise'.
   if (effort !== undefined)
-    request.reasoning = { effort, summary: 'detailed' }
+    request.reasoning = { effort, summary: 'concise' }
 
   if (!omitTools) {
     const functionTools = (options.tools ?? []).map((tool) => {
