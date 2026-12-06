@@ -440,7 +440,7 @@
     "yaml": "^2.9.0"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^9.0.0",
+    "@antfu/eslint-config": "^10.0.0",
     "@dword-design/eslint-plugin-import-alias": "^8.1.8",
     "@tsconfig/strictest": "^2.0.8",
     "@types/node": "^24.13.2",
