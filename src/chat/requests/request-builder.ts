@@ -5,7 +5,8 @@ import type {
 } from 'vscode'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { reasoningFromMarker } from '@src/chat/requests/reasoning-marker'
+import { Type } from '@sinclair/typebox'
+import { asJsonValue } from '@src/shared/json'
 import { fileTypeFromBuffer } from 'file-type'
 import {
   LanguageModelChatMessageRole,
@@ -115,6 +116,22 @@ function isCacheControlPart(part: unknown): boolean {
   return part instanceof LanguageModelDataPart && part.mimeType === 'cache_control'
 }
 
+// Copilot Chat keeps a stateful marker on the tool round and replays it on every later request of the chat, reloads
+// included, as `<its own model id>\<marker>` split on backslashes; so the model rides inside a base64 payload.
+const STATEFUL_MARKER = 'stateful_marker'
+const ReasoningMarkerSchema = Type.Object({ model: Type.String(), items: Type.Array(Type.Record(Type.String(), Type.Unknown())) })
+
+export function reasoningMarkerPart(model: string, items: ProxyRequestItem[]): LanguageModelDataPart {
+  return LanguageModelDataPart.text(`${model}\\${Buffer.from(JSON.stringify({ model, items })).toString('base64')}`, STATEFUL_MARKER)
+}
+
+// Another model's reasoning is dropped: a compaction model may be from a different provider.
+function reasoningFromMarker(part: LanguageModelDataPart, model: string | undefined): ProxyRequestItem[] {
+  const marker = new TextDecoder().decode(part.data).split('\\')[1] ?? ''
+  const replay = asJsonValue(ReasoningMarkerSchema, Buffer.from(marker, 'base64').toString())
+  return replay !== undefined && replay.model === model ? replay.items : []
+}
+
 export async function convertMessage(message: LanguageModelChatRequestMessage, modelId?: string): Promise<ProxyRequestItem[]> {
   const messageRole: number = message.role
   const role = messageRole === LanguageModelChatMessageRole.Assistant
@@ -125,9 +142,8 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
   const items: ProxyRequestItem[] = []
 
   for (const part of message.content) {
-    const replay = reasoningFromMarker(part, modelId)
-    if (replay !== undefined) {
-      reasoning.push(...replay)
+    if (part instanceof LanguageModelDataPart && part.mimeType === STATEFUL_MARKER) {
+      reasoning.push(...reasoningFromMarker(part, modelId))
       continue
     }
     if (isCacheControlPart(part))

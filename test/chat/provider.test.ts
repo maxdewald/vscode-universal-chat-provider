@@ -4,7 +4,7 @@ import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { reasoningFromMarker } from '@src/chat/requests/reasoning-marker'
+import { reasoningMarkerPart } from '@src/chat/requests/request-builder'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -112,9 +112,7 @@ describe('language model provider', () => {
     expect(thinkingPart).toBeInstanceOf(LanguageModelThinkingPart)
     expect(thinkingPart.value).toBe('thinking')
     expect(thinkingPart.id).toBe('rs_1:0')
-    const marker = report.mock.calls[4]?.[0] as LanguageModelDataPart
-    expect(marker.mimeType).toBe('stateful_marker')
-    expect(reasoningFromMarker(marker, 'model-a')).toEqual([{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }])
+    expect(report.mock.calls[4]?.[0]).toEqual(reasoningMarkerPart('model-a', [{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }]))
     expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
     expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
     const usagePart = report.mock.calls[3]?.[0] as LanguageModelDataPart

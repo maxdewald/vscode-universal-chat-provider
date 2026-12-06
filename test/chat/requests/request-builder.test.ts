@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { reasoningMarkerPart } from '@src/chat/requests/reasoning-marker'
-import { buildRequest, convertMessage } from '@src/chat/requests/request-builder'
+import { buildRequest, convertMessage, reasoningMarkerPart } from '@src/chat/requests/request-builder'
 import { describe, expect, it } from 'vitest'
 import {
   LanguageModelChatMessageRole,
@@ -71,11 +70,12 @@ describe('response request conversion', () => {
 
   it('replays only this model\'s reasoning markers, ahead of the assistant message they belong to', async () => {
     const reasoning = (id: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: 'blob' })
-    const marker = (data: string) => new LanguageModelDataPart(new TextEncoder().encode(data), 'stateful_marker')
+    // Copilot Chat replays a marker prefixed with the current chat model's id, not the one it was reported with.
+    const replayed = (part: { data: Uint8Array }) => LanguageModelDataPart.text(`ucp-fast-model:fast\\${new TextDecoder().decode(part.data).split('\\')[1]}`, 'stateful_marker')
     const request = await buildRequest(model, [
       userTextMessage('hello'),
-      { role: LanguageModelChatMessageRole.Assistant, content: [reasoningMarkerPart('other-model', [reasoning('rs_other')]), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
-      { role: LanguageModelChatMessageRole.Assistant, content: [marker('gpt-5\\resp_copilot'), new LanguageModelTextPart('checking'), new LanguageModelToolCallPart('call-2', 'lookup', {}), reasoningMarkerPart('proxy-model', [reasoning('rs_own')])], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [replayed(reasoningMarkerPart('other-model', [reasoning('rs_other')])), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [LanguageModelDataPart.text('gpt-5\\resp_copilot', 'stateful_marker'), new LanguageModelTextPart('checking'), new LanguageModelToolCallPart('call-2', 'lookup', {}), replayed(reasoningMarkerPart('proxy-model', [reasoning('rs_own')]))], name: undefined },
     ], { toolMode: LanguageModelChatToolMode.Auto })
 
     expect(request.input.slice(1)).toEqual([

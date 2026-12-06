@@ -480,7 +480,7 @@ describe('cLIProxyClient', () => {
     ].join(''), handlers)
 
     const item = (id: string, blob: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: blob })
-    expect(handlers.onReasoning.mock.calls).toEqual([[[item('rs_1', 'blob-1'), item('rs_2', 'blob-2')]]])
+    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([item('rs_1', 'blob-1'), item('rs_2', 'blob-2')])
   })
 
   it('does not emit an empty thinking block for an empty part', async () => {
