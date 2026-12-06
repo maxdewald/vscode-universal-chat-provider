@@ -2,7 +2,7 @@ import type {
   ProxyModelListEntry,
   ProxyModelMetadata,
 } from '@src/chat/models/model'
-import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
+import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/request-builder'
 import type { BeforeErrorHook, KyInstance } from 'ky'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
@@ -23,6 +23,11 @@ import { kyFetch } from '@src/shared/kyFetch'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import { isHTTPError } from 'ky'
 
+// Copilot Chat hands a thinking part's metadata back in the next request of the same turn.
+export interface ReasoningReplay {
+  reasoning: { model: string, items: ProxyRequestItem[] }
+}
+
 export interface DiscoveryResult {
   available: ProxyModelListEntry[]
   metadata: ProxyModelMetadata[]
@@ -31,7 +36,7 @@ export interface DiscoveryResult {
 export interface StreamCallbacks {
   onText: (delta: string) => void
   // VS Code merges adjacent untimed thinking parts even across ids; an empty delta ends a block.
-  onThinking?: (delta: string, id: string) => void
+  onThinking?: (delta: string, id: string, metadata?: ReasoningReplay) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
 }
@@ -110,9 +115,15 @@ export class CLIProxyClient {
 
     let thinkingId: string | undefined
     let lastThinkingKey: string | undefined
+    const reasoningItems: ProxyRequestItem[] = []
+    let unsentReasoning = false
     const endThinking = (): void => {
-      if (thinkingId !== undefined)
+      // Copilot Chat keeps only a response's last thinking metadata, so it carries every item so far.
+      if (unsentReasoning)
+        callbacks.onThinking?.('', thinkingId ?? `reasoning-${reasoningItems.length}`, { reasoning: { model: body.model, items: [...reasoningItems] } })
+      else if (thinkingId !== undefined)
         callbacks.onThinking?.('', thinkingId)
+      unsentReasoning = false
       thinkingId = undefined
       lastThinkingKey = undefined
     }
@@ -164,6 +175,10 @@ export class CLIProxyClient {
           const item = asValue(StreamItemSchema, payload.item)
           if (item?.type === 'function_call') {
             tools.end(streamKey(payload, item), item)
+          }
+          else if (item?.type === 'reasoning' && typeof item.encrypted_content === 'string' && item.encrypted_content.length > 0) {
+            reasoningItems.push({ type: 'reasoning', id: item.id, summary: item.summary ?? [], encrypted_content: item.encrypted_content })
+            unsentReasoning = true
           }
           else if (item?.type === 'web_search_call') {
             endThinking()

@@ -83,7 +83,7 @@ describe('language model provider', () => {
   it('translates streaming callbacks into VS Code response parts and usage logs', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
-      callbacks.onThinking?.('thinking', 'rs_1:0')
+      callbacks.onThinking?.('thinking', 'rs_1:0', { reasoning: { model: 'model-a', items: [] } })
       callbacks.onText('text')
       callbacks.onToolCall('call', 'lookup', { q: 'x' })
       callbacks.onUsage?.({ output_tokens: 3 })
@@ -110,6 +110,7 @@ describe('language model provider', () => {
     expect(thinkingPart).toBeInstanceOf(LanguageModelThinkingPart)
     expect(thinkingPart.value).toBe('thinking')
     expect(thinkingPart.id).toBe('rs_1:0')
+    expect(thinkingPart.metadata).toEqual({ reasoning: { model: 'model-a', items: [] } })
     expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
     expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
     const usagePart = report.mock.calls[3]?.[0] as LanguageModelDataPart
