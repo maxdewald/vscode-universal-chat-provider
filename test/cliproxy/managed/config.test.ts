@@ -116,6 +116,8 @@ describe('managed config', () => {
     const directory = await makeTempDirectory('ucp-port-')
     const configPath = join(directory, 'config.yaml')
     expect(configuredPort(configPath)).toBe(DEFAULT_PORT)
+    await writeFile(configPath, 'server:\n  port: "8317"\n')
+    expect(configuredPort(configPath)).toBe(DEFAULT_PORT)
     await writeFile(configPath, 'server:\n  host: 127.0.0.1\n  port: 49234\n  server-id: abc\n')
     expect(configuredPort(configPath)).toBe(49234)
   })
