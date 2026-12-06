@@ -206,7 +206,7 @@ describe('language model provider', () => {
     expect(clientMocks.streamResponse.mock.calls[0]).toHaveLength(3)
   })
 
-  it('offers hosted search only when the setting is enabled, without appending sources', async () => {
+  it('offers hosted search by default without appending sources, and honors disabling it', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
       callbacks.onText('Current answer')
@@ -222,21 +222,21 @@ describe('language model provider', () => {
 
     await send()
 
-    expect(requestBody()).not.toHaveProperty('tools')
-
-    clientMocks.streamResponse.mockClear()
-    report.mockClear()
-    vscodeMock.settings.set('universalChatProvider.codex.webSearch', true)
-    await send()
-
     expect(requestBody()).toMatchObject({
       tools: [{ type: 'web_search' }],
       tool_choice: 'auto',
     })
     expect(report).toHaveBeenCalledExactlyOnceWith(new LanguageModelTextPart('Current answer'))
+
+    clientMocks.streamResponse.mockClear()
+    report.mockClear()
+    vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
+    await send()
+
+    expect(requestBody()).not.toHaveProperty('tools')
   })
 
-  it('offers hosted search to Claude only through its own setting', async () => {
+  it('controls hosted search for Claude through its own setting', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockResolvedValue(undefined)
     const send = async () => provider.provideLanguageModelChatResponse(
@@ -247,14 +247,14 @@ describe('language model provider', () => {
       new CancellationTokenSource().token,
     )
 
-    vscodeMock.settings.set('universalChatProvider.codex.webSearch', true)
-    await send()
-    expect(requestBody()).not.toHaveProperty('tools')
-
-    clientMocks.streamResponse.mockClear()
-    vscodeMock.settings.set('universalChatProvider.claude.webSearch', true)
+    vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
     await send()
     expect(requestBody()).toMatchObject({ tools: [{ type: 'web_search' }] })
+
+    clientMocks.streamResponse.mockClear()
+    vscodeMock.settings.set('universalChatProvider.claude.webSearch', false)
+    await send()
+    expect(requestBody()).not.toHaveProperty('tools')
   })
 
   it.each([

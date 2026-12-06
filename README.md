@@ -112,8 +112,8 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 | `universalChatProvider.dictation.microphone`   | Input device used for dictation. Leave empty for the system default. [$(record) Select Microphone…](command:universalChatProvider.selectMicrophone)                                                                                                          | `string`  | `""`                                                                                                                            |
 | `universalChatProvider.dictation.language`     | Language you dictate in, as an ISO code such as `en` or `de`. Empty takes your system language and saves it on first use; `auto` sends no hint and lets the engine guess. [$(globe) Select Language…](command:universalChatProvider.selectDictationLanguage) | `string`  | `""`                                                                                                                            |
 | ▿ <b>Provider Specific</b>                     |
-| `universalChatProvider.codex.webSearch`        | Let Codex search and browse the web.                                                                                                                                                                                                                         | `boolean` | `false`                                                                                                                         |
-| `universalChatProvider.claude.webSearch`       | Let Claude search the web.                                                                                                                                                                                                                                   | `boolean` | `false`                                                                                                                         |
+| `universalChatProvider.codex.webSearch`        | Let Codex search and browse the web.                                                                                                                                                                                                                         | `boolean` | `true`                                                                                                                          |
+| `universalChatProvider.claude.webSearch`       | Let Claude search the web.                                                                                                                                                                                                                                   | `boolean` | `true`                                                                                                                          |
 | ▿ <b>Advanced</b>                              |
 | `universalChatProvider.debugLevel`             | How much diagnostic data to collect.                                                                                                                                                                                                                         | `string`  | `"off"`                                                                                                                         |
 
@@ -195,7 +195,6 @@ The API key is stored in VS Code `SecretStorage`. In external mode, the extensio
 
 ```bash
 pnpm install
-pnpm vscode:dts
 pnpm check          # lint + typecheck + tests + build
 pnpm ext:package    # produce an installable .vsix
 ```

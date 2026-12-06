@@ -362,12 +362,12 @@
         "properties": {
           "universalChatProvider.codex.webSearch": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "description": "Let Codex search and browse the web."
           },
           "universalChatProvider.claude.webSearch": {
             "type": "boolean",
-            "default": false,
+            "default": true,
             "description": "Let Claude search the web."
           }
         }

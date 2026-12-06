@@ -190,7 +190,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     const webSearch = !utilityRequest
       && compaction === undefined
       && webSearchSetting !== undefined
-      && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(webSearchSetting, false)
+      && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(webSearchSetting, true)
     const request = await buildRequest(targetModel, messages, options, {
       reasoningEffort: chosenEffort,
       omitTools: compaction !== undefined,
