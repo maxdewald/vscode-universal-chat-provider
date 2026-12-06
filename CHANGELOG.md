@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.3...v1.15.4) (2026-12-06)
+
+
+### Documentation
+
+* re-record the README showcase as a 30 fps AVIF ([#280](https://github.com/maxdewald/vscode-universal-chat-provider/issues/280)) ([87344c4](https://github.com/maxdewald/vscode-universal-chat-provider/commit/87344c494cbfee75ca01d002239a8e73788df7e1))
+
 ## [1.15.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.2...v1.15.3) (2026-12-05)
 
 
