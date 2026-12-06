@@ -15,6 +15,8 @@ export const StreamItemSchema = Type.Object({
   id: Type.Optional(Type.String()),
   action: Type.Optional(Type.Unknown()),
   content: Type.Optional(Type.Array(Type.Unknown())),
+  summary: Type.Optional(Type.Array(Type.Unknown())),
+  encrypted_content: Type.Optional(Type.Union([Type.Null(), Type.String()])),
 })
 
 export const StreamResponseSchema = Type.Object({

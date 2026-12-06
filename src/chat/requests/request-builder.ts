@@ -1,4 +1,5 @@
 import type { ProviderModel } from '@src/chat/models/model'
+import type { ReasoningReplay } from '@src/cliproxy/api/proxy-client'
 import type {
   LanguageModelChatRequestMessage,
   ProvideLanguageModelChatResponseOptions,
@@ -57,7 +58,7 @@ export async function buildRequest(
   const promptCacheKey = createPromptCacheKey(identity, model.proxyModelId)
   const request: ProxyRequestBody = {
     model: model.proxyModelId,
-    input: (await Promise.all(messages.map(convertMessage))).flat(),
+    input: (await Promise.all(messages.map(async message => convertMessage(message, model.proxyModelId)))).flat(),
     stream: true,
     max_output_tokens: model.maxOutputTokens,
     ...(model.serviceTier !== undefined ? { service_tier: model.serviceTier } : {}),
@@ -113,15 +114,20 @@ function isCacheControlPart(part: unknown): boolean {
   return part instanceof LanguageModelDataPart && part.mimeType === 'cache_control'
 }
 
-export async function convertMessage(message: LanguageModelChatRequestMessage): Promise<ProxyRequestItem[]> {
+export async function convertMessage(message: LanguageModelChatRequestMessage, modelId?: string): Promise<ProxyRequestItem[]> {
   const messageRole: number = message.role
   const role = messageRole === LanguageModelChatMessageRole.Assistant
     ? 'assistant'
     : messageRole === 3 ? 'system' : 'user'
+  const reasoning: ProxyRequestItem[] = []
   const content: ProxyRequestItem[] = []
   const items: ProxyRequestItem[] = []
 
   for (const part of message.content) {
+    // Another model's reasoning is dropped: a compaction model may be from a different provider.
+    const replay = (part as { metadata?: Partial<ReasoningReplay> } | undefined)?.metadata?.reasoning
+    if (replay !== undefined && replay.model === modelId)
+      reasoning.push(...replay.items)
     if (isCacheControlPart(part))
       continue
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {
@@ -152,7 +158,7 @@ export async function convertMessage(message: LanguageModelChatRequestMessage): 
 
   if (content.length)
     items.unshift({ role, content })
-  return items
+  return [...reasoning, ...items]
 }
 
 async function dataPartContent(data: Uint8Array, textType: 'input_text' | 'output_text'): Promise<ProxyRequestItem> {

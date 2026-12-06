@@ -23,7 +23,7 @@ const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34])
 
 async function convertAll(messages: Parameters<typeof convertMessage>[0][]) {
-  return (await Promise.all(messages.map(convertMessage))).flat()
+  return (await Promise.all(messages.map(async message => convertMessage(message)))).flat()
 }
 
 describe('response request conversion', () => {
@@ -65,6 +65,24 @@ describe('response request conversion', () => {
         name: 'lookup',
         arguments: '{"q":"x"}',
       },
+    ])
+  })
+
+  it('replays only this model\'s reasoning, ahead of the assistant message it belongs to', async () => {
+    const thinking = (model: string, id: string) => Object.assign(new LanguageModelTextPart(''), {
+      metadata: { reasoning: { model, items: [{ type: 'reasoning', id, summary: [], encrypted_content: 'blob' }] } },
+    })
+    const request = await buildRequest(model, [
+      userTextMessage('hello'),
+      { role: LanguageModelChatMessageRole.Assistant, content: [thinking('other-model', 'rs_other'), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelTextPart('checking'), thinking('proxy-model', 'rs_own'), new LanguageModelToolCallPart('call-2', 'lookup', {})], name: undefined },
+    ], { toolMode: LanguageModelChatToolMode.Auto })
+
+    expect(request.input.slice(1)).toEqual([
+      { type: 'function_call', call_id: 'call-1', name: 'lookup', arguments: '{}' },
+      { type: 'reasoning', id: 'rs_own', summary: [], encrypted_content: 'blob' },
+      { role: 'assistant', content: [{ type: 'output_text', text: 'checking' }] },
+      { type: 'function_call', call_id: 'call-2', name: 'lookup', arguments: '{}' },
     ])
   })
 
