@@ -19,7 +19,7 @@ import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
 import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { buildRequest } from '@src/chat/requests/request-builder'
+import { buildRequest, reasoningMarkerPart } from '@src/chat/requests/request-builder'
 import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
@@ -45,7 +45,7 @@ export function utilityModelId(modelId: string, effort: string): string {
 }
 
 // Not yet in the published @types/vscode this project pins; present at runtime in Copilot Chat.
-const LanguageModelThinkingPart = (vscode as Record<string, unknown>)['LanguageModelThinkingPart'] as new (value: string, id?: string, metadata?: object) => LanguageModelResponsePart
+const LanguageModelThinkingPart = (vscode as Record<string, unknown>)['LanguageModelThinkingPart'] as new (value: string, id?: string) => LanguageModelResponsePart
 
 export class UniversalChatProvider implements LanguageModelChatProvider<ProviderModel> {
   private readonly credentials: CredentialStore
@@ -219,9 +219,10 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onText: (delta) => {
             progress.report(new LanguageModelTextPart(delta))
           },
-          onThinking: (delta, id, metadata) => {
-            progress.report(new LanguageModelThinkingPart(delta, id, metadata))
+          onThinking: (delta, id) => {
+            progress.report(new LanguageModelThinkingPart(delta, id))
           },
+          onReasoning: items => progress.report(reasoningMarkerPart(targetModel.proxyModelId, items)),
           onToolCall: (callId, name, input) =>
             progress.report(new LanguageModelToolCallPart(callId, toolName(name), input)),
           onUsage: (usage) => {
