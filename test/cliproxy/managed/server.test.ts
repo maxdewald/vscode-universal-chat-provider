@@ -34,14 +34,14 @@ describe('managed server lifecycle', () => {
   it('starts the binary once, logs process errors, and restarts it after an unexpected exit', async () => {
     await installBinary()
     const onUnexpectedExit = vi.fn()
-    const setPort = vi.fn()
-    const server = createServer({ onUnexpectedExit, setPort })
+    const writeConfig = vi.fn()
+    const server = createServer({ onUnexpectedExit, writeConfig })
     const child = runningChild()
 
     await Promise.all([server.ensureRunning(), server.ensureRunning()])
     await server.ensureRunning()
 
-    const port = setPort.mock.calls[0]![0] as number
+    const port = writeConfig.mock.calls[0]![0] as number
     expect(spawn).toHaveBeenCalledOnce()
     expect(server.baseUrl()).toBe(`http://127.0.0.1:${port}`)
     expect(server.installedVersion()).toBe('8.0.3')
@@ -303,7 +303,6 @@ describe('managed server lifecycle', () => {
       host: '127.0.0.1',
       requestedVersion: () => '8.0.3',
       getPort: () => undefined,
-      setPort: vi.fn(),
       writeConfig: vi.fn(),
       ...overrides,
     })

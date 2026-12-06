@@ -1,5 +1,6 @@
 import type { OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withSessionHeaderDefaults } from '@src/cliproxy/accounts/openai-compat-endpoint'
 import { merge } from 'moderndash'
@@ -78,6 +79,17 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
   if (options.plugins !== undefined)
     config['plugins'] = options.plugins
   return stringify(merge(config, parseExtraConfig(options.extraConfig ?? '')))
+}
+
+// The port lives in the shared config file, not per-profile state, so every profile finds the same server.
+export function readConfiguredPort(configPath: string): number | undefined {
+  try {
+    const port = (parseDocument(readFileSync(configPath, 'utf8')).toJS() as { server?: { port?: unknown } } | null)?.server?.port
+    return typeof port === 'number' ? port : undefined
+  }
+  catch {
+    return undefined
+  }
 }
 
 export function parseExtraConfig(source: string): Record<string, unknown> {

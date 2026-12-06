@@ -25,7 +25,6 @@ export interface ServerDeps {
   host: string
   requestedVersion: () => string
   getPort: () => number | undefined
-  setPort: (port: number) => void | Thenable<void>
   writeConfig: (port: number) => Promise<void>
   inspectServer?: (baseUrl: string) => Promise<string | undefined | false>
   onUnexpectedExit?: () => void
@@ -186,7 +185,6 @@ export class ManagedServer {
     await waitForHealth(this.deps.host, port, true, 'become healthy')
     this.adopted = false
     this.port = port
-    await this.deps.setPort(port)
     this.deps.output.appendLine(`CLIProxyAPI ${version} is running on port ${port}.`)
   }
 

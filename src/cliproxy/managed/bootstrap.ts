@@ -9,6 +9,7 @@ import {
   DEFAULT_PORT,
   generateSecret,
   managedPaths,
+  readConfiguredPort,
 } from '@src/cliproxy/managed/config'
 import { claimLease } from '@src/cliproxy/managed/leases'
 import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibility-store'
@@ -17,7 +18,6 @@ import { agyPluginConfig } from '@src/cliproxy/providers/antigravity/plugin'
 import { RelativePattern, Uri, workspace } from 'vscode'
 
 export const MGMT_KEY_SECRET = 'universalChatProvider.managementKey'
-export const PORT_STATE_KEY = 'universalChatProvider.managedPort'
 const CONFIG_HASH_STATE_KEY = 'universalChatProvider.managedConfigHash'
 
 export interface ManagedState {
@@ -68,15 +68,14 @@ export async function provisionManagedState(options: ProvisionOptions): Promise<
     await context.globalState.update(CONFIG_HASH_STATE_KEY, hash)
     output.appendLine(`Wrote managed CLIProxyAPI config to ${paths.configPath}.`)
   }
-  await writeConfig(context.globalState.get<number>(PORT_STATE_KEY) ?? DEFAULT_PORT)
+  await writeConfig(readConfiguredPort(paths.configPath) ?? DEFAULT_PORT)
 
   const server = new ManagedServer({
     paths,
     output,
     host: DEFAULT_HOST,
     requestedVersion: options.requestedVersion,
-    getPort: () => context.globalState.get<number>(PORT_STATE_KEY),
-    setPort: port => context.globalState.update(PORT_STATE_KEY, port),
+    getPort: () => readConfiguredPort(paths.configPath),
     writeConfig,
     inspectServer: options.inspectServer,
     onUnexpectedExit: options.onUnexpectedExit,

@@ -225,19 +225,22 @@
             ],
             "default": "managed",
             "order": 1,
-            "description": "How to run CLIProxyAPI."
+            "description": "How to run CLIProxyAPI.",
+            "scope": "application"
           },
           "universalChatProvider.baseUrl": {
             "type": "string",
             "default": "http://127.0.0.1:8317",
             "order": 2,
             "description": "URL of your CLIProxyAPI server. External mode only.",
-            "markdownDescription": "URL of your CLIProxyAPI server. Only used when `#universalChatProvider.server.mode#` is External."
+            "markdownDescription": "URL of your CLIProxyAPI server. Only used when `#universalChatProvider.server.mode#` is External.",
+            "scope": "application"
           },
           "universalChatProvider.server.managementKey": {
             "type": "string",
             "default": "",
-            "scope": "machine",
+            "scope": "application",
+            "ignoreSync": true,
             "order": 5,
             "description": "Management key of your CLIProxyAPI server (the plain key, not its hash). External mode only."
           }
@@ -266,14 +269,16 @@
               "Stay on `#universalChatProvider.server.version#` and never check for updates."
             ],
             "default": "automatic",
-            "scope": "machine",
+            "scope": "application",
+            "ignoreSync": true,
             "order": 1,
             "description": "How the managed server is updated."
           },
           "universalChatProvider.server.version": {
             "type": "string",
             "default": "latest",
-            "scope": "machine",
+            "scope": "application",
+            "ignoreSync": true,
             "order": 2,
             "description": "CLIProxyAPI version for Manual updates: latest or an exact version (8.0.3 or newer).",
             "markdownDescription": "CLIProxyAPI version used when `#universalChatProvider.server.updatePolicy#` is Manual: `latest` or an exact version (8.0.3 or newer)."
@@ -281,7 +286,8 @@
           "universalChatProvider.server.extraConfig": {
             "type": "string",
             "default": "# requests:\n#   proxy-url: http://127.0.0.1:7890\n# routing:\n#   strategy: fill-first\n#   retry:\n#     request-retry: 3",
-            "scope": "machine",
+            "scope": "application",
+            "ignoreSync": true,
             "editPresentation": "multilineText",
             "order": 3,
             "description": "Extra YAML config for the managed server, such as proxy, retries, and account selection. Changing connection, credential, or provider settings can break the extension.",
@@ -396,7 +402,8 @@
             ],
             "default": "off",
             "order": 1,
-            "description": "How much diagnostic data to collect."
+            "description": "How much diagnostic data to collect.",
+            "scope": "application"
           }
         }
       }
