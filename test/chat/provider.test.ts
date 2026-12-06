@@ -101,7 +101,7 @@ describe('language model provider', () => {
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'model-a',
-        reasoning: { effort: 'high', summary: 'detailed' },
+        reasoning: { effort: 'high', summary: 'concise' },
       }),
       expect.any(Object),
       expect.any(AbortSignal),
@@ -292,7 +292,7 @@ describe('language model provider', () => {
     )
 
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoning: { effort: 'xhigh', summary: 'detailed' } }),
+      expect.objectContaining({ reasoning: { effort: 'xhigh', summary: 'concise' } }),
       expect.any(Object),
       expect.any(AbortSignal),
     )
@@ -351,7 +351,7 @@ describe('language model provider', () => {
     )
 
     expect(clientMocks.streamResponse.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ reasoning: { effort: 'low', summary: 'detailed' } }),
+      expect.objectContaining({ reasoning: { effort: 'low', summary: 'concise' } }),
     )
     expect(models.map(model => ({
       id: model.id,
@@ -701,7 +701,7 @@ describe('conversation compaction', () => {
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'cheap',
-        reasoning: { effort: 'low', summary: 'detailed' },
+        reasoning: { effort: 'low', summary: 'concise' },
       }),
       expect.any(Object),
       expect.any(AbortSignal),
@@ -732,7 +732,7 @@ describe('conversation compaction', () => {
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'model-a',
-        reasoning: { effort: 'low', summary: 'detailed' },
+        reasoning: { effort: 'low', summary: 'concise' },
       }),
       expect.any(Object),
       expect.any(AbortSignal),
@@ -757,7 +757,7 @@ describe('conversation compaction', () => {
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'model-a',
-        reasoning: { effort: 'low', summary: 'detailed' },
+        reasoning: { effort: 'low', summary: 'concise' },
       }),
       expect.any(Object),
       expect.any(AbortSignal),
@@ -783,7 +783,7 @@ describe('conversation compaction', () => {
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'model-a',
-        reasoning: { effort: 'high', summary: 'detailed' },
+        reasoning: { effort: 'high', summary: 'concise' },
       }),
       expect.any(Object),
       expect.any(AbortSignal),
