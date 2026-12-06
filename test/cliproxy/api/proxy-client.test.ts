@@ -466,27 +466,21 @@ describe('cLIProxyClient', () => {
     expect(handlers.onThinking.mock.invocationCallOrder.at(-1)).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
   })
 
-  it('hands every encrypted reasoning item so far to the thinking block that ends before the next output', async () => {
+  it('reports every encrypted reasoning item of the response once', async () => {
     const reasoning = (id: string, encrypted_content?: string) => event({ type: 'response.output_item.done', item: { type: 'reasoning', id, summary: [], encrypted_content } })
     const handlers = callbacks()
 
     await stream([
-      event({ type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', delta: 'search' }),
       reasoning('rs_1', 'blob-1'),
       event({ type: 'response.output_item.done', item: { type: 'web_search_call', id: 'ws_1', action: { type: 'search', query: 'x' } } }),
       reasoning('rs_2', 'blob-2'),
       reasoning('rs_3'),
       event({ type: 'response.output_item.done', item: { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'inspect' } }),
       event({ type: 'response.completed' }),
-    ].join(''), handlers, { model: 'codex/gpt' } as ProxyRequestBody)
+    ].join(''), handlers)
 
     const item = (id: string, blob: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: blob })
-    const replays = handlers.onThinking.mock.calls.map(([, , metadata]) => metadata).filter(Boolean)
-    expect(replays).toEqual([
-      { reasoning: { model: 'codex/gpt', items: [item('rs_1', 'blob-1')] } },
-      { reasoning: { model: 'codex/gpt', items: [item('rs_1', 'blob-1'), item('rs_2', 'blob-2')] } },
-    ])
-    expect(handlers.onThinking.mock.invocationCallOrder.at(-1)).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
+    expect(handlers.onReasoning.mock.calls).toEqual([[[item('rs_1', 'blob-1'), item('rs_2', 'blob-2')]]])
   })
 
   it('does not emit an empty thinking block for an empty part', async () => {
@@ -655,9 +649,10 @@ describe('cLIProxyClient', () => {
 function callbacks() {
   return {
     onText: vi.fn(),
-    onThinking: vi.fn<(delta: string, id: string, metadata?: object) => void>(),
+    onThinking: vi.fn<(delta: string, id: string) => void>(),
     onToolCall: vi.fn(),
     onUsage: vi.fn(),
+    onReasoning: vi.fn(),
   }
 }
 

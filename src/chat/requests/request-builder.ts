@@ -1,11 +1,11 @@
 import type { ProviderModel } from '@src/chat/models/model'
-import type { ReasoningReplay } from '@src/cliproxy/api/proxy-client'
 import type {
   LanguageModelChatRequestMessage,
   ProvideLanguageModelChatResponseOptions,
 } from 'vscode'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
+import { reasoningFromMarker } from '@src/chat/requests/reasoning-marker'
 import { fileTypeFromBuffer } from 'file-type'
 import {
   LanguageModelChatMessageRole,
@@ -125,10 +125,11 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
   const items: ProxyRequestItem[] = []
 
   for (const part of message.content) {
-    // Another model's reasoning is dropped: a compaction model may be from a different provider.
-    const replay = (part as { metadata?: Partial<ReasoningReplay> } | undefined)?.metadata?.reasoning
-    if (replay !== undefined && replay.model === modelId)
-      reasoning.push(...replay.items)
+    const replay = reasoningFromMarker(part, modelId)
+    if (replay !== undefined) {
+      reasoning.push(...replay)
+      continue
+    }
     if (isCacheControlPart(part))
       continue
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {

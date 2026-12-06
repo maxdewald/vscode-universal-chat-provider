@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { reasoningMarkerPart } from '@src/chat/requests/reasoning-marker'
 import { buildRequest, convertMessage } from '@src/chat/requests/request-builder'
 import { describe, expect, it } from 'vitest'
 import {
@@ -68,19 +69,18 @@ describe('response request conversion', () => {
     ])
   })
 
-  it('replays only this model\'s reasoning, ahead of the assistant message it belongs to', async () => {
-    const thinking = (model: string, id: string) => Object.assign(new LanguageModelTextPart(''), {
-      metadata: { reasoning: { model, items: [{ type: 'reasoning', id, summary: [], encrypted_content: 'blob' }] } },
-    })
+  it('replays only this model\'s reasoning markers, ahead of the assistant message they belong to', async () => {
+    const reasoning = (id: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: 'blob' })
+    const marker = (data: string) => new LanguageModelDataPart(new TextEncoder().encode(data), 'stateful_marker')
     const request = await buildRequest(model, [
       userTextMessage('hello'),
-      { role: LanguageModelChatMessageRole.Assistant, content: [thinking('other-model', 'rs_other'), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
-      { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelTextPart('checking'), thinking('proxy-model', 'rs_own'), new LanguageModelToolCallPart('call-2', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [reasoningMarkerPart('other-model', [reasoning('rs_other')]), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [marker('gpt-5\\resp_copilot'), new LanguageModelTextPart('checking'), new LanguageModelToolCallPart('call-2', 'lookup', {}), reasoningMarkerPart('proxy-model', [reasoning('rs_own')])], name: undefined },
     ], { toolMode: LanguageModelChatToolMode.Auto })
 
     expect(request.input.slice(1)).toEqual([
       { type: 'function_call', call_id: 'call-1', name: 'lookup', arguments: '{}' },
-      { type: 'reasoning', id: 'rs_own', summary: [], encrypted_content: 'blob' },
+      reasoning('rs_own'),
       { role: 'assistant', content: [{ type: 'output_text', text: 'checking' }] },
       { type: 'function_call', call_id: 'call-2', name: 'lookup', arguments: '{}' },
     ])
