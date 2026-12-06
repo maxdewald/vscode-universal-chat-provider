@@ -122,13 +122,13 @@ const STATEFUL_MARKER = 'stateful_marker'
 const ReasoningMarkerSchema = Type.Object({ model: Type.String(), items: Type.Array(Type.Record(Type.String(), Type.Unknown())) })
 
 export function reasoningMarkerPart(model: string, items: ProxyRequestItem[]): LanguageModelDataPart {
-  return LanguageModelDataPart.text(`${model}\\${Buffer.from(JSON.stringify({ model, items })).toString('base64')}`, STATEFUL_MARKER)
+  return LanguageModelDataPart.text(`${model}\\${Buffer.from(JSON.stringify({ model, items })).toString('base64url')}`, STATEFUL_MARKER)
 }
 
 // Another model's reasoning is dropped: a compaction model may be from a different provider.
 function reasoningFromMarker(part: LanguageModelDataPart, model: string | undefined): ProxyRequestItem[] {
   const marker = new TextDecoder().decode(part.data).split('\\')[1] ?? ''
-  const replay = asJsonValue(ReasoningMarkerSchema, Buffer.from(marker, 'base64').toString())
+  const replay = asJsonValue(ReasoningMarkerSchema, Buffer.from(marker, 'base64url').toString())
   return replay !== undefined && replay.model === model ? replay.items : []
 }
 
