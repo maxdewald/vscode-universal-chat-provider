@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.16.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.4...v1.16.0) (2026-12-06)
+
+
+### Features
+
+* **chat:** enable web search by default ([a062c8b](https://github.com/maxdewald/vscode-universal-chat-provider/commit/a062c8b02d1680661ebdf635883f4a4d279125f8))
+* **chat:** keep Codex and Claude reasoning across tool steps ([#287](https://github.com/maxdewald/vscode-universal-chat-provider/issues/287)) ([df37acc](https://github.com/maxdewald/vscode-universal-chat-provider/commit/df37acc672c8011d58a5a70e0d29cca5cbb9f0af))
+
+
+### Bug Fixes
+
+* **chat:** keep replayed reasoning across turns and reloads ([#290](https://github.com/maxdewald/vscode-universal-chat-provider/issues/290)) ([17b2844](https://github.com/maxdewald/vscode-universal-chat-provider/commit/17b2844436eb8ad42b167b65d0813525cf8ce046))
+* **deps:** update dependency moderndash to v6 ([#286](https://github.com/maxdewald/vscode-universal-chat-provider/issues/286)) ([af1233e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/af1233e2ad8a6d89e6c080ed92543aff71941a63))
+* **server:** share one managed server across VS Code profiles ([#291](https://github.com/maxdewald/vscode-universal-chat-provider/issues/291)) ([69f79b6](https://github.com/maxdewald/vscode-universal-chat-provider/commit/69f79b68276e5678ed7300550683839da3411232))
+
+
+### Performance Improvements
+
+* **chat:** request concise reasoning summaries ([#289](https://github.com/maxdewald/vscode-universal-chat-provider/issues/289)) ([2b47a33](https://github.com/maxdewald/vscode-universal-chat-provider/commit/2b47a331116291868765f092df0fcf1adf8ae37b))
+
 ## [1.15.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.3...v1.15.4) (2026-12-06)
 
 
