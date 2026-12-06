@@ -6,7 +6,7 @@ import { closeSync, openSync, rmSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import process from 'node:process'
 import { acquireBinary, readInstalledVersion } from '@src/cliproxy/managed/binary'
-import { DEFAULT_PORT } from '@src/cliproxy/managed/config'
+import { configuredPort } from '@src/cliproxy/managed/config'
 import { readServerPid, removeServerPid, withOperationLock, writeServerPid } from '@src/cliproxy/managed/leases'
 import { agyServerEnv, installAgyPlugin } from '@src/cliproxy/providers/antigravity/plugin'
 import { errorMessage } from '@src/shared/errors'
@@ -24,8 +24,6 @@ export interface ServerDeps {
   output: OutputChannel
   host: string
   requestedVersion: () => string
-  getPort: () => number | undefined
-  setPort: (port: number) => void | Thenable<void>
   writeConfig: (port: number) => Promise<void>
   inspectServer?: (baseUrl: string) => Promise<string | undefined | false>
   onUnexpectedExit?: () => void
@@ -159,7 +157,7 @@ export class ManagedServer {
   }
 
   private async start(requestedVersion: string = this.deps.requestedVersion()): Promise<void> {
-    const preferred = this.deps.getPort() ?? DEFAULT_PORT
+    const preferred = configuredPort(this.deps.paths.configPath)
     const preferredBase = `http://${this.deps.host}:${preferred}`
     if (await isHealthy(this.deps.host, preferred)) {
       const inspected = this.deps.inspectServer === undefined ? undefined : await this.deps.inspectServer(preferredBase)
@@ -186,7 +184,6 @@ export class ManagedServer {
     await waitForHealth(this.deps.host, port, true, 'become healthy')
     this.adopted = false
     this.port = port
-    await this.deps.setPort(port)
     this.deps.output.appendLine(`CLIProxyAPI ${version} is running on port ${port}.`)
   }
 

@@ -1,5 +1,6 @@
 import type { OpenAICompatibilityProvider } from '@src/cliproxy/api/management-client'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { withSessionHeaderDefaults } from '@src/cliproxy/accounts/openai-compat-endpoint'
 import { merge } from 'moderndash'
@@ -78,6 +79,16 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
   if (options.plugins !== undefined)
     config['plugins'] = options.plugins
   return stringify(merge(config, parseExtraConfig(options.extraConfig ?? '')))
+}
+
+export function configuredPort(configPath: string): number {
+  try {
+    const port = parseDocument(readFileSync(configPath, 'utf8')).getIn(['server', 'port'])
+    return typeof port === 'number' ? port : DEFAULT_PORT
+  }
+  catch {
+    return DEFAULT_PORT
+  }
 }
 
 export function parseExtraConfig(source: string): Record<string, unknown> {

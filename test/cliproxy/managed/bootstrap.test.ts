@@ -46,6 +46,25 @@ describe('managed bootstrap', () => {
     })
   })
 
+  it('keeps the port another profile\'s server is running on', async () => {
+    const root = await makeTempDirectory('ucp-bootstrap-')
+    const secrets = new Map<string, string>()
+    const provision = async (): Promise<unknown> => provisionManagedState({
+      context: createExtensionContext({ globalStoragePath: root, secrets, globalState: new Map() }),
+      output: vscodeMock.output as never,
+      requestedVersion: () => '8.0.3',
+      inspectServer: async () => false,
+      onUnexpectedExit: vi.fn(),
+    })
+    const first = await provision() as { server: { deps: { writeConfig: (port: number) => Promise<void> } } }
+    await first.server.deps.writeConfig(49234)
+
+    vscodeMock.settings.set('universalChatProvider.debugLevel', 'requestLogging')
+    await provision()
+
+    expect(parse(await readFile(managedPaths(root).configPath, 'utf8'))).toMatchObject({ server: { port: 49234 } })
+  })
+
   it('leaves the server-rewritten config alone until the rendered config changes', async () => {
     const root = await makeTempDirectory('ucp-bootstrap-')
     const { configPath } = managedPaths(root)
