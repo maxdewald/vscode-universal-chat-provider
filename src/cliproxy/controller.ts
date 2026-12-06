@@ -18,7 +18,7 @@ import { LOGIN_PROVIDERS, ManagementClient } from '@src/cliproxy/api/management-
 import { normalizeBaseUrl, SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { isSupportedVersion, MIN_CLIPROXY_VERSION, resolveVersion } from '@src/cliproxy/managed/binary'
 import { MGMT_KEY_SECRET, provisionManagedState, watchCredentialFiles } from '@src/cliproxy/managed/bootstrap'
-import { DEFAULT_HOST, DEFAULT_PORT, managedPaths, parseExtraConfig, readConfiguredPort } from '@src/cliproxy/managed/config'
+import { configuredPort, DEFAULT_HOST, DEFAULT_PORT, managedPaths, parseExtraConfig } from '@src/cliproxy/managed/config'
 import { releaseLease, withOperationLock } from '@src/cliproxy/managed/leases'
 import { LogTailer } from '@src/cliproxy/managed/log-tailer'
 import { OpenAICompatibilityStore } from '@src/cliproxy/managed/openai-compatibility-store'
@@ -113,7 +113,7 @@ export class ServerController implements ProxyConnection {
     if (this.mode() === 'external')
       return normalizeBaseUrl(workspace.getConfiguration('universalChatProvider').get<string>('baseUrl', `http://${DEFAULT_HOST}:${DEFAULT_PORT}`))
     return this.server?.baseUrl()
-      ?? `http://${DEFAULT_HOST}:${readConfiguredPort(managedPaths(this.context.globalStorageUri.fsPath).configPath) ?? DEFAULT_PORT}`
+      ?? `http://${DEFAULT_HOST}:${configuredPort(managedPaths(this.context.globalStorageUri.fsPath).configPath)}`
   }
 
   async statusSnapshot(): Promise<ServerStatusSnapshot> {

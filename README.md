@@ -89,7 +89,7 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 <details>
 <summary>Settings</summary>
 
-All VS Code profiles share one managed server and its accounts, like GitHub sign-in. Server and debug settings therefore apply to every profile and can only be changed in the default profile's user settings.
+All VS Code profiles share one managed server and its accounts, like GitHub sign-in, so server and debug settings apply to every profile.
 
 <!-- configs -->
 

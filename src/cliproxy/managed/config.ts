@@ -81,14 +81,13 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
   return stringify(merge(config, parseExtraConfig(options.extraConfig ?? '')))
 }
 
-// The port lives in the shared config file, not per-profile state, so every profile finds the same server.
-export function readConfiguredPort(configPath: string): number | undefined {
+export function configuredPort(configPath: string): number {
   try {
-    const port = (parseDocument(readFileSync(configPath, 'utf8')).toJS() as { server?: { port?: unknown } } | null)?.server?.port
-    return typeof port === 'number' ? port : undefined
+    const port = parseDocument(readFileSync(configPath, 'utf8')).getIn(['server', 'port'])
+    return typeof port === 'number' ? port : DEFAULT_PORT
   }
   catch {
-    return undefined
+    return DEFAULT_PORT
   }
 }
 

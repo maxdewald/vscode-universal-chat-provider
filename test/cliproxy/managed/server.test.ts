@@ -119,8 +119,9 @@ describe('managed server lifecycle', () => {
       healthy = false
       return true
     })
+    await writeFile(paths.configPath, 'server:\n  port: 9000\n')
     const writeConfig = vi.fn()
-    const server = createServer({ getPort: () => 9000, writeConfig })
+    const server = createServer({ writeConfig })
 
     await server.ensureRunning()
     await server.ensureRunning()
@@ -206,7 +207,6 @@ describe('managed server lifecycle', () => {
     const appendLine = vi.fn()
     const server = createServer({
       output: { appendLine } as unknown as OutputChannel,
-      getPort: () => 8317,
       writeConfig,
       inspectServer: async () => '8.0.3',
     })
@@ -302,7 +302,6 @@ describe('managed server lifecycle', () => {
       output: output as unknown as OutputChannel,
       host: '127.0.0.1',
       requestedVersion: () => '8.0.3',
-      getPort: () => undefined,
       writeConfig: vi.fn(),
       ...overrides,
     })

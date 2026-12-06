@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { buildManagedConfig, generateSecret, managedPaths, parseExtraConfig, readConfiguredPort } from '@src/cliproxy/managed/config'
+import { buildManagedConfig, configuredPort, DEFAULT_PORT, generateSecret, managedPaths, parseExtraConfig } from '@src/cliproxy/managed/config'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { useTempDirectories } from '../../support/temp'
@@ -115,9 +115,9 @@ describe('managed config', () => {
   it('reads the shared server port back from the config the server rewrote', async () => {
     const directory = await makeTempDirectory('ucp-port-')
     const configPath = join(directory, 'config.yaml')
-    expect(readConfiguredPort(configPath)).toBeUndefined()
+    expect(configuredPort(configPath)).toBe(DEFAULT_PORT)
     await writeFile(configPath, 'server:\n  host: 127.0.0.1\n  port: 49234\n  server-id: abc\n')
-    expect(readConfiguredPort(configPath)).toBe(49234)
+    expect(configuredPort(configPath)).toBe(49234)
   })
 
   it.each(['', '  ', '# proxy-url: http://127.0.0.1:7890\n# request-retry: 3'])(
