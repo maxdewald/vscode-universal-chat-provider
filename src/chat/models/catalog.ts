@@ -92,11 +92,14 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<ModelCatalogs>
     fetchPayload(MODEL_CATALOG_URL, signal),
     fetchPayload(MODELS_DEV_CATALOG_URL, signal),
   ])
-  catalogCache = {
+  const catalogs = {
     router: flattenCatalog(routerPayload),
     modelsDev: flattenModelsDevCatalog(modelsDevPayload),
   }
-  return catalogCache
+  // A failed download is retried on the next refresh instead of staying empty for the session.
+  if (routerPayload !== undefined && modelsDevPayload !== undefined)
+    catalogCache = catalogs
+  return catalogs
 }
 
 export function flattenCatalog(payload: unknown): Map<string, CatalogModel> {

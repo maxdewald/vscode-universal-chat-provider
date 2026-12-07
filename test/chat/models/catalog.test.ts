@@ -230,6 +230,27 @@ describe('fetchCatalog', () => {
     })
   })
 
+  it('retries a failed download on the next call', async () => {
+    let online = false
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (!online)
+        throw new Error('offline')
+      return Response.json({
+        provider: [
+          { id: 'model-a', context_length: 10 },
+        ],
+      })
+    }))
+    const { fetchCatalog } = await import('@src/chat/models/catalog')
+
+    await fetchCatalog()
+    online = true
+    const second = await fetchCatalog()
+
+    expect(second.router.get('model-a')?.context_length).toBe(10)
+    expect(await fetchCatalog()).toBe(second)
+  })
+
   it('returns an empty catalog on a non-OK response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
     const { fetchCatalog } = await import('@src/chat/models/catalog')

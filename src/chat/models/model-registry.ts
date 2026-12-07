@@ -106,8 +106,10 @@ export class ModelRegistry {
     const cancellation = token?.onCancellationRequested(() => controller.abort())
     try {
       const client = new CLIProxyClient(this.connection.baseUrl(), apiKey)
-      const catalogs = await fetchCatalog(controller.signal)
-      const discovery = await client.discover(controller.signal)
+      const [catalogs, discovery] = await Promise.all([
+        fetchCatalog(controller.signal),
+        client.discover(controller.signal),
+      ])
       const collisions = new Set<string>()
       const skipped = new Map<string, string[]>()
       const models = mapProxyModels(discovery.available, discovery.metadata, catalogs, {
