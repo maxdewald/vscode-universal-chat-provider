@@ -10,6 +10,7 @@ minimumReleaseAgeExclude:
   - '@tsrs/linux-x64-musl@0.20.0-ts7.1.0-beta'
   - '@tsrs/win32-x64@0.20.0-ts7.1.0-beta'
   - tsrs@0.20.0-ts7.1.0-beta
+  - moderndash@6.1.0
 
 trustPolicy: no-downgrade
 trustPolicyExclude:

@@ -234,8 +234,8 @@ importers:
         specifier: ^2.0.2
         version: 2.2.0
       moderndash:
-        specifier: ^6.0.0
-        version: 6.0.2
+        specifier: ^6.1.0
+        version: 6.1.0
       nanotar:
         specifier: ^0.3.0
         version: 0.3.0
@@ -2587,8 +2587,8 @@ packages:
   mlly@1.8.2:
     resolution: {integrity: sha512-d+ObxMQFmbt10sretNDytwt85VrbkhhUA/JBGm1MPaWJ65Cl4wOgLaB1NYvJSZ0Ef03MMEU/0xpPMXUIQ29UfA==}
 
-  moderndash@6.0.2:
-    resolution: {integrity: sha512-1Jeeyp3mATZZKr68yBNFccKa/KZDN/5smxy0QVtQHgu6RAbkf282sAarF1m11LBKS5wjoMpKglHj9dGHPi6ghw==}
+  moderndash@6.1.0:
+    resolution: {integrity: sha512-Y0NWucYyE/Sz9CHHZ6bWORqcSKg/2zF/lEI30CqWrQOvNIyKqSx7zxwXlkR67PUwbx4Zs6v4f9mcCRCQcPWY5Q==}
     engines: {node: '>=22', npm: '>=10'}
 
   module-replacements@3.3.0:
@@ -5765,7 +5765,7 @@ snapshots:
       pkg-types: 1.3.1
       ufo: 1.6.4
 
-  moderndash@6.0.2:
+  moderndash@6.1.0:
     dependencies:
       type-fest: 6.0.3
 

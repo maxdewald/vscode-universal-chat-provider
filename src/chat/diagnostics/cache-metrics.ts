@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { Type } from '@sinclair/typebox'
 import { errorMessage } from '@src/shared/errors'
 import { asValue } from '@src/shared/json'
+import { memoize } from 'moderndash'
 import { LanguageModelDataPart, StatusBarAlignment, window, workspace } from 'vscode'
 
 const LOG_FILE = 'debug.jsonl'
 const DIVERGED_CONTENT_CAP = 6000
 const DIVERGED_CONTENT_LEAD = 200
 const MAX_THREADS_PER_CACHE_KEY = 8
+const MAX_TRACKED_CACHE_KEYS = 32
 
 type UsageShape = 'anthropic' | 'openai' | 'unknown' | 'unavailable'
 
@@ -220,7 +222,8 @@ export class CacheMetricsTracker {
   private readonly statusBar: StatusBarItem
   private readonly recentHitRates: number[] = []
   // Subagents share their parent's cache key, so each key can carry several interleaved threads.
-  private readonly threadsByCacheKey = new Map<string, (readonly unknown[])[]>()
+  // Memoized to hand back the same mutable list per key; maxSize forgets the least recently used conversations.
+  private readonly threadsFor = memoize((_cacheKey: string): (readonly unknown[])[] => [], { maxSize: MAX_TRACKED_CACHE_KEYS })
   private writes: Promise<void> = Promise.resolve()
 
   constructor(
@@ -240,7 +243,7 @@ export class CacheMetricsTracker {
     const { promptCacheKey: cacheKey, inputItems: items } = context
     if (!this.enabled() || cacheKey === undefined || items === undefined)
       return usage => this.record(usage, context, undefined)
-    const threads = this.threadsByCacheKey.get(cacheKey) ?? this.threadsByCacheKey.set(cacheKey, []).get(cacheKey)!
+    const threads = this.threadsFor(cacheKey)
     const candidates = [...threads]
     // Failed requests never report usage, so the cap also holds here.
     if (threads.length > MAX_THREADS_PER_CACHE_KEY)

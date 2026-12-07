@@ -456,6 +456,31 @@ describe('cacheMetricsTracker', () => {
     expect(logged[2]!.crossTurn).toMatchObject({ stablePrefixLen: 1, totalItems: 2 })
   })
 
+  it('forgets the least recently used prompt cache key beyond 32 conversations', async () => {
+    const metrics = tracker()
+    const usage = {
+      input_tokens: 1,
+      prompt_tokens_details: { cached_tokens: 0 },
+    }
+    const system = { role: 'system', content: 'stable' }
+    const turn = (promptCacheKey: string): void => record(metrics, usage, {
+      model: 'm',
+      promptCacheKey,
+      inputItems: [system],
+    })
+
+    turn('oldest')
+    turn('recent')
+    for (let index = 1; index <= 30; index++)
+      turn(`key-${index}`)
+    turn('recent')
+    turn('key-31')
+    turn('oldest')
+    await metrics.flush()
+
+    expect((await entries()).slice(-3).map(entry => entry.crossTurn?.stablePrefixLen ?? null)).toEqual([1, null, null])
+  })
+
   it('tracks interleaved threads that share a prompt cache key separately', async () => {
     const metrics = tracker()
     const usage = {

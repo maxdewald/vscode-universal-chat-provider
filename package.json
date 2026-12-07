@@ -433,7 +433,7 @@
     "file-type": "^22.0.1",
     "get-port": "^7.2.0",
     "ky": "^2.0.2",
-    "moderndash": "^6.0.0",
+    "moderndash": "^6.1.0",
     "nanotar": "^0.3.0",
     "semver": "^7.8.4",
     "tokenx": "^2.0.0",
