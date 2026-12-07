@@ -242,8 +242,10 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onThinking: (delta, id) => {
             progress.report(new LanguageModelThinkingPart(delta, id))
           },
-          onReasoning: (items) => {
-            progress.report(new LanguageModelThinkingPart('', String(items.at(-1)?.['id'] ?? 'reasoning'), reasoningThinkingMetadata(targetModel.proxyModelId, items)))
+          onReasoning: (items, thinkingId) => {
+            progress.report(new LanguageModelThinkingPart('', thinkingId, reasoningThinkingMetadata(targetModel.proxyModelId, items)))
+          },
+          onResponseReasoning: (items) => {
             progress.report(reasoningMarkerPart(targetModel.proxyModelId, items))
           },
           onToolCall: (callId, name, input) =>

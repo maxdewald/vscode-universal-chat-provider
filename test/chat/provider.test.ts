@@ -116,10 +116,13 @@ describe('language model provider', () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
       callbacks.onThinking?.('thinking', 'rs_1:0')
+      callbacks.onReasoning?.([
+        { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' },
+      ], 'rs_1:0')
       callbacks.onText('text')
       callbacks.onToolCall('call', 'lookup', { q: 'x' })
       callbacks.onUsage?.({ output_tokens: 3 })
-      callbacks.onReasoning?.([
+      callbacks.onResponseReasoning?.([
         { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' },
       ])
     })
@@ -153,11 +156,11 @@ describe('language model provider', () => {
     const reasoning = [
       { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' },
     ]
-    expect(report.mock.calls[4]?.[0]).toEqual(new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('model-a', reasoning)))
+    expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelThinkingPart('', 'rs_1:0', reasoningThinkingMetadata('model-a', reasoning)))
+    expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelTextPart('text'))
+    expect(report.mock.calls[3]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
     expect(report.mock.calls[5]?.[0]).toEqual(reasoningMarkerPart('model-a', reasoning))
-    expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
-    expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
-    const usagePart = report.mock.calls[3]?.[0] as LanguageModelDataPart
+    const usagePart = report.mock.calls[4]?.[0] as LanguageModelDataPart
     expect(usagePart).toBeInstanceOf(LanguageModelDataPart)
     expect(usagePart.mimeType).toBe('usage')
     expect(decodeJsonDataPart(usagePart)).toEqual({
