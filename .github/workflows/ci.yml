@@ -122,17 +122,39 @@ jobs:
       pull-requests: write
       id-token: write
     outputs:
-      created: ${{ steps.release.outputs.release_created }}
-      tag: ${{ steps.release.outputs.tag_name }}
-      sha: ${{ steps.release.outputs.sha }}
+      created: ${{ steps.release.outputs.release_created || steps.recover.outputs.created }}
+      tag: ${{ steps.release.outputs.tag_name || steps.recover.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha || steps.recover.outputs.sha }}
 
     steps:
       - name: Run release-please
         id: release
+        continue-on-error: true
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # release-please can fail after it has already tagged this commit (e.g. a GitHub
+      # API error on its follow-up PR comment); still publish the tag it created.
+      - name: Recover release created by a failed release-please run
+        id: recover
+        if: ${{ steps.release.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | jq -r .version)
+          tag="v$version"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" -q .sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::release-please failed and $tag is not on $GITHUB_SHA"
+            exit 1
+          fi
+          echo "::warning::release-please failed after creating $tag; publishing it anyway"
+          {
+            echo "created=true"
+            echo "tag=$tag"
+            echo "sha=$GITHUB_SHA"
+          } >> "$GITHUB_OUTPUT"
 
   publish:
     needs: release
