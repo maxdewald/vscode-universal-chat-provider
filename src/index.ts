@@ -30,8 +30,12 @@ export function activate(context: ExtensionContext): void {
   let lastStatus: ServerStatus = 'starting'
   const renderStatusBar = (): void => updateStatusBar(statusBar, lastStatus, provider?.quotaSections() ?? [], provider?.currentModelQuota())
   provider.onActivity = (model, isForeground) => {
-    if (isForeground)
-      foreground = { model, at: Date.now() }
+    if (isForeground) {
+      foreground = {
+        model,
+        at: Date.now(),
+      }
+    }
     renderStatusBar()
     void controller!.refreshQuotas(ACTIVITY_QUOTA_REFRESH_INTERVAL_MS)
   }

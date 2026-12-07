@@ -51,7 +51,9 @@ const ModelsDevModelSchema = Type.Object({
   cost: Type.Optional(ModelsDevCostSchema),
   experimental: Type.Optional(Type.Object({
     modes: Type.Optional(Type.Object({
-      fast: Type.Optional(Type.Object({ cost: Type.Optional(ModelsDevCostSchema) }, { additionalProperties: true })),
+      fast: Type.Optional(Type.Object({
+        cost: Type.Optional(ModelsDevCostSchema),
+      }, { additionalProperties: true })),
     }, { additionalProperties: true })),
   }, { additionalProperties: true })),
   modalities: Type.Optional(Type.Object({
@@ -142,18 +144,28 @@ function flattenModelsDevCatalog(payload: unknown): Map<string, CatalogModel> {
   for (const [id, candidate] of Object.entries(modelsDev.models ?? {})) {
     const model = toCatalogModel(candidate)
     const separator = id.indexOf('/')
-    const owner = separator === -1 ? undefined : id.slice(0, separator)
-    const modelId = separator === -1 ? id : id.slice(separator + 1)
-    const providerModel = owner === undefined ? undefined : modelsDev.providers?.[owner]?.models[modelId]
+    const owner = separator === -1
+      ? undefined
+      : id.slice(0, separator)
+    const modelId = separator === -1
+      ? id
+      : id.slice(separator + 1)
+    const providerModel = owner === undefined
+      ? undefined
+      : modelsDev.providers?.[owner]?.models[modelId]
     result.set(id, model)
-    result.set(modelId, providerModel === undefined ? model : toCatalogModel(providerModel))
+    result.set(modelId, providerModel === undefined
+      ? model
+      : toCatalogModel(providerModel))
   }
 
   for (const [providerId, provider] of Object.entries(modelsDev.providers ?? {})) {
     for (const [modelId, candidate] of Object.entries(provider.models)) {
       const model = toCatalogModel(candidate)
       result.set(`${providerId}/${modelId}`, model)
-      const hostname = provider.api === undefined ? undefined : apiHostname(provider.api)
+      const hostname = provider.api === undefined
+        ? undefined
+        : apiHostname(provider.api)
       if (hostname !== undefined)
         result.set(`${hostname}/${modelId}`, model)
     }
@@ -170,19 +182,47 @@ function toCatalogModel(model: ModelsDevModel): CatalogModel {
   const input = model.limit?.input
     ?? (model.limit?.context === undefined || output === undefined
       ? undefined
-      : output < model.limit.context ? model.limit.context - output : model.limit.context)
+      : output < model.limit.context
+        ? model.limit.context - output
+        : model.limit.context)
   return {
     id: model.id,
-    ...(model.name === undefined ? {} : { display_name: model.name }),
-    ...(model.description === undefined ? {} : { description: model.description }),
-    ...(input === undefined ? {} : { context_length: input }),
-    ...(output === undefined ? {} : { max_completion_tokens: output }),
-    ...(model.tool_call === undefined ? {} : { supported_parameters: model.tool_call ? ['tools'] : [] }),
-    ...(model.modalities?.input === undefined ? {} : { supportedInputModalities: model.modalities.input }),
-    ...(model.modalities?.output === undefined ? {} : { supportedOutputModalities: model.modalities.output }),
-    ...(levels.length === 0 ? {} : { thinking: { levels } }),
-    ...(fastMultiplier === undefined ? {} : { fastCostMultiplier: fastMultiplier }),
-    ...(model.release_date === undefined ? {} : { release_date: model.release_date }),
+    ...(model.name === undefined
+      ? {}
+      : { display_name: model.name }),
+    ...(model.description === undefined
+      ? {}
+      : { description: model.description }),
+    ...(input === undefined
+      ? {}
+      : { context_length: input }),
+    ...(output === undefined
+      ? {}
+      : { max_completion_tokens: output }),
+    ...(model.tool_call === undefined
+      ? {}
+      : {
+          supported_parameters: model.tool_call
+            ? ['tools']
+            : [],
+        }),
+    ...(model.modalities?.input === undefined
+      ? {}
+      : { supportedInputModalities: model.modalities.input }),
+    ...(model.modalities?.output === undefined
+      ? {}
+      : { supportedOutputModalities: model.modalities.output }),
+    ...(levels.length === 0
+      ? {}
+      : {
+          thinking: { levels },
+        }),
+    ...(fastMultiplier === undefined
+      ? {}
+      : { fastCostMultiplier: fastMultiplier }),
+    ...(model.release_date === undefined
+      ? {}
+      : { release_date: model.release_date }),
   }
 }
 

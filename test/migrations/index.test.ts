@@ -3,7 +3,9 @@ import { runMigrations } from '@src/migrations/index'
 import { describe, expect, it, vi } from 'vitest'
 import { createExtensionContext } from '../support/vscode'
 
-const context = { proxyModelIds: ['claude/claude-opus-5'] }
+const context = {
+  proxyModelIds: ['claude/claude-opus-5'],
+}
 
 describe('runMigrations', () => {
   it('runs pending migrations in order once, retrying any that are not finished yet', async () => {
@@ -11,14 +13,20 @@ describe('runMigrations', () => {
     const order: string[] = []
     let ready = false
     const migrations: Migration[] = [
-      { id: 'first', run: vi.fn(async () => {
-        order.push('first')
-        return true
-      }) },
-      { id: 'second', run: vi.fn(async () => {
-        order.push('second')
-        return ready
-      }) },
+      {
+        id: 'first',
+        run: vi.fn(async () => {
+          order.push('first')
+          return true
+        }),
+      },
+      {
+        id: 'second',
+        run: vi.fn(async () => {
+          order.push('second')
+          return ready
+        }),
+      },
     ]
 
     await runMigrations(globalState, context, vi.fn(), migrations)
@@ -37,7 +45,10 @@ describe('runMigrations', () => {
       throw new Error('boom')
     })
     const next = vi.fn(async () => true)
-    const migrations: Migration[] = [{ id: 'failing', run: failing }, { id: 'next', run: next }]
+    const migrations: Migration[] = [
+      { id: 'failing', run: failing },
+      { id: 'next', run: next },
+    ]
 
     await runMigrations(globalState, context, log, migrations)
     await runMigrations(globalState, context, log, migrations)

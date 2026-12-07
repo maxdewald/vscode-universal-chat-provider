@@ -57,5 +57,7 @@ function mapProviderError(error: unknown): Error {
     if (error.status === 429)
       return proposed.RateLimited?.(error.message, error.retryAfterMs) ?? LanguageModelError.Blocked(error.message)
   }
-  return error instanceof Error ? error : new Error(String(error))
+  return error instanceof Error
+    ? error
+    : new Error(String(error))
 }

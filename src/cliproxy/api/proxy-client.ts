@@ -39,7 +39,13 @@ export interface StreamCallbacks {
 }
 
 const ErrorBodySchema = Type.Object({
-  error: Type.Optional(Type.Union([Type.String(), Type.Object({ message: Type.Optional(Type.String()), code: Type.Optional(Type.String()) })])),
+  error: Type.Optional(Type.Union([
+    Type.String(),
+    Type.Object({
+      message: Type.Optional(Type.String()),
+      code: Type.Optional(Type.String()),
+    }),
+  ])),
   message: Type.Optional(Type.String()),
 })
 
@@ -60,19 +66,27 @@ const toProxyHttpError: BeforeErrorHook = ({ error }) => {
     ? objectBody.error
     : objectBody?.error?.message ?? '').trim()
   || (objectBody?.message ?? '').trim()
-  || (typeof body === 'string' ? body.trim() : '')
+  || (typeof body === 'string'
+    ? body.trim()
+    : '')
   return new ProxyHttpError(
     message || `CLIProxyAPI request failed with HTTP ${error.response.status}.`,
     error.response.status,
     retryAfterMs(error.response.headers.get('retry-after')),
-    typeof objectBody?.error === 'object' ? objectBody.error.code : undefined,
+    typeof objectBody?.error === 'object'
+      ? objectBody.error.code
+      : undefined,
   )
 }
 
 // ponytail: seconds only (what Anthropic/OpenAI send); parse HTTP dates if a provider uses them.
 function retryAfterMs(header: string | null): number | undefined {
-  const seconds = header === null || header.trim() === '' ? Number.NaN : Number(header)
-  return Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : undefined
+  const seconds = header === null || header.trim() === ''
+    ? Number.NaN
+    : Number(header)
+  return Number.isFinite(seconds)
+    ? Math.max(0, seconds * 1000)
+    : undefined
 }
 
 export class CLIProxyClient {
@@ -86,7 +100,9 @@ export class CLIProxyClient {
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       retry: 0,
       timeout: false,
-      hooks: { beforeError: [toProxyHttpError] },
+      hooks: {
+        beforeError: [toProxyHttpError],
+      },
     })
   }
 
@@ -150,7 +166,9 @@ export class CLIProxyClient {
           if (payload.delta !== undefined && payload.delta.length > 0) {
             const key = streamKey(payload, undefined, payload.summary_index ?? payload.content_index ?? 0)
             thinkingId ??= key
-            const separator = lastThinkingKey !== undefined && lastThinkingKey !== key ? '\n\n' : ''
+            const separator = lastThinkingKey !== undefined && lastThinkingKey !== key
+              ? '\n\n'
+              : ''
             callbacks.onThinking?.(separator + payload.delta, thinkingId)
             lastThinkingKey = key
           }
@@ -169,7 +187,12 @@ export class CLIProxyClient {
             tools.end(streamKey(payload, item), item)
           }
           else if (item?.type === 'reasoning' && typeof item.encrypted_content === 'string' && item.encrypted_content.length > 0) {
-            reasoningItems.push({ type: 'reasoning', id: item.id, summary: item.summary ?? [], encrypted_content: item.encrypted_content })
+            reasoningItems.push({
+              type: 'reasoning',
+              id: item.id,
+              summary: item.summary ?? [],
+              encrypted_content: item.encrypted_content,
+            })
           }
           else if (item?.type === 'web_search_call') {
             endThinking()

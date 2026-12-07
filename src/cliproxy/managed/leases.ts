@@ -40,7 +40,9 @@ export function writeServerPid(pidPath: string, pid: number): void {
 export function readServerPid(pidPath: string): number | undefined {
   try {
     const pid = Number(readFileSync(pidPath, 'utf8').trim())
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined
+    return Number.isInteger(pid) && pid > 0
+      ? pid
+      : undefined
   }
   catch {
     return undefined

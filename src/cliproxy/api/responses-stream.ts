@@ -16,16 +16,25 @@ export const StreamItemSchema = Type.Object({
   action: Type.Optional(Type.Unknown()),
   content: Type.Optional(Type.Array(Type.Unknown())),
   summary: Type.Optional(Type.Array(Type.Unknown())),
-  encrypted_content: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+  encrypted_content: Type.Optional(Type.Union([
+    Type.Null(),
+    Type.String(),
+  ])),
 })
 
 export const StreamResponseSchema = Type.Object({
   usage: Type.Optional(Type.Unknown()),
   incomplete_details: Type.Optional(Type.Union([
     Type.Null(),
-    Type.Object({ reason: Type.Optional(Type.String()) }),
+    Type.Object({
+      reason: Type.Optional(Type.String()),
+    }),
   ])),
-  error: Type.Optional(Type.Union([Type.Null(), Type.String(), ErrorObjectSchema])),
+  error: Type.Optional(Type.Union([
+    Type.Null(),
+    Type.String(),
+    ErrorObjectSchema,
+  ])),
 })
 
 export const StreamEventSchema = Type.Object({
@@ -38,7 +47,10 @@ export const StreamEventSchema = Type.Object({
   summary_index: Type.Optional(Type.Unknown()),
   part: Type.Optional(Type.Unknown()),
   response: Type.Optional(Type.Unknown()),
-  error: Type.Optional(Type.Union([Type.String(), ErrorObjectSchema])),
+  error: Type.Optional(Type.Union([
+    Type.String(),
+    ErrorObjectSchema,
+  ])),
   message: Type.Optional(Type.String()),
 })
 
@@ -65,17 +77,23 @@ export function streamKey(payload: StreamEvent, item?: StreamItem, contentIndex?
     ?? item?.id
     ?? item?.call_id
     ?? `output-${String(payload.output_index ?? 'unknown')}`
-  return contentIndex === undefined ? key : `${key}:${String(contentIndex)}`
+  return contentIndex === undefined
+    ? key
+    : `${key}:${String(contentIndex)}`
 }
 
 export function streamErrorMessage(payload: StreamEvent): string {
   const nested = asValue(StreamResponseSchema, payload.response)
   const error = typeof payload.error === 'string'
     ? undefined
-    : payload.error ?? (typeof nested?.error === 'string' ? undefined : nested?.error)
+    : payload.error ?? (typeof nested?.error === 'string'
+      ? undefined
+      : nested?.error)
   const stringError = typeof payload.error === 'string'
     ? payload.error
-    : typeof nested?.error === 'string' ? nested.error : undefined
+    : typeof nested?.error === 'string'
+      ? nested.error
+      : undefined
   return error?.message ?? stringError ?? payload.message ?? 'CLIProxyAPI response failed.'
 }
 
@@ -153,7 +171,9 @@ export function textPartBuffer(emit: (delta: string) => void, renderer: TextRend
       current.text += delta
       pending.set(key, current)
       const marker = current.text.indexOf(renderer.marker, current.emittedUtf16Length)
-      const end = marker < 0 ? current.text.length : marker
+      const end = marker < 0
+        ? current.text.length
+        : marker
       if (end > current.emittedUtf16Length) {
         emit(current.text.slice(current.emittedUtf16Length, end))
         current.emittedUtf16Length = end
@@ -183,8 +203,12 @@ export function textPartBuffer(emit: (delta: string) => void, renderer: TextRend
 
 export function webSearchStepLabel(rawAction: unknown): string {
   const action = asValue(WebActionSchema, rawAction)
-  const actionType = typeof action?.['type'] === 'string' ? action['type'].trim().replace(/[_-]+/g, ' ') : ''
-  const label = actionType.length > 0 ? actionType.charAt(0).toUpperCase() + actionType.slice(1) : 'Web Search'
+  const actionType = typeof action?.['type'] === 'string'
+    ? action['type'].trim().replace(/[_-]+/g, ' ')
+    : ''
+  const label = actionType.length > 0
+    ? actionType.charAt(0).toUpperCase() + actionType.slice(1)
+    : 'Web Search'
   const detail = Object.entries(action ?? {})
     .filter(([key, value]) => key !== 'type' && key !== 'sources' && value != null)
     .map(([, value]) => {
@@ -196,5 +220,7 @@ export function webSearchStepLabel(rawAction: unknown): string {
     })
     .filter(Boolean)
     .join(', ')
-  return detail.length > 0 ? `${label}: ${detail}` : label
+  return detail.length > 0
+    ? `${label}: ${detail}`
+    : label
 }

@@ -46,7 +46,9 @@ export function updateStatusBar(
     : low
       ? `$(warning) ${current.name} · ${formatPercent(current.remainingPercent)} left`
       : `${icon} Universal Chat Provider`
-  statusBar.backgroundColor = unavailable || low ? new ThemeColor('statusBarItem.warningBackground') : undefined
+  statusBar.backgroundColor = unavailable || low
+    ? new ThemeColor('statusBarItem.warningBackground')
+    : undefined
   statusBar.tooltip = buildTooltip(icon, tooltip, sections, threshold)
 }
 
@@ -65,7 +67,9 @@ function buildTooltip(icon: string, header: string | undefined, sections: QuotaS
       md.appendMarkdown('| | | | | |\n')
     md.appendMarkdown(`| **${escapeTableCell(section.title)}** | | | | |\n`)
     for (const entry of section.entries) {
-      const warn = threshold !== undefined && entry.remainingPercent !== undefined && entry.remainingPercent < threshold ? '$(warning) ' : ''
+      const warn = threshold !== undefined && entry.remainingPercent !== undefined && entry.remainingPercent < threshold
+        ? '$(warning) '
+        : ''
       const reset = formatResetCountdown(entry.resetsAt) ?? '—'
       md.appendMarkdown(`| ${escapeTableCell(entry.name)} | ${gaugeBar(entry.remainingPercent)} | ${warn}${formatQuotaRemaining(entry, '?', '')} | | ${reset} |\n`)
     }

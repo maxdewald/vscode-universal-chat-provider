@@ -52,10 +52,26 @@ describe('management client', () => {
   })
 
   it.each([
-    ['wait', { status: 'wait' }, { status: 'wait' }],
-    ['ok', { status: 'ok' }, { status: 'ok' }],
-    ['error', { status: 'error', error: 'access denied' }, { status: 'error', error: 'access denied' }],
-    ['unexplained error', { status: 'error', error: ' ' }, { status: 'error', error: 'Authentication failed.' }],
+    [
+      'wait',
+      { status: 'wait' },
+      { status: 'wait' },
+    ],
+    [
+      'ok',
+      { status: 'ok' },
+      { status: 'ok' },
+    ],
+    [
+      'error',
+      { status: 'error', error: 'access denied' },
+      { status: 'error', error: 'access denied' },
+    ],
+    [
+      'unexplained error',
+      { status: 'error', error: ' ' },
+      { status: 'error', error: 'Authentication failed.' },
+    ],
   ] as const)('reads %s auth status', async (_name, response, expected) => {
     const fetchMock = vi.fn<(request: Request) => Promise<Response>>(async () => Response.json(response))
     vi.stubGlobal('fetch', fetchMock)
@@ -76,7 +92,12 @@ describe('management client', () => {
     const fetchMock = vi.fn<(request: Request) => Promise<Response>>(async (request) => {
       if (request.method === 'DELETE')
         return Response.json({ status: 'ok' })
-      return Response.json({ models: [{ id: 'gpt-5.5' }, { id: 'claude-opus-4-8' }] })
+      return Response.json({
+        models: [
+          { id: 'gpt-5.5' },
+          { id: 'claude-opus-4-8' },
+        ],
+      })
     })
     vi.stubGlobal('fetch', fetchMock)
     const client = createClient()
@@ -89,7 +110,12 @@ describe('management client', () => {
 
   it('lists auth files defensively and skips malformed entries', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      files: [{ name: 'a.json', type: 'codex' }, { size: 1 }, { name: 42 }, { name: 'b.json' }],
+      files: [
+        { name: 'a.json', type: 'codex' },
+        { size: 1 },
+        { name: 42 },
+        { name: 'b.json' },
+      ],
     })))
     const client = createClient()
 
@@ -100,10 +126,16 @@ describe('management client', () => {
   })
 
   it.each([
-    ['reads the exposed server version', { 'X-CPA-VERSION': '8.0.3' }, '8.0.3'],
+    [
+      'reads the exposed server version',
+      { 'X-CPA-VERSION': '8.0.3' },
+      '8.0.3',
+    ],
     ['returns undefined without a version header', undefined, undefined],
   ] as const)('%s', async (_name, headers, expected) => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ files: [] }, headers === undefined ? {} : { headers })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ files: [] }, headers === undefined
+      ? {}
+      : { headers })))
     const client = createClient()
 
     await expect(client.serverVersion()).resolves.toBe(expected)
@@ -149,9 +181,21 @@ describe('management client', () => {
     await client.refreshAuthFile('codex.json')
 
     expect(requests).toEqual([
-      { method: 'POST', url: 'http://127.0.0.1:8317/v8/management/oauth/callback', body: { redirect_url: 'http://localhost:1455/auth/callback?code=c' } },
-      { method: 'PATCH', url: 'http://127.0.0.1:8317/v8/management/credentials/fields', body: { name: 'codex.json', prefix: 'work' } },
-      { method: 'POST', url: 'http://127.0.0.1:8317/v8/management/credentials/refresh', body: { name: 'codex.json' } },
+      {
+        method: 'POST',
+        url: 'http://127.0.0.1:8317/v8/management/oauth/callback',
+        body: { redirect_url: 'http://localhost:1455/auth/callback?code=c' },
+      },
+      {
+        method: 'PATCH',
+        url: 'http://127.0.0.1:8317/v8/management/credentials/fields',
+        body: { name: 'codex.json', prefix: 'work' },
+      },
+      {
+        method: 'POST',
+        url: 'http://127.0.0.1:8317/v8/management/credentials/refresh',
+        body: { name: 'codex.json' },
+      },
     ])
   })
 
@@ -196,19 +240,42 @@ describe('management client', () => {
   })
 
   it('throws the upstream status, headers, and body for a non-2xx reply', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status_code: 429, header: { 'Retry-After': ['30'] }, body: 'slow down' })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      status_code: 429,
+      header: {
+        'Retry-After': ['30'],
+      },
+      body: 'slow down',
+    })))
 
     await expect(createClient().callAs('a1', { url: 'https://example.com' })).rejects.toMatchObject({
       status: 429,
-      headers: { 'Retry-After': ['30'] },
+      headers: {
+        'Retry-After': ['30'],
+      },
       message: 'HTTP 429 — slow down',
     })
   })
 
   it.each([
-    ['a JSON body', { statusCode: 403, body: { error: 'forbidden' } }, 'HTTP 403 — {"error":"forbidden"}'],
-    ['an empty body', { statusCode: 500, body: ' ' }, 'HTTP 500 — empty body'],
-    ['no status', { body: 'ok?' }, 'HTTP 0 — ok?'],
+    [
+      'a JSON body',
+      {
+        statusCode: 403,
+        body: { error: 'forbidden' },
+      },
+      'HTTP 403 — {"error":"forbidden"}',
+    ],
+    [
+      'an empty body',
+      { statusCode: 500, body: ' ' },
+      'HTTP 500 — empty body',
+    ],
+    [
+      'no status',
+      { body: 'ok?' },
+      'HTTP 0 — ok?',
+    ],
   ])('reports an upstream failure with %s', async (_name, reply, message) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(reply)))
 
@@ -254,7 +321,13 @@ describe('management client', () => {
     const fetchMock = vi.fn<(request: Request) => Promise<Response>>(async (request) => {
       if (request.method === 'GET') {
         return Response.json([
-          { 'name': 'opencode.ai', 'base-url': 'https://opencode.ai/v1', 'models': [{ name: 'gpt-5.5' }] },
+          {
+            'name': 'opencode.ai',
+            'base-url': 'https://opencode.ai/v1',
+            'models': [
+              { name: 'gpt-5.5' },
+            ],
+          },
           { broken: true },
         ])
       }
@@ -266,15 +339,25 @@ describe('management client', () => {
     const client = createClient()
 
     await expect(client.listOpenAICompatibility()).resolves.toEqual([
-      { 'name': 'opencode.ai', 'base-url': 'https://opencode.ai/v1', 'models': [{ name: 'gpt-5.5' }] },
+      {
+        'name': 'opencode.ai',
+        'base-url': 'https://opencode.ai/v1',
+        'models': [
+          { name: 'gpt-5.5' },
+        ],
+      },
     ])
 
     const providers = [
       {
         'name': 'opencode.ai',
         'base-url': 'https://opencode.ai/v1',
-        'keys': [{ 'api-key': 'sk' }],
-        'models': [{ name: 'gpt-5.5' }],
+        'keys': [
+          { 'api-key': 'sk' },
+        ],
+        'models': [
+          { name: 'gpt-5.5' },
+        ],
       },
     ]
     await client.putOpenAICompatibility(providers)

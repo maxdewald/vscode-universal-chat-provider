@@ -60,7 +60,11 @@ export async function installAgyPlugin(root: string, output: OutputChannel, vers
   if (await installedAgyPluginVersion(root) === version)
     return
 
-  const assetName = `cliproxy-antigravity_${version}_${osPlatform() === 'win32' ? 'windows' : osPlatform()}_${osArch() === 'x64' ? 'amd64' : osArch()}.zip`
+  const assetName = `cliproxy-antigravity_${version}_${osPlatform() === 'win32'
+    ? 'windows'
+    : osPlatform()}_${osArch() === 'x64'
+    ? 'amd64'
+    : osArch()}.zip`
   output.appendLine(`Downloading the Antigravity plugin ${version} (${assetName})...`)
   await installReleaseAsset(REPO, version, assetName, pluginDir)
   await writeFile(versionFile(root), version)
@@ -87,7 +91,13 @@ export async function agySignedInEmail(home: string): Promise<string | undefined
 // Writes the auth file the plugin serves the account from, and returns its name; the home keeps names of one email apart.
 export async function registerAgyAccount(authDir: string, home: string, email: string): Promise<string> {
   const name = `antigravity-${email.replace(/[^\w@.-]/g, '_')}-${basename(home)}.json`
-  await writeFile(join(authDir, name), JSON.stringify({ type: 'agy', email, label: email, home, disabled: false }, null, 2), { mode: 0o600 })
+  await writeFile(join(authDir, name), JSON.stringify({
+    type: 'agy',
+    email,
+    label: email,
+    home,
+    disabled: false,
+  }, null, 2), { mode: 0o600 })
   return name
 }
 
@@ -133,5 +143,7 @@ export async function agyAccountHome(root: string, authDir: string, name: string
   if (entry?.type !== 'agy' || entry.home === undefined)
     return undefined
   const inside = relative(agyDirectories(root).accountsDir, entry.home)
-  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside) ? entry.home : undefined
+  return inside !== '' && !inside.startsWith('..') && !isAbsolute(inside)
+    ? entry.home
+    : undefined
 }

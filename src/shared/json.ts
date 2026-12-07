@@ -17,7 +17,11 @@ export function asValue<T extends TSchema>(schema: T, value: unknown): Static<T>
   if (compiled.Check(value))
     return value
 
-  const errors = [...Value.Errors(schema, value)].map(error => `${error.path || '/'} ${error.message}, got ${error.value === null ? 'null' : typeof error.value}`)
+  const errors = [
+    ...Value.Errors(schema, value),
+  ].map(error => `${error.path || '/'} ${error.message}, got ${error.value === null
+    ? 'null'
+    : typeof error.value}`)
   reportValidationError?.(`TypeBox validation failed: ${errors.join('; ')}`)
   return undefined
 }

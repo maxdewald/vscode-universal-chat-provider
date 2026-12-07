@@ -6,10 +6,17 @@ import { asValue } from '@src/shared/json'
 
 const USAGE_URL = 'https://api.kimi.com/coding/v1/usages'
 // Durations arrive as a value plus a TIME_UNIT_* enum; normalize to minutes, e.g. 300 -> "5h Quota".
-const MINUTES_PER_UNIT = [['SECOND', 1 / 60], ['HOUR', 60], ['DAY', 1440]] as const
+const MINUTES_PER_UNIT = [
+  ['SECOND', 1 / 60],
+  ['HOUR', 60],
+  ['DAY', 1440],
+] as const
 
 // Kimi reports its counters as strings ("100", "64"); Type.Number covers newer payloads.
-const CountSchema = Type.Optional(Type.Union([Type.String(), Type.Number()]))
+const CountSchema = Type.Optional(Type.Union([
+  Type.String(),
+  Type.Number(),
+]))
 
 const UsageSchema = Type.Object({
   limit: CountSchema,
@@ -34,7 +41,10 @@ const BodySchema = Type.Object({
 
 export const kimiProvider: QuotaProvider = {
   source: USAGE_URL,
-  load: async (client, authIndex, signal) => client.callAs(authIndex, { url: USAGE_URL, header: { Authorization: 'Bearer $TOKEN$', Accept: 'application/json' } }, signal),
+  load: async (client, authIndex, signal) => client.callAs(authIndex, {
+    url: USAGE_URL,
+    header: { Authorization: 'Bearer $TOKEN$', Accept: 'application/json' },
+  }, signal),
   apply: (report, data) => {
     report.windows = parseWindows(data)
   },
@@ -59,17 +69,27 @@ function parseWindows(data: unknown): QuotaWindow[] {
 function usageWindow(label: string, usage: Static<typeof UsageSchema> | undefined): QuotaWindow | undefined {
   const limit = count(usage?.limit)
   const remaining = count(usage?.remaining)
-  const used = count(usage?.used) ?? (limit === undefined || remaining === undefined ? undefined : limit - remaining)
+  const used = count(usage?.used) ?? (limit === undefined || remaining === undefined
+    ? undefined
+    : limit - remaining)
   const percentUsed = percentOf(used, limit)
   if (percentUsed === undefined)
     return undefined
   const resetsAt = parseReset(usage?.resetTime)
-  return { label, remainingPercent: clamp(100 - percentUsed, 0, 100), ...(resetsAt === undefined ? {} : { resetsAt }) }
+  return {
+    label,
+    remainingPercent: clamp(100 - percentUsed, 0, 100),
+    ...(resetsAt === undefined
+      ? {}
+      : { resetsAt }),
+  }
 }
 
 function count(value: string | number | undefined): number | undefined {
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : undefined
+  return Number.isFinite(parsed)
+    ? parsed
+    : undefined
 }
 
 function windowLabel(window: { duration?: number, timeUnit?: string } | undefined): string {
@@ -80,5 +100,7 @@ function windowLabel(window: { duration?: number, timeUnit?: string } | undefine
   const minutes = duration * (MINUTES_PER_UNIT.find(([name]) => unit.includes(name))?.[1] ?? 1)
   if (minutes % 1440 === 0)
     return `${minutes / 1440}d Quota`
-  return minutes % 60 === 0 ? `${minutes / 60}h Quota` : `${Math.round(minutes)}m Quota`
+  return minutes % 60 === 0
+    ? `${minutes / 60}h Quota`
+    : `${Math.round(minutes)}m Quota`
 }

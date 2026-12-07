@@ -30,7 +30,12 @@ it('combines cooled request logs by day and removes logs outside 7-day retention
   await maintainRequestLogs(logDir, now)
 
   const names = (await readdir(logDir)).sort()
-  expect(names).toEqual(['requests-2026-08-17.log', 'requests-2026-08-22.log', oldestRetained, recent].sort())
+  expect(names).toEqual([
+    'requests-2026-08-17.log',
+    'requests-2026-08-22.log',
+    oldestRetained,
+    recent,
+  ].sort())
   expect(await readFile(join(logDir, 'requests-2026-08-17.log'), 'utf8')).toBe('retained archive')
   expect(await readFile(join(logDir, 'requests-2026-08-22.log'), 'utf8')).toBe(
     `===== BEGIN ${first} =====\nfirst payload\n===== END ${first} =====\n`

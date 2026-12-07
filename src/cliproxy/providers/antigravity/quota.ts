@@ -58,10 +58,18 @@ function modelWindows(groupName: string, buckets: Bucket[]): QuotaWindow[] {
     id: bucket.window!.replace(EFFORT_ID_SUFFIX, ''),
     name: (bucket.description ?? bucket.window!).replace(EFFORT_NAME_SUFFIX, ''),
   }))
-  const pools = [...Map.groupBy(models, ({ bucket }) => `${Math.round(bucket.remainingFraction * 100)}|${parseReset(bucket.resetTime)}`).values()]
+  const pools = [
+    ...Map.groupBy(models, ({ bucket }) => `${Math.round(bucket.remainingFraction * 100)}|${parseReset(bucket.resetTime)}`).values(),
+  ]
   return pools.map(pool => window(
-    [...new Set(pool.map(model => model.id))].join(','),
-    pools.length === 1 ? groupName : [...new Set(pool.map(model => model.name))].join(', '),
+    [
+      ...new Set(pool.map(model => model.id)),
+    ].join(','),
+    pools.length === 1
+      ? groupName
+      : [
+          ...new Set(pool.map(model => model.name)),
+        ].join(', '),
     pool[0]!.bucket,
   ))
 }
@@ -72,6 +80,8 @@ function window(key: string, label: string, bucket: Bucket): QuotaWindow {
     key,
     label,
     remainingPercent: clamp(bucket.remainingFraction * 100, 0, 100),
-    ...(resetsAt === undefined ? {} : { resetsAt }),
+    ...(resetsAt === undefined
+      ? {}
+      : { resetsAt }),
   }
 }

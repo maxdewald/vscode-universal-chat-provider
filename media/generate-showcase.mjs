@@ -54,7 +54,16 @@ Set UCP_SHOWCASE_STORAGE to use extension storage other than your default VS Cod
 }
 
 async function main() {
-  for (const command of ['pnpm', 'code', 'git', 'ffmpeg', 'uv', 'sqlite3', 'say', 'clang']) {
+  for (const command of [
+    'pnpm',
+    'code',
+    'git',
+    'ffmpeg',
+    'uv',
+    'sqlite3',
+    'say',
+    'clang',
+  ]) {
     if (spawnSync('which', [command], { stdio: 'ignore' }).status !== 0)
       throw new Error(`Required command not found: ${command}`)
   }
@@ -103,7 +112,10 @@ async function runShowcase(environment) {
     `--remote-debugging-port=${port}`,
     '--start-maximized',
     '--disable-workspace-trust',
-  ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, COPILOT_HOME: copilotHome, UCP_SHOWCASE_DICTATION_AUDIO: dictationAudio } })
+  ], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, COPILOT_HOME: copilotHome, UCP_SHOWCASE_DICTATION_AUDIO: dictationAudio },
+  })
   const stderr = []
   code.stderr.on('data', chunk => stderr.push(chunk))
 
@@ -119,7 +131,12 @@ async function runShowcase(environment) {
     cdp = new CdpClient(target.webSocketDebuggerUrl)
     await cdp.connect()
     await waitFor(async () => Boolean(await cdp.evaluate('document.querySelector(".monaco-workbench")')), 20_000, 'VS Code workbench')
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: VIEWPORT.scale, mobile: false })
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: VIEWPORT.width,
+      height: VIEWPORT.height,
+      deviceScaleFactor: VIEWPORT.scale,
+      mobile: false,
+    })
     await waitFor(() => cdp.evaluate(`window.innerWidth === ${VIEWPORT.width}`), 5000, 'emulated viewport')
     await waitFor(() => cdp.isVisible('.model-picker-section'), 20_000, 'chat model picker')
     await prepareWorkbench(cdp)
@@ -176,7 +193,10 @@ async function returnRefreshedTokens(environment, userDataDir) {
   for (const name of await readdir(seeded).catch(() => [])) {
     if (!name.endsWith('.json'))
       continue
-    const [copy, original] = await Promise.all([seeded, join(environment.storage, 'auth')].map(dir => readFile(join(dir, name), 'utf8').then(JSON.parse, () => undefined)))
+    const [copy, original] = await Promise.all([
+      seeded,
+      join(environment.storage, 'auth'),
+    ].map(dir => readFile(join(dir, name), 'utf8').then(JSON.parse, () => undefined)))
     if (copy?.last_refresh && original?.last_refresh && Date.parse(copy.last_refresh) > Date.parse(original.last_refresh)) {
       await cp(join(seeded, name), join(environment.storage, 'auth', name))
       console.log(`Returned refreshed token: ${name}`)
@@ -188,7 +208,12 @@ async function returnRefreshedTokens(environment, userDataDir) {
 async function resetChatState(userDataDir) {
   await Promise.all([
     ...['chatLanguageModels.json', 'workspaceStorage', 'History'].map(name => join(userDataDir, 'User', name)),
-    ...['agent-host.db', 'agent-host.db-wal', 'agent-host.db-shm', 'agent-host-storage.json'].map(name => join(userDataDir, 'User', 'globalStorage', name)),
+    ...[
+      'agent-host.db',
+      'agent-host.db-wal',
+      'agent-host.db-shm',
+      'agent-host-storage.json',
+    ].map(name => join(userDataDir, 'User', 'globalStorage', name)),
   ].map(path => rm(path, { recursive: true, force: true })))
   const state = join(userDataDir, 'User', 'globalStorage', 'state.vscdb')
   if (await exists(state))
@@ -215,7 +240,10 @@ async function prepareWorkbench(cdp) {
   }
   for (const label of ['Continue without Signing In', 'Later'])
     await cdp.clickText(label).catch(() => {})
-  for (const [part, key] of [['sidebar', 'b'], ['panel', 'j']]) {
+  for (const [part, key] of [
+    ['sidebar', 'b'],
+    ['panel', 'j'],
+  ]) {
     const selector = `#workbench\\.parts\\.${part}`
     if (await cdp.isVisible(selector)) {
       await cdp.pressWithMeta(key)
@@ -389,15 +417,37 @@ function showcaseSettings(environment) {
 async function installFakeRecorder(extensionsDir) {
   const [extension] = (await readdir(extensionsDir)).filter(name => name.startsWith(`${EXTENSION_ID}-`))
   const libDir = join(extensionsDir, extension, 'dist', 'native', '@picovoice', 'pvrecorder-node', 'lib')
-  const target = join(libDir, 'mac', process.arch === 'arm64' ? 'arm64' : 'x86_64', 'pv_recorder.node')
+  const target = join(libDir, 'mac', process.arch === 'arm64'
+    ? 'arm64'
+    : 'x86_64', 'pv_recorder.node')
   const nodeInclude = join(dirname(process.execPath), '..', 'include', 'node')
-  run('clang', ['-O2', '-bundle', '-undefined', 'dynamic_lookup', '-DNODE_GYP_MODULE_NAME=showcase_recorder', `-I${nodeInclude}`, FAKE_RECORDER, '-o', target])
+  run('clang', [
+    '-O2',
+    '-bundle',
+    '-undefined',
+    'dynamic_lookup',
+    '-DNODE_GYP_MODULE_NAME=showcase_recorder',
+    `-I${nodeInclude}`,
+    FAKE_RECORDER,
+    '-o',
+    target,
+  ])
 }
 
 async function synthesizePrompt() {
   const wav = join(TEMP_DIR, 'dictation.wav')
   const pcm = join(TEMP_DIR, 'dictation.pcm')
-  run('say', ['-v', DICTATION_VOICE, '-r', '175', '-o', wav, '--data-format=LEI16@16000', '--channels=1', SPOKEN_PROMPT])
+  run('say', [
+    '-v',
+    DICTATION_VOICE,
+    '-r',
+    '175',
+    '-o',
+    wav,
+    '--data-format=LEI16@16000',
+    '--channels=1',
+    SPOKEN_PROMPT,
+  ])
   const audio = await readFile(wav)
   const dataOffset = audio.indexOf('data') + 8
   await writeFile(pcm, audio.subarray(dataOffset))
@@ -426,7 +476,12 @@ function run(command, args, timeout) {
 }
 
 function runIn(cwd, command, args, timeout = COMMAND_TIMEOUT_MS) {
-  const result = spawnSync(command, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'], timeout, killSignal: 'SIGKILL' })
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: ['ignore', 'inherit', 'inherit'],
+    timeout,
+    killSignal: 'SIGKILL',
+  })
   if (result.error?.code === 'ETIMEDOUT')
     throw new Error(`${command} timed out after ${timeout / 1000}s`)
   if (result.status !== 0)
@@ -439,8 +494,12 @@ async function availablePort() {
     server.once('error', reject)
     server.listen(0, '127.0.0.1', () => {
       const address = server.address()
-      const port = typeof address === 'object' && address !== null ? address.port : undefined
-      server.close(error => error === undefined && port !== undefined ? resolvePort(port) : reject(error ?? new Error('No port assigned')))
+      const port = typeof address === 'object' && address !== null
+        ? address.port
+        : undefined
+      server.close(error => error === undefined && port !== undefined
+        ? resolvePort(port)
+        : reject(error ?? new Error('No port assigned')))
     })
   })
 }
@@ -529,14 +588,28 @@ class CdpClient {
     const top = Math.min(...rects.map(rect => rect.top))
     const right = Math.max(...rects.map(rect => rect.left + rect.width))
     const bottom = Math.max(...rects.map(rect => rect.top + rect.height))
-    this.mark('camera', { rect: { x: left, y: top, width: right - left, height: bottom - top } })
+    this.mark('camera', {
+      rect: {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+      },
+    })
   }
 
   async typeText(text) {
     for (const char of text) {
-      await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: char, text: char, unmodifiedText: char })
+      await this.send('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        key: char,
+        text: char,
+        unmodifiedText: char,
+      })
       await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key: char })
-      await visualPause(TYPING_DELAY_MS + (char === ' ' ? 30 : Math.random() * 30))
+      await visualPause(TYPING_DELAY_MS + (char === ' '
+        ? 30
+        : Math.random() * 30))
     }
   }
 
@@ -574,10 +647,29 @@ class CdpClient {
       throw new Error('Could not find the Chat view sash')
     const target = sash.x - (width - sash.current)
     await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sash.x, y: sash.y })
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sash.x, y: sash.y, button: 'left', clickCount: 1 })
-    for (let step = 1; step <= 10; step++)
-      await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sash.x + (target - sash.x) * step / 10, y: sash.y, button: 'left', buttons: 1 })
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: target, y: sash.y, button: 'left', clickCount: 1 })
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: sash.x,
+      y: sash.y,
+      button: 'left',
+      clickCount: 1,
+    })
+    for (let step = 1; step <= 10; step++) {
+      await this.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: sash.x + (target - sash.x) * step / 10,
+        y: sash.y,
+        button: 'left',
+        buttons: 1,
+      })
+    }
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: target,
+      y: sash.y,
+      button: 'left',
+      clickCount: 1,
+    })
     await waitFor(() => this.evaluate(`Math.abs(document.getElementById('workbench.parts.auxiliarybar').getBoundingClientRect().width - ${width}) < 12`), 5000, 'Chat view to resize')
   }
 
@@ -620,7 +712,10 @@ class CdpClient {
       else
         pending.resolve(message.result)
     })
-    await Promise.all([this.send('Page.enable'), this.send('Runtime.enable')])
+    await Promise.all([
+      this.send('Page.enable'),
+      this.send('Runtime.enable'),
+    ])
   }
 
   on(method, listener) {
@@ -756,9 +851,21 @@ class CdpClient {
       cursor.classList.add('clicking', 'pressed')
       setTimeout(() => cursor.classList.remove('pressed'), 140)
     })()`)
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    })
     await new Promise(resolve => setTimeout(resolve, 90))
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    })
   }
 
   async fastClickSelector(selector) {
@@ -807,7 +914,9 @@ class CdpClient {
   async ariaBounds(label, exact = false) {
     const bounds = await this.evaluate(`(() => {
       const element = [...document.querySelectorAll('[aria-label]')]
-        .find(candidate => ${exact ? `candidate.getAttribute('aria-label') === ${JSON.stringify(label)}` : `candidate.getAttribute('aria-label')?.includes(${JSON.stringify(label)})`}
+        .find(candidate => ${exact
+          ? `candidate.getAttribute('aria-label') === ${JSON.stringify(label)}`
+          : `candidate.getAttribute('aria-label')?.includes(${JSON.stringify(label)})`}
           && candidate.getClientRects().length > 0)
       if (!element) return undefined
       const rect = element.getBoundingClientRect()
@@ -915,22 +1024,58 @@ class CdpClient {
 
   async selectAllAndDelete() {
     const [key, code, modifiers] = ['Meta', 'MetaLeft', 4]
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', modifiers, commands: ['selectAll'] })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', modifiers })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code,
+      modifiers,
+    })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'a',
+      code: 'KeyA',
+      modifiers,
+      commands: ['selectAll'],
+    })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'a',
+      code: 'KeyA',
+      modifiers,
+    })
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code })
     await this.press('Backspace')
   }
 
   async pressWithMeta(key) {
     const code = `Key${key.toUpperCase()}`
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers: 4 })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers: 4 })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key,
+      code,
+      modifiers: 4,
+    })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key,
+      code,
+      modifiers: 4,
+    })
   }
 
   async openSourceControl() {
-    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'g', code: 'KeyG', modifiers: 10 })
-    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'g', code: 'KeyG', modifiers: 10 })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'g',
+      code: 'KeyG',
+      modifiers: 10,
+    })
+    await this.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'g',
+      code: 'KeyG',
+      modifiers: 10,
+    })
   }
 
   async press(key) {

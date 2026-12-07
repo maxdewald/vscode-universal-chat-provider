@@ -14,7 +14,11 @@ describe('openai-compatible endpoint prompt', () => {
       .mockResolvedValueOnce('sk')
       .mockResolvedValueOnce('a,\nb, a')
 
-    expect(await promptOpenAICompatibilityEndpoint()).toEqual({ baseUrl: 'https://example.com/v1', apiKey: 'sk', modelIds: ['a', 'b'] })
+    expect(await promptOpenAICompatibilityEndpoint()).toEqual({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'sk',
+      modelIds: ['a', 'b'],
+    })
 
     const [baseUrl, apiKey, models] = window.showInputBox.mock.calls.map(([options]) => options!.validateInput!)
     for (const invalid of [' ', 'ftp://example.com', 'example.com'])
@@ -28,8 +32,14 @@ describe('openai-compatible endpoint prompt', () => {
 
   it.each([
     ['the base URL', []],
-    ['the API key', ['https://example.com/v1']],
-    ['the model list', ['https://example.com/v1', 'sk']],
+    [
+      'the API key',
+      ['https://example.com/v1'],
+    ],
+    [
+      'the model list',
+      ['https://example.com/v1', 'sk'],
+    ],
   ])('stops when the user dismisses %s', async (_step, answers) => {
     for (const answer of answers)
       window.showInputBox.mockResolvedValueOnce(answer)
@@ -54,7 +64,11 @@ describe('openai-compatible endpoint provider', () => {
     ['https://OPENCODE.AI/zen/go/v1/', 'x-opencode-session'],
     ['https://openrouter.ai/api/v1', 'x-session-id'],
   ])('adds a dynamic session header for %s', (baseUrl, header) => {
-    const provider = buildOpenAICompatibilityProvider({ baseUrl, apiKey: 'test', modelIds: ['model'] }, [])
+    const provider = buildOpenAICompatibilityProvider({
+      baseUrl,
+      apiKey: 'test',
+      modelIds: ['model'],
+    }, [])
     expect(provider.headers).toEqual({ [header]: '$CPA-SESSION-ID' })
     expect(withSessionHeaderDefaults(provider)).toBe(provider)
   })
@@ -76,13 +90,21 @@ describe('openai-compatible endpoint provider', () => {
     ['openrouter.ai', 'X-Session-ID'],
   ])('preserves explicit header overrides for %s', (hostname, header) => {
     for (const value of ['custom-session', '', '$X-Session-ID']) {
-      const provider = { 'name': 'custom', 'base-url': `https://${hostname}/v1`, 'headers': { [header]: value } }
+      const provider = {
+        'name': 'custom',
+        'base-url': `https://${hostname}/v1`,
+        'headers': { [header]: value },
+      }
       expect(withSessionHeaderDefaults(provider)).toBe(provider)
     }
   })
 
   it('preserves unrelated headers without mutating stored providers', () => {
-    const provider = { 'name': 'custom', 'base-url': 'https://openrouter.ai/api/v1', 'headers': { 'X-Custom': 'value' } }
+    const provider = {
+      'name': 'custom',
+      'base-url': 'https://openrouter.ai/api/v1',
+      'headers': { 'X-Custom': 'value' },
+    }
     expect(withSessionHeaderDefaults(provider).headers).toEqual({
       'X-Custom': 'value',
       'x-session-id': '$CPA-SESSION-ID',
@@ -103,7 +125,9 @@ describe('openai-compatible endpoint provider', () => {
     expect(provider).toEqual({
       'name': 'codegate.dev-3',
       'base-url': 'https://www.CodeGate.dev/v1',
-      'keys': [{ 'api-key': 'sk-test' }],
+      'keys': [
+        { 'api-key': 'sk-test' },
+      ],
       'models': [
         { name: 'gpt-5.5', alias: 'codegate.dev-3/gpt-5.5' },
         { name: 'custom-model', alias: 'codegate.dev-3/custom-model' },

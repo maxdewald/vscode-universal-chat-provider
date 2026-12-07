@@ -41,7 +41,9 @@ export class ManagedServer {
   constructor(private readonly deps: ServerDeps) {}
 
   baseUrl(): string | undefined {
-    return this.port === undefined ? undefined : `http://${this.deps.host}:${this.port}`
+    return this.port === undefined
+      ? undefined
+      : `http://${this.deps.host}:${this.port}`
   }
 
   installedVersion(): string | undefined {
@@ -160,7 +162,9 @@ export class ManagedServer {
     const preferred = configuredPort(this.deps.paths.configPath)
     const preferredBase = `http://${this.deps.host}:${preferred}`
     if (await isHealthy(this.deps.host, preferred)) {
-      const inspected = this.deps.inspectServer === undefined ? undefined : await this.deps.inspectServer(preferredBase)
+      const inspected = this.deps.inspectServer === undefined
+        ? undefined
+        : await this.deps.inspectServer(preferredBase)
       if (inspected !== false) {
         this.adopted = true
         this.port = preferred
@@ -190,7 +194,10 @@ export class ManagedServer {
   private async spawnServer(binaryPath: string, port: number): Promise<void> {
     await mkdir(this.deps.paths.authDir, { recursive: true })
     await this.deps.writeConfig(port)
-    const env = { ...process.env, ...await agyServerEnv(this.deps.paths.root) }
+    const env = {
+      ...process.env,
+      ...await agyServerEnv(this.deps.paths.root),
+    }
     const logFd = openSync(this.deps.paths.logPath, 'a')
     try {
       const child = spawn(binaryPath, ['--config', this.deps.paths.configPath], {

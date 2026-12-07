@@ -20,7 +20,9 @@ export function fastModeQuota(model: ProviderModel, reports: readonly QuotaRepor
     return undefined
   const now = Date.now()
   const accounts = reports.filter(report => report.provider === provider)
-  const report = accounts.length === 1 ? accounts[0] : undefined
+  const report = accounts.length === 1
+    ? accounts[0]
+    : undefined
   if (report?.account === undefined || report.error !== undefined || report.updatedAt === undefined
     || report.updatedAt > now || now - report.updatedAt > 20 * MINUTE
     || (QUOTA_PROVIDERS[provider].remaining(report, model.proxyModelId) ?? 0) < 20) {
@@ -37,8 +39,15 @@ export function fastModeOpportunity(
   const now = Date.now()
   const source = QUOTA_PROVIDERS[report.provider]
   const quota = report.windows.find((quota) => {
-    const remaining = source.remaining({ ...report, windows: [quota] }, model.proxyModelId)
-    const horizon = quota.label.startsWith('5h') ? 45 * MINUTE : quota.label.startsWith('7d') ? 180 * MINUTE : 0
+    const remaining = source.remaining({
+      ...report,
+      windows: [quota],
+    }, model.proxyModelId)
+    const horizon = quota.label.startsWith('5h')
+      ? 45 * MINUTE
+      : quota.label.startsWith('7d')
+        ? 180 * MINUTE
+        : 0
     const untilReset = (quota.resetsAt ?? 0) - now
     return remaining !== undefined && remaining >= 50 && untilReset > 0 && untilReset <= horizon
   })

@@ -7,18 +7,50 @@ beforeEach(() => {
 })
 
 describe('shouldNudge', () => {
-  const base = { alreadyShown: false, utilityModel: '', copilotInstalled: true, hasModels: true }
+  const base = {
+    alreadyShown: false,
+    utilityModel: '',
+    copilotInstalled: true,
+    hasModels: true,
+  }
 
   it.each([
     ['missing override', {}, true],
-    ['already shown', { alreadyShown: true }, false],
-    ['Copilot missing', { copilotInstalled: false }, false],
-    ['no chat models added', { hasModels: false }, false],
-    ['provider already selected', { utilityModel: 'universal-chat-provider/foo' }, false],
-    ['provider already selected with whitespace', { utilityModel: '  universal-chat-provider/foo  ' }, false],
-    ['other provider selected', { utilityModel: 'some-other-vendor/model' }, true],
+    [
+      'already shown',
+      { alreadyShown: true },
+      false,
+    ],
+    [
+      'Copilot missing',
+      { copilotInstalled: false },
+      false,
+    ],
+    [
+      'no chat models added',
+      { hasModels: false },
+      false,
+    ],
+    [
+      'provider already selected',
+      { utilityModel: 'universal-chat-provider/foo' },
+      false,
+    ],
+    [
+      'provider already selected with whitespace',
+      { utilityModel: '  universal-chat-provider/foo  ' },
+      false,
+    ],
+    [
+      'other provider selected',
+      { utilityModel: 'some-other-vendor/model' },
+      true,
+    ],
   ])('%s', (_name, overrides, expected) => {
-    expect(shouldNudge({ ...base, ...overrides })).toBe(expected)
+    expect(shouldNudge({
+      ...base,
+      ...overrides,
+    })).toBe(expected)
   })
 })
 
@@ -65,7 +97,10 @@ describe('setUtilityModel', () => {
     const chat = workspace.getConfiguration('chat')
     workspace.getConfiguration
       .mockReturnValueOnce(chat)
-      .mockReturnValueOnce({ ...chat, update: vi.fn().mockRejectedValue(new Error('not registered')) })
+      .mockReturnValueOnce({
+        ...chat,
+        update: vi.fn().mockRejectedValue(new Error('not registered')),
+      })
 
     await setUtilityModel(providerWith(model()) as never)
 
@@ -75,8 +110,18 @@ describe('setUtilityModel', () => {
   })
 
   it.each([
-    ['no reasoning levels', [], 'universal-chat-provider/model-a', 'Model A.'],
-    ['a single reasoning level', ['xhigh'], 'universal-chat-provider/model-a:utility-xhigh', 'Model A (Extra High).'],
+    [
+      'no reasoning levels',
+      [],
+      'universal-chat-provider/model-a',
+      'Model A.',
+    ],
+    [
+      'a single reasoning level',
+      ['xhigh'],
+      'universal-chat-provider/model-a:utility-xhigh',
+      'Model A (Extra High).',
+    ],
   ])('skips the effort picker for a model with %s', async (_name, reasoningLevels, value, suffix) => {
     const { detail: _, ...withoutDetail } = model()
     window.showQuickPick.mockImplementationOnce(async items => (items as unknown[])[0])

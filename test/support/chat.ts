@@ -26,7 +26,9 @@ export function createProviderModel(overrides: Partial<ProviderModel> = {}): Pro
 export function userTextMessage(text: string): LanguageModelChatMessage {
   return {
     role: LanguageModelChatMessageRole.User,
-    content: [new LanguageModelTextPart(text)],
+    content: [
+      new LanguageModelTextPart(text),
+    ],
     name: undefined,
   }
 }
@@ -41,13 +43,15 @@ export function singleModelDiscovery(overrides: Record<string, unknown> = {}): {
   metadata: never[]
 } {
   return {
-    available: [{
-      id: 'model-a',
-      owned_by: 'test',
-      context_length: 128_000,
-      max_completion_tokens: 20,
-      ...overrides,
-    }],
+    available: [
+      {
+        id: 'model-a',
+        owned_by: 'test',
+        context_length: 128_000,
+        max_completion_tokens: 20,
+        ...overrides,
+      },
+    ],
     metadata: [],
   }
 }

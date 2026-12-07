@@ -83,7 +83,9 @@ export class AntigravityAccounts {
               return email
             await sleep(1000)
           }
-          return token.isCancellationRequested ? undefined : await agySignedInEmail(home)
+          return token.isCancellationRequested
+            ? undefined
+            : await agySignedInEmail(home)
         }
         finally {
           terminal.dispose()
@@ -95,7 +97,9 @@ export class AntigravityAccounts {
   // Deletes the account's agy home too, or the plugin imports the still signed-in home again.
   async removeAccount(client: ManagementClient, name: string): Promise<void> {
     const managed = this.deps.managed()
-    const home = managed === undefined ? undefined : await agyAccountHome(managed.root, managed.authDir, name)
+    const home = managed === undefined
+      ? undefined
+      : await agyAccountHome(managed.root, managed.authDir, name)
     await client.deleteAuthFile(name)
     if (home !== undefined)
       await rm(home, { recursive: true, force: true })
@@ -111,7 +115,9 @@ export class AntigravityAccounts {
     if (legacy.length === 0)
       return
     const choice = await window.showWarningMessage(
-      `${legacy.length === 1 ? 'Your Antigravity account is' : `${legacy.length} Antigravity accounts are`} connected the old way, which Google may block. Remove and sign in again through the Antigravity CLI.`,
+      `${legacy.length === 1
+        ? 'Your Antigravity account is'
+        : `${legacy.length} Antigravity accounts are`} connected the old way, which Google may block. Remove and sign in again through the Antigravity CLI.`,
       'Remove and Sign In Again',
       'Later',
     )
@@ -134,7 +140,11 @@ export class AntigravityAccounts {
 export async function waitForStartupModels(client: ManagementClient): Promise<boolean> {
   const files = await client.listAuthFilesRaw().catch(() => [])
   return (await Promise.all(files.flatMap(file =>
-    (file.provider ?? file.type) === AGY && file.name !== undefined ? [waitForModels(client, file.name)] : []))).some(Boolean)
+    (file.provider ?? file.type) === AGY && file.name !== undefined
+      ? [
+          waitForModels(client, file.name),
+        ]
+      : []))).some(Boolean)
 }
 
 // The new auth file turns the plugin on through the config watcher, and the plugin then lists the account's models by running agy.

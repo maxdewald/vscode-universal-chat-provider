@@ -13,7 +13,10 @@ beforeEach(() => {
 
 const RESET = {
   account: { authIndex: 'codex-1', label: 'one@example.com', accountId: 'acct-1' },
-  credit: { id: 'credit-1', expiresAt: Date.parse('2026-07-20T00:00:00Z') },
+  credit: {
+    id: 'credit-1',
+    expiresAt: Date.parse('2026-07-20T00:00:00Z'),
+  },
   availableCount: 2,
 } satisfies CodexResetOption
 
@@ -48,8 +51,19 @@ describe('showQuotaMenu', () => {
   it('refreshes before showing fresh quota rows', async () => {
     let refreshed = false
     await showQuotaMenu(source([
-      { title: 'Codex', entries: [{ name: '5h Quota', remainingPercent: 99 }, { name: '7d Quota', remainingPercent: 51 }] },
-      { title: 'Antigravity', entries: [{ name: 'Claude Sonnet 4.6', remainingPercent: 100 }] },
+      {
+        title: 'Codex',
+        entries: [
+          { name: '5h Quota', remainingPercent: 99 },
+          { name: '7d Quota', remainingPercent: 51 },
+        ],
+      },
+      {
+        title: 'Antigravity',
+        entries: [
+          { name: 'Claude Sonnet 4.6', remainingPercent: 100 },
+        ],
+      },
     ]), async () => {
       refreshed = true
     })
@@ -65,14 +79,42 @@ describe('showQuotaMenu', () => {
   })
 
   it('formats missing, rounded, balance, and reset values', async () => {
-    vi.useFakeTimers({ now: new Date('2026-07-12T00:00:00Z') })
+    vi.useFakeTimers({
+      now: new Date('2026-07-12T00:00:00Z'),
+    })
     await showQuotaMenu(source([
-      { title: 'Codex', entries: [{ name: 'Unknown', remainingPercent: undefined }, { name: 'Rounded', remainingPercent: 42.6 }] },
-      { title: 'Claude', entries: [
-        { name: 'Extra Usage', remainingPercent: 75, balance: { amount: 15, currency: 'EUR', suffix: 'left' } },
-        { name: 'Extra Usage', remainingPercent: undefined, balance: { amount: 7.55, currency: 'EUR', suffix: 'used' } },
-      ] },
-      { title: 'Grok', entries: [{ name: 'Credits', remainingPercent: 75, resetsAt: Date.parse('2026-07-12T03:25:00Z') }] },
+      {
+        title: 'Codex',
+        entries: [
+          { name: 'Unknown', remainingPercent: undefined },
+          { name: 'Rounded', remainingPercent: 42.6 },
+        ],
+      },
+      {
+        title: 'Claude',
+        entries: [
+          {
+            name: 'Extra Usage',
+            remainingPercent: 75,
+            balance: { amount: 15, currency: 'EUR', suffix: 'left' },
+          },
+          {
+            name: 'Extra Usage',
+            remainingPercent: undefined,
+            balance: { amount: 7.55, currency: 'EUR', suffix: 'used' },
+          },
+        ],
+      },
+      {
+        title: 'Grok',
+        entries: [
+          {
+            name: 'Credits',
+            remainingPercent: 75,
+            resetsAt: Date.parse('2026-07-12T03:25:00Z'),
+          },
+        ],
+      },
     ]), async () => {})
 
     expect(shownItems().map(item => item.label)).toEqual([
@@ -94,11 +136,14 @@ describe('showQuotaMenu', () => {
 
   it('shows one reset row per eligible account', async () => {
     await showQuotaMenu(source([]), async () => {}, actions({
-      listCodexResets: async () => [RESET, {
-        account: { authIndex: 'codex-2', label: 'two@example.com' },
-        credit: { id: 'credit-2' },
-        availableCount: 1,
-      }],
+      listCodexResets: async () => [
+        RESET,
+        {
+          account: { authIndex: 'codex-2', label: 'two@example.com' },
+          credit: { id: 'credit-2' },
+          availableCount: 1,
+        },
+      ],
     }))
 
     expect(shownItems().map(item => item.label)).toEqual([
@@ -116,7 +161,10 @@ describe('showQuotaMenu', () => {
     chooseReset()
     window.showWarningMessage.mockResolvedValueOnce(undefined)
 
-    await showQuotaMenu(source([]), async () => {}, actions({ listCodexResets: async () => [RESET], claimCodexReset: claim }))
+    await showQuotaMenu(source([]), async () => {}, actions({
+      listCodexResets: async () => [RESET],
+      claimCodexReset: claim,
+    }))
 
     expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('consumes one reset credit'), { modal: true }, 'Use Reset')
     expect(claim).not.toHaveBeenCalled()
@@ -127,7 +175,9 @@ describe('showQuotaMenu', () => {
     chooseReset()
     window.showWarningMessage.mockResolvedValueOnce(undefined)
 
-    await showQuotaMenu(source([]), async () => {}, actions({ listCodexResets: async () => [option] }))
+    await showQuotaMenu(source([]), async () => {}, actions({
+      listCodexResets: async () => [option],
+    }))
 
     expect(window.showWarningMessage).toHaveBeenCalledWith(
       'WARNING: one@example.com still has usage remaining. Using a reset now discards that remaining usage and consumes one reset credit. This cannot be undone.',
@@ -142,7 +192,14 @@ describe('showQuotaMenu', () => {
     chooseReset()
     window.showWarningMessage.mockResolvedValueOnce('Use Reset')
 
-    await showQuotaMenu(source([{ title: 'Codex', entries: [{ name: '5h Quota', remainingPercent: 100 }] }]), async () => {}, actions({ listCodexResets: list, claimCodexReset: claim }))
+    await showQuotaMenu(source([
+      {
+        title: 'Codex',
+        entries: [
+          { name: '5h Quota', remainingPercent: 100 },
+        ],
+      },
+    ]), async () => {}, actions({ listCodexResets: list, claimCodexReset: claim }))
 
     expect(claim).toHaveBeenCalledWith(RESET, expect.any(String))
     expect(list).toHaveBeenCalledTimes(2)
@@ -155,20 +212,38 @@ describe('showQuotaMenu', () => {
     chooseReset(2)
     window.showWarningMessage.mockResolvedValue('Use Reset')
 
-    await showQuotaMenu(source([]), async () => {}, actions({ listCodexResets: async () => [RESET], claimCodexReset: claim }))
+    await showQuotaMenu(source([]), async () => {}, actions({
+      listCodexResets: async () => [RESET],
+      claimCodexReset: claim,
+    }))
 
     expect(claim).toHaveBeenCalledTimes(2)
     expect(claim.mock.calls[0]![1]).toBe(claim.mock.calls[1]![1])
   })
 
   it('adds Claude resets to the Claude group and keeps blocked ones unselectable', async () => {
-    const usable = { account: { authIndex: 'claude-1', label: 'a@example.com' }, credit: { id: 'g1' }, availableCount: 1 } satisfies ClaudeResetOption
-    const blocked = { ...usable, account: { authIndex: 'claude-2', label: 'b@example.com' }, blocker: 'Usable once you hit a usage limit' }
+    const usable = {
+      account: { authIndex: 'claude-1', label: 'a@example.com' },
+      credit: { id: 'g1' },
+      availableCount: 1,
+    } satisfies ClaudeResetOption
+    const blocked = {
+      ...usable,
+      account: { authIndex: 'claude-2', label: 'b@example.com' },
+      blocker: 'Usable once you hit a usage limit',
+    }
     const claim = vi.fn(async () => 'success' as const)
     chooseReset()
     window.showWarningMessage.mockResolvedValueOnce('Use Reset')
 
-    await showQuotaMenu(source([{ title: 'Claude', entries: [{ name: '5h Quota', remainingPercent: 0 }] }]), async () => {}, actions({
+    await showQuotaMenu(source([
+      {
+        title: 'Claude',
+        entries: [
+          { name: '5h Quota', remainingPercent: 0 },
+        ],
+      },
+    ]), async () => {}, actions({
       listClaudeResets: async () => [usable, blocked],
       claimClaudeReset: claim,
     }))

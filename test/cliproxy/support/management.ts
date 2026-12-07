@@ -24,8 +24,11 @@ export function createManagementClientFake(
 } {
   const callAs = vi.fn<ManagementClient['callAs']>(async (_authIndex, request, signal) => {
     const { statusCode, body, header } = await respond(request.url, request, signal)
-    if (statusCode < 200 || statusCode >= 300)
-      throw new UpstreamError(statusCode, header ?? {}, typeof body === 'string' ? body : JSON.stringify(body))
+    if (statusCode < 200 || statusCode >= 300) {
+      throw new UpstreamError(statusCode, header ?? {}, typeof body === 'string'
+        ? body
+        : JSON.stringify(body))
+    }
     return body
   })
   return {

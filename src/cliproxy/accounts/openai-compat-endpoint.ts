@@ -37,7 +37,9 @@ export async function promptOpenAICompatibilityEndpoint(
     prompt: 'Provider API key (stored in CLIProxyAPI config, not VS Code SecretStorage).',
     password: true,
     ignoreFocusOut: true,
-    validateInput: value => value.trim() === '' ? 'API key is required.' : undefined,
+    validateInput: value => value.trim() === ''
+      ? 'API key is required.'
+      : undefined,
   })
   if (apiKey === undefined)
     return undefined
@@ -80,7 +82,9 @@ export function buildOpenAICompatibilityProvider(
   const provider: OpenAICompatibilityProvider = {
     'name': providerName,
     'base-url': draft.baseUrl,
-    'keys': [{ 'api-key': draft.apiKey }],
+    'keys': [
+      { 'api-key': draft.apiKey },
+    ],
     models,
   }
   return withSessionHeaderDefaults(provider)
@@ -95,7 +99,13 @@ export function withSessionHeaderDefaults(provider: OpenAICompatibilityProvider)
     .filter(([name]) => !existing.has(name.toLowerCase()))
   if (defaults.length === 0)
     return provider
-  return { ...provider, headers: { ...provider.headers, ...Object.fromEntries(defaults) } }
+  return {
+    ...provider,
+    headers: {
+      ...provider.headers,
+      ...Object.fromEntries(defaults),
+    },
+  }
 }
 
 const UpstreamModelsSchema = Type.Object({
@@ -123,7 +133,9 @@ function parseModelIds(value: string): string[] {
 }
 
 function uniqueModelIds(values: Array<string | undefined>): string[] {
-  return [...new Set(values.map(value => value?.trim()).filter((value): value is string => value !== undefined && value.length > 0))]
+  return [
+    ...new Set(values.map(value => value?.trim()).filter((value): value is string => value !== undefined && value.length > 0)),
+  ]
 }
 
 function uniqueProviderName(base: string, existing: readonly string[]): string {

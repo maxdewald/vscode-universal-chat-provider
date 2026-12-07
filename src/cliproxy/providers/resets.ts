@@ -8,5 +8,7 @@ export function authAccount(entry: AuthFileRaw, provider: string, fallbackLabel:
   const authIndex = entry.auth_index?.trim() ?? ''
   if (authIndex === '')
     return []
-  return [{ authIndex, label: entry.email?.trim() ?? entry.label?.trim() ?? entry.name?.trim() ?? fallbackLabel }]
+  return [
+    { authIndex, label: entry.email?.trim() ?? entry.label?.trim() ?? entry.name?.trim() ?? fallbackLabel },
+  ]
 }

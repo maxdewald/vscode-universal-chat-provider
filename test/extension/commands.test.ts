@@ -24,18 +24,38 @@ describe('registerCommands', () => {
       contributes: { commands: Array<{ command: string }> }
     }
 
-    expect([...vscodeMock.commandHandlers.keys()].sort()).toEqual(
+    expect([
+      ...vscodeMock.commandHandlers.keys(),
+    ].sort()).toEqual(
       manifest.contributes.commands.map(entry => entry.command).sort(),
     )
   })
 
   it.each([
-    ['login', (harness: CommandHarness) => harness.controller.login],
-    ['manageAccounts', (harness: CommandHarness) => harness.controller.manageAccounts],
-    ['configure', (harness: CommandHarness) => harness.provider.configure],
-    ['restartServer', (harness: CommandHarness) => harness.controller.restartServer],
-    ['updateBinary', (harness: CommandHarness) => harness.controller.updateBinary],
-    ['resetServer', (harness: CommandHarness) => harness.controller.resetServer],
+    [
+      'login',
+      (harness: CommandHarness) => harness.controller.login,
+    ],
+    [
+      'manageAccounts',
+      (harness: CommandHarness) => harness.controller.manageAccounts,
+    ],
+    [
+      'configure',
+      (harness: CommandHarness) => harness.provider.configure,
+    ],
+    [
+      'restartServer',
+      (harness: CommandHarness) => harness.controller.restartServer,
+    ],
+    [
+      'updateBinary',
+      (harness: CommandHarness) => harness.controller.updateBinary,
+    ],
+    [
+      'resetServer',
+      (harness: CommandHarness) => harness.controller.resetServer,
+    ],
   ] as const)('forwards %s to its owner', async (command, getMethod) => {
     const harness = createCommandHarness()
 
@@ -46,7 +66,10 @@ describe('registerCommands', () => {
 
   it('refreshes the server catalog, then models, and reports the discovered count', async () => {
     const { provider, controller } = createCommandHarness()
-    provider.forceRefresh.mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }])
+    provider.forceRefresh.mockResolvedValueOnce([
+      { id: 'a' },
+      { id: 'b' },
+    ])
 
     await commands.executeCommand('universalChatProvider.refresh')
 
@@ -58,7 +81,12 @@ describe('registerCommands', () => {
   it('opens the quota picker with provider data and controller reset actions', async () => {
     const { provider, controller } = createCommandHarness()
     provider.quotaSections.mockReturnValueOnce([
-      { title: 'Codex', entries: [{ name: '5h Quota', remainingPercent: 75 }] },
+      {
+        title: 'Codex',
+        entries: [
+          { name: '5h Quota', remainingPercent: 75 },
+        ],
+      },
     ])
 
     await commands.executeCommand('universalChatProvider.showQuota')
@@ -175,8 +203,16 @@ describe('manageProvider', () => {
   })
 
   it.each([
-    ['managed', { mode: 'managed', status: 'running', baseUrl: 'http://127.0.0.1:8317' }, 'universalChatProvider.showServerLogs'],
-    ['external', { mode: 'external', status: 'external', baseUrl: 'http://127.0.0.1:8317' }, 'universalChatProvider.showLogs'],
+    [
+      'managed',
+      { mode: 'managed', status: 'running', baseUrl: 'http://127.0.0.1:8317' },
+      'universalChatProvider.showServerLogs',
+    ],
+    [
+      'external',
+      { mode: 'external', status: 'external', baseUrl: 'http://127.0.0.1:8317' },
+      'universalChatProvider.showLogs',
+    ],
   ] as const)('dispatches the %s status row', async (mode, snapshot, command) => {
     const { controller } = createCommandHarness()
     controller.mode.mockReturnValue(mode)
@@ -223,7 +259,12 @@ function createCommandHarness() {
     serverOutput as never,
     {} as never,
   )
-  return { provider, controller, output, serverOutput }
+  return {
+    provider,
+    controller,
+    output,
+    serverOutput,
+  }
 }
 
 type CommandHarness = ReturnType<typeof createCommandHarness>

@@ -24,7 +24,9 @@ export class CredentialStore {
       prompt: 'Enter an API key accepted by the local CLIProxyAPI server.',
       password: true,
       ignoreFocusOut: true,
-      validateInput: input => input.trim() ? undefined : 'An API key is required.',
+      validateInput: input => input.trim()
+        ? undefined
+        : 'An API key is required.',
     })
     if (value === undefined || value.length === 0)
       return undefined

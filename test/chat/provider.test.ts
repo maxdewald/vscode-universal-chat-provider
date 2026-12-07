@@ -30,7 +30,10 @@ vi.mock('../../src/cliproxy/api/proxy-client', () => ({
 }))
 
 vi.mock('../../src/chat/models/catalog', () => ({
-  fetchCatalog: vi.fn(async () => ({ router: new Map(), modelsDev: new Map() })),
+  fetchCatalog: vi.fn(async () => ({
+    router: new Map(),
+    modelsDev: new Map(),
+  })),
 }))
 
 beforeEach(() => {
@@ -47,11 +50,32 @@ describe('language model provider', () => {
     provider.onActivity = activity
     clientMocks.streamResponse.mockResolvedValue(undefined)
     for (const [selected, messages, foreground] of [
-      [model(), [userTextMessage('hello')], true],
-      [{ ...model(), id: utilityModelId(model().id, 'low') }, [userTextMessage('title')], false],
-      [model(), compactionMessages(), false],
+      [
+        model(),
+        [
+          userTextMessage('hello'),
+        ],
+        true,
+      ],
+      [
+        {
+          ...model(),
+          id: utilityModelId(model().id, 'low'),
+        },
+        [
+          userTextMessage('title'),
+        ],
+        false,
+      ],
+      [
+        model(),
+        compactionMessages(),
+        false,
+      ],
     ] as const) {
-      await provider.provideLanguageModelChatResponse(selected, messages, options(), { report: vi.fn() }, new CancellationTokenSource().token)
+      await provider.provideLanguageModelChatResponse(selected, messages, options(), {
+        report: vi.fn(),
+      }, new CancellationTokenSource().token)
       expect(activity).toHaveBeenLastCalledWith(expect.objectContaining({ proxyModelId: selected.proxyModelId }), foreground)
     }
   })
@@ -64,15 +88,22 @@ describe('language model provider', () => {
       model(),
       [],
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       token.token,
     )).rejects.toMatchObject({ code: 'NoPermissions' })
 
     await expect(provider.provideLanguageModelChatResponse(
       model(),
       [],
-      { ...options(), requestInitiator: 'github.copilot-chat' } as ReturnType<typeof options>,
-      { report: vi.fn() },
+      {
+        ...options(),
+        requestInitiator: 'github.copilot-chat',
+      } as ReturnType<typeof options>,
+      {
+        report: vi.fn(),
+      },
       token.token,
     )).rejects.toMatchObject({ message: 'Configure a CLIProxyAPI API key first.', stack: '' })
 
@@ -88,13 +119,20 @@ describe('language model provider', () => {
       callbacks.onText('text')
       callbacks.onToolCall('call', 'lookup', { q: 'x' })
       callbacks.onUsage?.({ output_tokens: 3 })
-      callbacks.onReasoning?.([{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }])
+      callbacks.onReasoning?.([
+        { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' },
+      ])
     })
     const report = vi.fn()
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningEffort: 'high' },
-      [userTextMessage('hello')],
+      {
+        ...model(),
+        reasoningEffort: 'high',
+      },
+      [
+        userTextMessage('hello'),
+      ],
       options(),
       { report },
       new CancellationTokenSource().token,
@@ -112,7 +150,9 @@ describe('language model provider', () => {
     expect(thinkingPart).toBeInstanceOf(LanguageModelThinkingPart)
     expect(thinkingPart.value).toBe('thinking')
     expect(thinkingPart.id).toBe('rs_1:0')
-    const reasoning = [{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }]
+    const reasoning = [
+      { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' },
+    ]
     expect(report.mock.calls[4]?.[0]).toEqual(new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('model-a', reasoning)))
     expect(report.mock.calls[5]?.[0]).toEqual(reasoningMarkerPart('model-a', reasoning))
     expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
@@ -133,11 +173,19 @@ describe('language model provider', () => {
   it('refuses a session the Agent Host cut down to a previous_response_id instead of sending it on', async () => {
     const provider = createProvider('secret')
     const cut = [
-      { role: 2 as LanguageModelChatMessageRole, content: [LanguageModelDataPart.text('model-a\\resp_1', 'stateful_marker')], name: undefined },
+      {
+        role: 2 as LanguageModelChatMessageRole,
+        content: [
+          LanguageModelDataPart.text('model-a\\resp_1', 'stateful_marker'),
+        ],
+        name: undefined,
+      },
       userTextMessage('tool output'),
     ]
 
-    await expect(provider.provideLanguageModelChatResponse(model(), cut, options(), { report: vi.fn() }, new CancellationTokenSource().token))
+    await expect(provider.provideLanguageModelChatResponse(model(), cut, options(), {
+      report: vi.fn(),
+    }, new CancellationTokenSource().token))
       .rejects
       .toThrow('Start a new session.')
     expect(clientMocks.streamResponse).not.toHaveBeenCalled()
@@ -145,21 +193,52 @@ describe('language model provider', () => {
 
   it('restores Claude tool names garbled from CLIProxyAPI aliases only when one declared tool matches', async () => {
     const provider = createProvider('secret')
-    const names = ['mirror_bash', 'mcp__crouch_elder__web_search', 'wealth_session_store_sql', 'bash_shutdown', 'mirror_shell', 'delete_file', 'mcp__a_b__delete_file']
+    const names = [
+      'mirror_bash',
+      'mcp__crouch_elder__web_search',
+      'wealth_session_store_sql',
+      'bash_shutdown',
+      'mirror_shell',
+      'delete_file',
+      'mcp__a_b__delete_file',
+    ]
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
       for (const name of names)
         callbacks.onToolCall(name, name, {})
     })
-    const tools = ['bash', 'bash_shutdown', 'web_search', 'session_store_sql', 'file', 'delete_file'].map(name => ({ name, description: name }))
+    const tools = [
+      'bash',
+      'bash_shutdown',
+      'web_search',
+      'session_store_sql',
+      'file',
+      'delete_file',
+    ].map(name => ({ name, description: name }))
     const toolNames = async (selected: ReturnType<typeof model>): Promise<string[]> => {
       const report = vi.fn()
-      await provider.provideLanguageModelChatResponse(selected, [userTextMessage('hello')], { ...options(), tools }, { report }, new CancellationTokenSource().token)
+      await provider.provideLanguageModelChatResponse(selected, [
+        userTextMessage('hello'),
+      ], {
+        ...options(),
+        tools,
+      }, { report }, new CancellationTokenSource().token)
       return report.mock.calls.map(([part]) => (part as LanguageModelToolCallPart).name)
     }
 
-    await expect(toolNames({ ...model(), proxyOwner: 'anthropic' }))
+    await expect(toolNames({
+      ...model(),
+      proxyOwner: 'anthropic',
+    }))
       .resolves
-      .toEqual(['bash', 'web_search', 'session_store_sql', 'bash_shutdown', 'mirror_shell', 'delete_file', 'mcp__a_b__delete_file'])
+      .toEqual([
+        'bash',
+        'web_search',
+        'session_store_sql',
+        'bash_shutdown',
+        'mirror_shell',
+        'delete_file',
+        'mcp__a_b__delete_file',
+      ])
     expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('[tools] repaired model=model-a from=mirror_bash to=bash')
     expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('[tools] undeclared model=model-a name=mirror_shell')
     await expect(toolNames(model())).resolves.toEqual(names)
@@ -170,21 +249,41 @@ describe('language model provider', () => {
     clientMocks.streamResponse.mockResolvedValue(undefined)
 
     for (const [proxyModelId, messages] of [
-      ['model-a', [userTextMessage('hello')]],
-      ['model-b', compactionMessages()],
+      [
+        'model-a',
+        [
+          userTextMessage('hello'),
+        ],
+      ],
+      [
+        'model-b',
+        compactionMessages(),
+      ],
     ] as const) {
       await provider.provideLanguageModelChatResponse(
-        { ...model(), id: proxyModelId, proxyModelId },
+        {
+          ...model(),
+          id: proxyModelId,
+          proxyModelId,
+        },
         messages,
-        { ...options(), modelOptions: { _conversationId: 'copilot-session-123' } },
-        { report: vi.fn() },
+        {
+          ...options(),
+          modelOptions: { _conversationId: 'copilot-session-123' },
+        },
+        {
+          report: vi.fn(),
+        },
         new CancellationTokenSource().token,
       )
     }
 
     const calls = clientMocks.streamResponse.mock.calls
     const sessionIds = calls.map(call => (call[0] as ProxyRequestBody).prompt_cache_key)
-    expect(sessionIds).toEqual([expect.any(String), expect.any(String)])
+    expect(sessionIds).toEqual([
+      expect.any(String),
+      expect.any(String),
+    ])
     expect(new Set(sessionIds).size).toBe(2)
     expect(clientMocks.streamResponse.mock.calls[1]?.[0]).toHaveProperty('model', 'model-b')
   })
@@ -196,15 +295,25 @@ describe('language model provider', () => {
     for (const conversationId of ['chat-1', 'chat-2']) {
       await provider.provideLanguageModelChatResponse(
         model(),
-        [userTextMessage('hello')],
-        { ...options(), modelOptions: { _conversationId: conversationId } },
-        { report: vi.fn() },
+        [
+          userTextMessage('hello'),
+        ],
+        {
+          ...options(),
+          modelOptions: { _conversationId: conversationId },
+        },
+        {
+          report: vi.fn(),
+        },
         new CancellationTokenSource().token,
       )
     }
 
     const sessionIds = clientMocks.streamResponse.mock.calls.map(call => (call[0] as ProxyRequestBody).prompt_cache_key)
-    expect(sessionIds).toEqual([expect.any(String), expect.any(String)])
+    expect(sessionIds).toEqual([
+      expect.any(String),
+      expect.any(String),
+    ])
     expect(new Set(sessionIds).size).toBe(2)
   })
 
@@ -216,7 +325,9 @@ describe('language model provider', () => {
       model(),
       [],
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -231,8 +342,13 @@ describe('language model provider', () => {
     })
     const report = vi.fn()
     const send = async () => provider.provideLanguageModelChatResponse(
-      { ...model(), supportsWebSearch: true },
-      [userTextMessage('What changed?')],
+      {
+        ...model(),
+        supportsWebSearch: true,
+      },
+      [
+        userTextMessage('What changed?'),
+      ],
       options(),
       { report },
       new CancellationTokenSource().token,
@@ -241,7 +357,9 @@ describe('language model provider', () => {
     await send()
 
     expect(requestBody()).toMatchObject({
-      tools: [{ type: 'web_search' }],
+      tools: [
+        { type: 'web_search' },
+      ],
       tool_choice: 'auto',
     })
     expect(report).toHaveBeenCalledExactlyOnceWith(new LanguageModelTextPart('Current answer'))
@@ -258,16 +376,27 @@ describe('language model provider', () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockResolvedValue(undefined)
     const send = async () => provider.provideLanguageModelChatResponse(
-      { ...model(), proxyOwner: 'anthropic' },
-      [userTextMessage('What changed?')],
+      {
+        ...model(),
+        proxyOwner: 'anthropic',
+      },
+      [
+        userTextMessage('What changed?'),
+      ],
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
     vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
     await send()
-    expect(requestBody()).toMatchObject({ tools: [{ type: 'web_search' }] })
+    expect(requestBody()).toMatchObject({
+      tools: [
+        { type: 'web_search' },
+      ],
+    })
 
     clientMocks.streamResponse.mockClear()
     vscodeMock.settings.set('universalChatProvider.claude.webSearch', false)
@@ -277,16 +406,29 @@ describe('language model provider', () => {
 
   it.each([
     ['unsupported model', false, 'model-a'],
-    ['utility alias', true, utilityModelId('model-a', 'low')],
+    [
+      'utility alias',
+      true,
+      utilityModelId('model-a', 'low'),
+    ],
   ] as const)('does not offer hosted search for %s', async (_name, supportsWebSearch, modelId) => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockResolvedValue(undefined)
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), id: modelId, supportsWebSearch, reasoningEffort: 'low' },
-      [userTextMessage('hello')],
+      {
+        ...model(),
+        id: modelId,
+        supportsWebSearch,
+        reasoningEffort: 'low',
+      },
+      [
+        userTextMessage('hello'),
+      ],
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -301,15 +443,28 @@ describe('language model provider', () => {
     })
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningLevels: ['low', 'high', 'xhigh'], reasoningEffort: 'low' },
-      [userTextMessage('hello')],
-      { ...options(), modelConfiguration: { reasoningEffort: 'xhigh' } } as ReturnType<typeof options>,
-      { report: vi.fn() },
+      {
+        ...model(),
+        reasoningLevels: ['low', 'high', 'xhigh'],
+        reasoningEffort: 'low',
+      },
+      [
+        userTextMessage('hello'),
+      ],
+      {
+        ...options(),
+        modelConfiguration: { reasoningEffort: 'xhigh' },
+      } as ReturnType<typeof options>,
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
     expect(clientMocks.streamResponse).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoning: { effort: 'xhigh', summary: 'concise' } }),
+      expect.objectContaining({
+        reasoning: { effort: 'xhigh', summary: 'concise' },
+      }),
       expect.any(Object),
       expect.any(AbortSignal),
     )
@@ -327,8 +482,13 @@ describe('language model provider', () => {
     const report = vi.fn()
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningEffort: 'xhigh' },
-      [userTextMessage('hello')],
+      {
+        ...model(),
+        reasoningEffort: 'xhigh',
+      },
+      [
+        userTextMessage('hello'),
+      ],
       options(),
       { report },
       new CancellationTokenSource().token,
@@ -345,12 +505,24 @@ describe('language model provider', () => {
     const provider = createProvider('secret')
     vscodeMock.settings.set('chat.utilityModel', `universal-chat-provider/${utilityModelId('model-a', 'low')}`)
     clientMocks.discover.mockResolvedValueOnce({
-      available: [{ id: 'model-a', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 }],
-      metadata: [{
-        slug: 'model-a',
-        supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }],
-        default_reasoning_level: 'medium',
-      }],
+      available: [
+        {
+          id: 'model-a',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 20,
+        },
+      ],
+      metadata: [
+        {
+          slug: 'model-a',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+          ],
+          default_reasoning_level: 'medium',
+        },
+      ],
     })
     clientMocks.streamResponse.mockResolvedValue(undefined)
     const models = await provider.provideLanguageModelChatInformation(
@@ -361,14 +533,23 @@ describe('language model provider', () => {
 
     await provider.provideLanguageModelChatResponse(
       alias,
-      [userTextMessage('hello')],
-      { ...options(), modelConfiguration: { reasoningEffort: 'medium' } } as ReturnType<typeof options>,
-      { report: vi.fn() },
+      [
+        userTextMessage('hello'),
+      ],
+      {
+        ...options(),
+        modelConfiguration: { reasoningEffort: 'medium' },
+      } as ReturnType<typeof options>,
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
     expect(clientMocks.streamResponse.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({ reasoning: { effort: 'low', summary: 'concise' } }),
+      expect.objectContaining({
+        reasoning: { effort: 'low', summary: 'concise' },
+      }),
     )
     expect(models.map(model => ({
       id: model.id,
@@ -376,17 +557,31 @@ describe('language model provider', () => {
       selectable: model.isUserSelectable,
       levels: model.reasoningLevels,
     }))).toEqual([
-      { id: 'model-a', name: 'Model A', selectable: undefined, levels: ['low', 'medium'] },
-      { id: 'model-a:utility-low', name: 'Model A (Selected Utility Model)', selectable: false, levels: ['low'] },
+      {
+        id: 'model-a',
+        name: 'Model A',
+        selectable: undefined,
+        levels: ['low', 'medium'],
+      },
+      {
+        id: 'model-a:utility-low',
+        name: 'Model A (Selected Utility Model)',
+        selectable: false,
+        levels: ['low'],
+      },
     ])
 
     const failure = new Error('provider unavailable')
     clientMocks.streamResponse.mockRejectedValueOnce(failure)
     await expect(provider.provideLanguageModelChatResponse(
       alias,
-      [userTextMessage('hello')],
+      [
+        userTextMessage('hello'),
+      ],
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )).rejects.toBe(failure)
     expect(window.showErrorMessage).toHaveBeenCalledWith(
@@ -400,10 +595,14 @@ describe('language model provider', () => {
     provider.onDidChangeLanguageModelChatInformation(changed)
     const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    listener?.({ affectsConfiguration: section => section === 'chat.utilitySmallModel' })
+    listener?.({
+      affectsConfiguration: section => section === 'chat.utilitySmallModel',
+    })
     expect(changed).toHaveBeenCalledTimes(1)
 
-    listener?.({ affectsConfiguration: () => false })
+    listener?.({
+      affectsConfiguration: () => false,
+    })
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
@@ -412,7 +611,9 @@ describe('language model provider', () => {
     clientMocks.discover.mockResolvedValueOnce(discovery())
     const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    listener?.({ affectsConfiguration: section => section === 'universalChatProvider.models.showLatestOnly' })
+    listener?.({
+      affectsConfiguration: section => section === 'universalChatProvider.models.showLatestOnly',
+    })
 
     await vi.waitFor(() => expect(clientMocks.discover).toHaveBeenCalledTimes(1))
   })
@@ -424,7 +625,9 @@ describe('language model provider', () => {
     const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
     provider.dispose()
-    listener?.({ affectsConfiguration: section => section === 'chat.utilityModel' })
+    listener?.({
+      affectsConfiguration: section => section === 'chat.utilityModel',
+    })
 
     expect(changed).not.toHaveBeenCalled()
   })
@@ -448,7 +651,11 @@ describe('language model provider', () => {
     clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('invalid api key', 401))
 
     await expect(provider.getModels(false)).resolves.toEqual([])
-    await expect(provider.provideLanguageModelChatResponse(model(), [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token))
+    await expect(provider.provideLanguageModelChatResponse(model(), [
+      userTextMessage('hello'),
+    ], options(), {
+      report: vi.fn(),
+    }, new CancellationTokenSource().token))
       .rejects
       .toMatchObject({ code: 'NoPermissions' })
 
@@ -487,11 +694,23 @@ describe('language model provider', () => {
     const provider = createProvider('secret')
     vi.mocked(fetchCatalog).mockResolvedValueOnce({
       router: new Map(),
-      modelsDev: new Map([['model-a', { id: 'model-a', fastCostMultiplier: 2 }]]),
+      modelsDev: new Map([
+        [
+          'model-a',
+          { id: 'model-a', fastCostMultiplier: 2 },
+        ],
+      ]),
     })
     clientMocks.discover.mockResolvedValueOnce(discovery())
     clientMocks.streamResponse.mockResolvedValue(undefined)
-    provider.setQuotas([{ provider: 'codex', windows: [{ label: '5h Quota', remainingPercent: 40 }] }])
+    provider.setQuotas([
+      {
+        provider: 'codex',
+        windows: [
+          { label: '5h Quota', remainingPercent: 40 },
+        ],
+      },
+    ])
     const [standard, fast] = await provider.getModels(false)
 
     expect(provider.currentModelQuota()).toBeUndefined()
@@ -499,7 +718,11 @@ describe('language model provider', () => {
     expect(fast).toMatchObject({ id: 'model-a:fast', serviceTier: 'priority' })
     expect(provider.fastModel(fast!)).toBeUndefined()
 
-    await provider.provideLanguageModelChatResponse(standard!, [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token)
+    await provider.provideLanguageModelChatResponse(standard!, [
+      userTextMessage('hello'),
+    ], options(), {
+      report: vi.fn(),
+    }, new CancellationTokenSource().token)
     expect(provider.currentModelQuota()).toEqual({ name: standard!.name, remainingPercent: 40 })
 
     provider.setQuotas([])
@@ -512,7 +735,11 @@ describe('language model provider', () => {
     provider.onSignInRequired = onSignInRequired
     clientMocks.streamResponse.mockRejectedValueOnce(new ProxyHttpError('OAuth access token has expired.', 401, undefined, 'upstream_authentication_required'))
 
-    await expect(provider.provideLanguageModelChatResponse(model(), [userTextMessage('hello')], options(), { report: vi.fn() }, new CancellationTokenSource().token))
+    await expect(provider.provideLanguageModelChatResponse(model(), [
+      userTextMessage('hello'),
+    ], options(), {
+      report: vi.fn(),
+    }, new CancellationTokenSource().token))
       .rejects
       .toMatchObject({ code: 'NoPermissions' })
 
@@ -569,80 +796,158 @@ describe('language model provider', () => {
 
   it('keeps a pending row for an account whose quota has not loaded yet', () => {
     const provider = createProvider()
-    provider.setQuotas([{ provider: 'claude', windows: [] }])
+    provider.setQuotas([
+      { provider: 'claude', windows: [] },
+    ])
 
     expect(provider.quotaSections()).toEqual([
-      { title: 'Claude', entries: [{ name: 'Quota', remainingPercent: undefined }] },
+      {
+        title: 'Claude',
+        entries: [
+          { name: 'Quota', remainingPercent: undefined },
+        ],
+      },
     ])
   })
 
   it('threads resetsAt through quotaSections for account-window providers', () => {
     const provider = createProvider()
-    provider.setQuotas([{ provider: 'grok', windows: [{ label: 'Credits', remainingPercent: 75 }] }])
+    provider.setQuotas([
+      {
+        provider: 'grok',
+        windows: [
+          { label: 'Credits', remainingPercent: 75 },
+        ],
+      },
+    ])
     expect(provider.quotaSections()).toEqual([
-      { title: 'Grok', entries: [{ name: 'Credits', remainingPercent: 75 }] },
+      {
+        title: 'Grok',
+        entries: [
+          { name: 'Credits', remainingPercent: 75 },
+        ],
+      },
     ])
 
-    provider.setQuotas([{
-      provider: 'grok',
-      windows: [{ label: 'Credits', remainingPercent: 60, resetsAt: 1_800_000_000_000 }],
-    }, {
-      provider: 'claude',
-      windows: [{ key: 'five_hour', label: '5h Quota', remainingPercent: 80 }],
-    }])
+    provider.setQuotas([
+      {
+        provider: 'grok',
+        windows: [
+          { label: 'Credits', remainingPercent: 60, resetsAt: 1_800_000_000_000 },
+        ],
+      },
+      {
+        provider: 'claude',
+        windows: [
+          { key: 'five_hour', label: '5h Quota', remainingPercent: 80 },
+        ],
+      },
+    ])
 
     expect(provider.quotaSections()).toEqual([
-      { title: 'Claude', entries: [{ name: '5h Quota', remainingPercent: 80 }] },
-      { title: 'Grok', entries: [{ name: 'Credits', remainingPercent: 60, resetsAt: 1_800_000_000_000 }] },
+      {
+        title: 'Claude',
+        entries: [
+          { name: '5h Quota', remainingPercent: 80 },
+        ],
+      },
+      {
+        title: 'Grok',
+        entries: [
+          { name: 'Credits', remainingPercent: 60, resetsAt: 1_800_000_000_000 },
+        ],
+      },
     ])
   })
 
   it('threads the remaining Claude extra-usage balance through quotaSections', () => {
     const provider = createProvider()
-    provider.setQuotas([{
-      provider: 'claude',
-      windows: [{ key: 'extra_usage', label: 'Extra Usage', remainingPercent: 75, balance: { amount: 15, currency: 'EUR', suffix: 'left' } }],
-    }])
+    provider.setQuotas([
+      {
+        provider: 'claude',
+        windows: [
+          {
+            key: 'extra_usage',
+            label: 'Extra Usage',
+            remainingPercent: 75,
+            balance: { amount: 15, currency: 'EUR', suffix: 'left' },
+          },
+        ],
+      },
+    ])
 
     expect(provider.quotaSections()).toEqual([
-      { title: 'Claude', entries: [{ name: 'Extra Usage', remainingPercent: 75, balance: { amount: 15, currency: 'EUR', suffix: 'left' } }] },
+      {
+        title: 'Claude',
+        entries: [
+          {
+            name: 'Extra Usage',
+            remainingPercent: 75,
+            balance: { amount: 15, currency: 'EUR', suffix: 'left' },
+          },
+        ],
+      },
     ])
   })
 
   it('shows windows for every account when a provider has more than one', () => {
     const provider = createProvider()
-    provider.setQuotas([{
-      provider: 'codex',
-      account: { authIndex: '0', label: 'a@example.com' },
-      windows: [{ label: '5h Quota', remainingPercent: 90 }, { label: '7d Quota', remainingPercent: 50 }],
-    }, {
-      provider: 'codex',
-      account: { authIndex: '1', label: 'b@example.com' },
-      windows: [{ label: '5h Quota', remainingPercent: 30 }, { label: '7d Quota', remainingPercent: 10 }],
-    }])
+    provider.setQuotas([
+      {
+        provider: 'codex',
+        account: { authIndex: '0', label: 'a@example.com' },
+        windows: [
+          { label: '5h Quota', remainingPercent: 90 },
+          { label: '7d Quota', remainingPercent: 50 },
+        ],
+      },
+      {
+        provider: 'codex',
+        account: { authIndex: '1', label: 'b@example.com' },
+        windows: [
+          { label: '5h Quota', remainingPercent: 30 },
+          { label: '7d Quota', remainingPercent: 10 },
+        ],
+      },
+    ])
 
     expect(provider.quotaSections()).toEqual([
-      { title: 'Codex (a@example.com)', entries: [
-        { name: '5h Quota', remainingPercent: 90 },
-        { name: '7d Quota', remainingPercent: 50 },
-      ] },
-      { title: 'Codex (b@example.com)', entries: [
-        { name: '5h Quota', remainingPercent: 30 },
-        { name: '7d Quota', remainingPercent: 10 },
-      ] },
+      {
+        title: 'Codex (a@example.com)',
+        entries: [
+          { name: '5h Quota', remainingPercent: 90 },
+          { name: '7d Quota', remainingPercent: 50 },
+        ],
+      },
+      {
+        title: 'Codex (b@example.com)',
+        entries: [
+          { name: '5h Quota', remainingPercent: 30 },
+          { name: '7d Quota', remainingPercent: 10 },
+        ],
+      },
     ])
   })
 
   it('omits the account label when a provider has a single account', () => {
     const provider = createProvider()
-    provider.setQuotas([{
-      provider: 'codex',
-      account: { authIndex: '0', label: 'a@example.com' },
-      windows: [{ label: '5h Quota', remainingPercent: 90 }],
-    }])
+    provider.setQuotas([
+      {
+        provider: 'codex',
+        account: { authIndex: '0', label: 'a@example.com' },
+        windows: [
+          { label: '5h Quota', remainingPercent: 90 },
+        ],
+      },
+    ])
 
     expect(provider.quotaSections()).toEqual([
-      { title: 'Codex', entries: [{ name: '5h Quota', remainingPercent: 90 }] },
+      {
+        title: 'Codex',
+        entries: [
+          { name: '5h Quota', remainingPercent: 90 },
+        ],
+      },
     ])
   })
 })
@@ -655,10 +960,16 @@ describe('conversation compaction', () => {
     clientMocks.streamResponse.mockRejectedValueOnce(failure)
 
     await expect(provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningLevels: ['minimal', 'high'], reasoningEffort: 'high' },
+      {
+        ...model(),
+        reasoningLevels: ['minimal', 'high'],
+        reasoningEffort: 'high',
+      },
       compactionMessages(),
       options(),
-      { report: vi.fn() },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )).rejects.toBe(failure)
 
@@ -674,14 +985,29 @@ describe('conversation compaction', () => {
     const provider = createProvider('secret')
     clientMocks.discover.mockResolvedValue({
       available: [
-        { id: 'model-a', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 },
-        { id: 'cheap', owned_by: 'openai', context_length: 200_000, max_completion_tokens: 20 },
+        {
+          id: 'model-a',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 20,
+        },
+        {
+          id: 'cheap',
+          owned_by: 'openai',
+          context_length: 200_000,
+          max_completion_tokens: 20,
+        },
       ],
-      metadata: [{
-        slug: 'cheap',
-        supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
-        default_reasoning_level: 'high',
-      }],
+      metadata: [
+        {
+          slug: 'cheap',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'high' },
+          ],
+          default_reasoning_level: 'high',
+        },
+      ],
     })
     await provider.getModels(false)
     vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/cheap')
@@ -710,8 +1036,15 @@ describe('conversation compaction', () => {
     await provider.provideLanguageModelChatResponse(
       expandableModel,
       compactionMessages(),
-      { ...options(), tools: [{ name: 'lookup', description: 'Look up' }] },
-      { report: vi.fn() },
+      {
+        ...options(),
+        tools: [
+          { name: 'lookup', description: 'Look up' },
+        ],
+      },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -730,8 +1063,13 @@ describe('conversation compaction', () => {
     await provider.provideLanguageModelChatResponse(
       expandableModel,
       compactionMessages(),
-      { ...options(), modelConfiguration: { contextSize: 500_000 } } as ReturnType<typeof options>,
-      { report: vi.fn() },
+      {
+        ...options(),
+        modelConfiguration: { contextSize: 500_000 },
+      } as ReturnType<typeof options>,
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -740,9 +1078,17 @@ describe('conversation compaction', () => {
     clientMocks.streamResponse.mockClear()
     await provider.provideLanguageModelChatResponse(
       expandableModel,
-      [userTextMessage('word '.repeat(250_000)), ...compactionMessages()],
-      { ...options(), modelConfiguration: { contextSize: 500_000 } } as ReturnType<typeof options>,
-      { report: vi.fn() },
+      [
+        userTextMessage('word '.repeat(250_000)),
+        ...compactionMessages(),
+      ],
+      {
+        ...options(),
+        modelConfiguration: { contextSize: 500_000 },
+      } as ReturnType<typeof options>,
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -764,10 +1110,21 @@ describe('conversation compaction', () => {
     })
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningLevels: ['low', 'high'], reasoningEffort: 'high' },
+      {
+        ...model(),
+        reasoningLevels: ['low', 'high'],
+        reasoningEffort: 'high',
+      },
       compactionMessages(),
-      { ...options(), tools: [{ name: 'lookup', description: 'Look up' }] },
-      { report: vi.fn() },
+      {
+        ...options(),
+        tools: [
+          { name: 'lookup', description: 'Look up' },
+        ],
+      },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -790,10 +1147,23 @@ describe('conversation compaction', () => {
     })
 
     await provider.provideLanguageModelChatResponse(
-      { ...model(), reasoningLevels: ['low', 'high'], reasoningEffort: 'high' },
-      [userTextMessage('hello')],
-      { ...options(), tools: [{ name: 'lookup', description: 'Look up' }] },
-      { report: vi.fn() },
+      {
+        ...model(),
+        reasoningLevels: ['low', 'high'],
+        reasoningEffort: 'high',
+      },
+      [
+        userTextMessage('hello'),
+      ],
+      {
+        ...options(),
+        tools: [
+          { name: 'lookup', description: 'Look up' },
+        ],
+      },
+      {
+        report: vi.fn(),
+      },
       new CancellationTokenSource().token,
     )
 
@@ -817,7 +1187,9 @@ function compactionMessages() {
   return [
     {
       role: 3 as LanguageModelChatMessageRole,
-      content: [new LanguageModelTextPart('Your task is to create a comprehensive, detailed summary of the entire conversation')],
+      content: [
+        new LanguageModelTextPart('Your task is to create a comprehensive, detailed summary of the entire conversation'),
+      ],
       name: undefined,
     },
     userTextMessage('Summarize the conversation history so far, paying special attention to the most recent agent commands and tool results.'),
@@ -830,7 +1202,10 @@ function createProvider(apiKey?: string, onSignIn?: () => Promise<void>): Univer
   return new UniversalChatProvider(
     createExtensionContext({ globalState: vscodeMock.settings }),
     vscodeMock.output as unknown as OutputChannel,
-    { ensureReady: async () => {}, baseUrl: () => 'http://127.0.0.1:8317' },
+    {
+      ensureReady: async () => {},
+      baseUrl: () => 'http://127.0.0.1:8317',
+    },
     onSignIn,
   )
 }

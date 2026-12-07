@@ -10,7 +10,10 @@ const SEVEN_DAY_FAMILY = /^seven_day_(.+)$/
 
 const WindowSchema = Type.Object({
   utilization: Nullable(Type.Number()),
-  resets_at: Nullable(Type.Union([Type.String(), Type.Number()])),
+  resets_at: Nullable(Type.Union([
+    Type.String(),
+    Type.Number(),
+  ])),
   is_enabled: Type.Optional(Type.Boolean()),
   used_credits: Type.Optional(Type.Number()),
   monthly_limit: Nullable(Type.Number()),
@@ -18,12 +21,18 @@ const WindowSchema = Type.Object({
   decimal_places: Type.Optional(Type.Number()),
 })
 
-const WindowValueSchema = Type.Union([WindowSchema, Type.Null()])
+const WindowValueSchema = Type.Union([
+  WindowSchema,
+  Type.Null(),
+])
 
 const ScopedLimitSchema = Type.Object({
   kind: Nullable(Type.String()),
   percent: Nullable(Type.Number()),
-  resets_at: Nullable(Type.Union([Type.String(), Type.Number()])),
+  resets_at: Nullable(Type.Union([
+    Type.String(),
+    Type.Number(),
+  ])),
   scope: Nullable(Type.Object({
     model: Nullable(Type.Object({
       display_name: Nullable(Type.String()),
@@ -39,7 +48,10 @@ const BodySchema = Type.Object({
 
 export const claudeProvider: QuotaProvider = {
   source: USAGE_URL,
-  load: async (client, authIndex, signal) => client.callAs(authIndex, { url: USAGE_URL, header: { 'Authorization': 'Bearer $TOKEN$', 'Accept': 'application/json', 'anthropic-beta': 'oauth-2025-04-20' } }, signal),
+  load: async (client, authIndex, signal) => client.callAs(authIndex, {
+    url: USAGE_URL,
+    header: { 'Authorization': 'Bearer $TOKEN$', 'Accept': 'application/json', 'anthropic-beta': 'oauth-2025-04-20' },
+  }, signal),
   apply: (report, data) => {
     report.windows = parseWindows(data)
   },
@@ -54,12 +66,24 @@ export const claudeProvider: QuotaProvider = {
       return family === undefined || id.includes(family)
     }))
   },
-  fromSignals: signals => ([['five_hour', '5h'], ['seven_day', '7d']] as const).flatMap(([key, claim]) => {
+  fromSignals: signals => ([
+    ['five_hour', '5h'],
+    ['seven_day', '7d'],
+  ] as const).flatMap(([key, claim]) => {
     const used = signalNumber(signals, `Anthropic-Ratelimit-Unified-${claim}-Utilization`)
     if (used === undefined)
       return []
     const resetsAt = parseReset(signalNumber(signals, `Anthropic-Ratelimit-Unified-${claim}-Reset`))
-    return [{ key, label: windowLabel(key)!, remainingPercent: clamp(100 - used * 100, 0, 100), ...(resetsAt === undefined ? {} : { resetsAt }) }]
+    return [
+      {
+        key,
+        label: windowLabel(key)!,
+        remainingPercent: clamp(100 - used * 100, 0, 100),
+        ...(resetsAt === undefined
+          ? {}
+          : { resetsAt }),
+      },
+    ]
   }),
 }
 
@@ -82,7 +106,18 @@ function parseWindows(data: unknown): QuotaWindow[] {
       continue
     const used = raw.utilization
     const resetsAt = parseReset(raw.resets_at)
-    windows.push({ key, label, ...(used == null ? {} : { remainingPercent: clamp(100 - used, 0, 100) }), ...(resetsAt === undefined ? {} : { resetsAt }) })
+    windows.push({
+      key,
+      label,
+      ...(used == null
+        ? {}
+        : {
+            remainingPercent: clamp(100 - used, 0, 100),
+          }),
+      ...(resetsAt === undefined
+        ? {}
+        : { resetsAt }),
+    })
   }
   appendScopedWindows(body.limits, windows)
   const extra = body.extra_usage
@@ -91,17 +126,27 @@ function parseWindows(data: unknown): QuotaWindow[] {
     const balance = extra.used_credits === undefined || extra.currency === undefined
       ? undefined
       : {
-          amount: (extra.monthly_limit == null ? extra.used_credits : Math.max(extra.monthly_limit - extra.used_credits, 0)) / divisor,
+          amount: (extra.monthly_limit == null
+            ? extra.used_credits
+            : Math.max(extra.monthly_limit - extra.used_credits, 0)) / divisor,
           currency: extra.currency,
-          suffix: extra.monthly_limit == null ? 'used' as const : 'left' as const,
+          suffix: extra.monthly_limit == null
+            ? 'used' as const
+            : 'left' as const,
         }
     if (extra.utilization == null && balance === undefined)
       return windows
     windows.push({
       key: 'extra_usage',
       label: 'Extra Usage',
-      ...(extra.utilization == null ? {} : { remainingPercent: clamp(100 - extra.utilization, 0, 100) }),
-      ...(balance === undefined ? {} : { balance }),
+      ...(extra.utilization == null
+        ? {}
+        : {
+            remainingPercent: clamp(100 - extra.utilization, 0, 100),
+          }),
+      ...(balance === undefined
+        ? {}
+        : { balance }),
     })
   }
   return windows
@@ -125,7 +170,9 @@ function appendScopedWindows(limits: unknown[] | null | undefined, windows: Quot
       key,
       label: `7d ${name}`,
       remainingPercent: clamp(100 - entry.percent, 0, 100),
-      ...(resetsAt === undefined ? {} : { resetsAt }),
+      ...(resetsAt === undefined
+        ? {}
+        : { resetsAt }),
     })
   }
 }
@@ -136,5 +183,7 @@ function windowLabel(key: string): string | undefined {
   if (key === 'seven_day')
     return '7d Quota'
   const family = sevenDayFamily(key)
-  return family === undefined ? undefined : `7d ${family.charAt(0).toUpperCase()}${family.slice(1)}`
+  return family === undefined
+    ? undefined
+    : `7d ${family.charAt(0).toUpperCase()}${family.slice(1)}`
 }

@@ -30,10 +30,20 @@ describe('accounts login completion', () => {
       label: 'OpenAI Codex',
       endpoint: 'codex',
       before: [
-        { name: 'codex-user.json', provider: 'codex', email: 'same@example.com', expires_at: '2026-01-01T00:00:00Z' },
+        {
+          name: 'codex-user.json',
+          provider: 'codex',
+          email: 'same@example.com',
+          expires_at: '2026-01-01T00:00:00Z',
+        },
       ],
       after: [
-        { name: 'codex-user.json', provider: 'codex', email: 'same@example.com', expires_at: '2026-07-20T00:00:00Z' },
+        {
+          name: 'codex-user.json',
+          provider: 'codex',
+          email: 'same@example.com',
+          expires_at: '2026-07-20T00:00:00Z',
+        },
       ],
     },
     {
@@ -41,21 +51,27 @@ describe('accounts login completion', () => {
       label: 'OpenAI Codex',
       endpoint: 'codex',
       before: [],
-      after: [{ name: 'codex-new.json', provider: 'codex' }],
+      after: [
+        { name: 'codex-new.json', provider: 'codex' },
+      ],
     },
     {
       name: 'a new Devin auth file',
       label: 'Devin',
       endpoint: 'devin',
       before: [],
-      after: [{ name: 'devin-user.json', provider: 'devin' }],
+      after: [
+        { name: 'devin-user.json', provider: 'devin' },
+      ],
     },
     {
       name: 'a new Meta auth file',
       label: 'Meta Muse',
       endpoint: 'meta',
       before: [],
-      after: [{ name: 'meta-user.json', provider: 'meta' }],
+      after: [
+        { name: 'meta-user.json', provider: 'meta' },
+      ],
     },
   ])('completes login after $name appears', async ({ before, after, label, endpoint }) => {
     window.showQuickPick.mockImplementationOnce(async items => (items as Array<{ label: string }>).find(item => item.label === label))
@@ -88,7 +104,9 @@ describe('accounts login completion', () => {
   it('delegates the connected toast to beginAccountConnection when provided', async () => {
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
       .mockResolvedValueOnce([])
-      .mockResolvedValue([{ name: 'codex-new.json', provider: 'codex' }])
+      .mockResolvedValue([
+        { name: 'codex-new.json', provider: 'codex' },
+      ])
     vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockResolvedValue({ status: 'ok' })
     vi.spyOn(ManagementClient.prototype, 'listAuthFileModels').mockResolvedValue(['gpt-5.5'])
     const notify = vi.fn(async () => {})
@@ -151,7 +169,11 @@ describe('accounts login completion', () => {
 
     expect(requestAuthUrl).toHaveBeenCalledWith('codex', true, undefined)
     expect(env.asExternalUri.mock.calls[0]?.[0].toString()).toBe(`http://localhost:${port}/`)
-    expect(browser).toEqual([[404, ''], [502, 'Sign-in failed: state expired'], [200, 'Sign-in received. You can close this tab.']])
+    expect(browser).toEqual([
+      [404, ''],
+      [502, 'Sign-in failed: state expired'],
+      [200, 'Sign-in received. You can close this tab.'],
+    ])
     expect(submit).toHaveBeenCalledWith(`http://localhost:${port}/callback?code=c&state=oauth-state`)
     await expect(fetch(`http://127.0.0.1:${port}/callback`)).rejects.toThrow()
   })
@@ -210,7 +232,9 @@ describe('accounts login completion', () => {
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
       .mockResolvedValueOnce([])
       .mockRejectedValueOnce(new Error('busy'))
-      .mockResolvedValue([{ auth_index: 'codex-0', type: 'codex' }])
+      .mockResolvedValue([
+        { auth_index: 'codex-0', type: 'codex' },
+      ])
     vi.spyOn(ManagementClient.prototype, 'getAuthStatus').mockRejectedValueOnce(new Error('busy')).mockResolvedValue({ status: 'ok' })
     const models = vi.spyOn(ManagementClient.prototype, 'listAuthFileModels').mockResolvedValueOnce([]).mockResolvedValue(['gpt-5.5'])
     const { service } = serviceWith()
@@ -219,14 +243,19 @@ describe('accounts login completion', () => {
     await vi.advanceTimersByTimeAsync(7_500)
     await done
 
-    expect(models.mock.calls).toEqual([['codex-0'], ['codex-0']])
+    expect(models.mock.calls).toEqual([
+      ['codex-0'],
+      ['codex-0'],
+    ])
     expect(window.showInformationMessage).toHaveBeenCalledWith('OpenAI Codex account connected.')
   })
 
   it('cancels the server login session when the user cancels waiting', async () => {
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
     const cancel = vi.spyOn(ManagementClient.prototype, 'cancelAuthSession').mockResolvedValue()
-    window.withProgress.mockImplementationOnce(async (_options, task) => task({ report: vi.fn() }, { isCancellationRequested: true }))
+    window.withProgress.mockImplementationOnce(async (_options, task) => task({
+      report: vi.fn(),
+    }, { isCancellationRequested: true }))
     const { service, onAccountsChanged } = serviceWith()
 
     await service.login()
@@ -338,8 +367,12 @@ describe('openai-compatible endpoint', () => {
       {
         'name': 'openrouter',
         'base-url': 'https://openrouter.ai/api/v1',
-        'keys': [{ 'api-key': 'old' }],
-        'models': [{ name: 'x' }],
+        'keys': [
+          { 'api-key': 'old' },
+        ],
+        'models': [
+          { name: 'x' },
+        ],
       },
     ])
     const persistOpenAICompatibility = vi.fn<() => Promise<void>>().mockResolvedValue()
@@ -351,14 +384,20 @@ describe('openai-compatible endpoint', () => {
       {
         'name': 'openrouter',
         'base-url': 'https://openrouter.ai/api/v1',
-        'keys': [{ 'api-key': 'old' }],
-        'models': [{ name: 'x' }],
+        'keys': [
+          { 'api-key': 'old' },
+        ],
+        'models': [
+          { name: 'x' },
+        ],
       },
       {
         'name': 'opencode.ai',
         'base-url': 'https://opencode.ai/v1',
         'headers': { 'x-opencode-session': '$CPA-SESSION-ID' },
-        'keys': [{ 'api-key': 'sk-test' }],
+        'keys': [
+          { 'api-key': 'sk-test' },
+        ],
         'models': [
           { name: 'claude-opus-4-8', alias: 'opencode.ai/claude-opus-4-8' },
           { name: 'gpt-5.5', alias: 'opencode.ai/gpt-5.5' },
@@ -381,8 +420,15 @@ describe('openai-compatible endpoint', () => {
       .mockResolvedValueOnce('https://openrouter.ai/api/v1')
       .mockResolvedValueOnce('sk-or')
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
-      expect(input instanceof Request ? input.url : input.toString()).toBe('https://openrouter.ai/api/v1/models')
-      return Response.json({ data: [{ id: 'gpt-5.5' }, { id: 'claude-opus-4-8' }] })
+      expect(input instanceof Request
+        ? input.url
+        : input.toString()).toBe('https://openrouter.ai/api/v1/models')
+      return Response.json({
+        data: [
+          { id: 'gpt-5.5' },
+          { id: 'claude-opus-4-8' },
+        ],
+      })
     }))
 
     const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
@@ -396,7 +442,9 @@ describe('openai-compatible endpoint', () => {
         'name': 'openrouter.ai',
         'base-url': 'https://openrouter.ai/api/v1',
         'headers': { 'x-session-id': '$CPA-SESSION-ID' },
-        'keys': [{ 'api-key': 'sk-or' }],
+        'keys': [
+          { 'api-key': 'sk-or' },
+        ],
         'models': [
           { name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' },
           { name: 'claude-opus-4-8', alias: 'openrouter.ai/claude-opus-4-8' },
@@ -404,7 +452,10 @@ describe('openai-compatible endpoint', () => {
       },
     ])
     expect(window.showInputBox).toHaveBeenCalledTimes(2)
-    expect(onAccountsChanged).toHaveBeenCalledWith({ added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'], removed: [] })
+    expect(onAccountsChanged).toHaveBeenCalledWith({
+      added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'],
+      removed: [],
+    })
   })
 
   it('normalizes discovered model ids while preserving their order', async () => {
@@ -416,7 +467,12 @@ describe('openai-compatible endpoint', () => {
       .mockResolvedValueOnce('https://openrouter.ai/api/v1')
       .mockResolvedValueOnce('sk-or')
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      data: [{ id: ' gpt-5.5 ' }, { id: '' }, { id: 'claude-opus-4-8' }, { id: 'gpt-5.5' }],
+      data: [
+        { id: ' gpt-5.5 ' },
+        { id: '' },
+        { id: 'claude-opus-4-8' },
+        { id: 'gpt-5.5' },
+      ],
     })))
 
     const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
@@ -429,7 +485,10 @@ describe('openai-compatible endpoint', () => {
       'gpt-5.5',
       'claude-opus-4-8',
     ])
-    expect(onAccountsChanged).toHaveBeenCalledWith({ added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'], removed: [] })
+    expect(onAccountsChanged).toHaveBeenCalledWith({
+      added: ['openrouter.ai/gpt-5.5', 'openrouter.ai/claude-opus-4-8'],
+      removed: [],
+    })
   })
 
   it('refreshes models when persistence fails after the live endpoint update', async () => {
@@ -440,7 +499,11 @@ describe('openai-compatible endpoint', () => {
     window.showInputBox
       .mockResolvedValueOnce('https://openrouter.ai/api/v1')
       .mockResolvedValueOnce('sk-or')
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ id: 'gpt-5.5' }] })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      data: [
+        { id: 'gpt-5.5' },
+      ],
+    })))
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
     const persistOpenAICompatibility = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('storage full'))
@@ -460,7 +523,11 @@ describe('openai-compatible endpoint', () => {
     window.showInputBox
       .mockResolvedValueOnce('https://openrouter.ai/api/v1')
       .mockResolvedValueOnce('sk-or')
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ id: 'gpt-5.5' }] })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      data: [
+        { id: 'gpt-5.5' },
+      ],
+    })))
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockRejectedValue(new Error('write failed'))
     const persistOpenAICompatibility = vi.fn<() => Promise<void>>().mockResolvedValue()
@@ -481,15 +548,23 @@ describe('openai-compatible endpoint', () => {
     window.showInputBox
       .mockResolvedValueOnce('https://codegate.dev/v1')
       .mockResolvedValueOnce('sk-second')
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ id: 'claude-opus-4-8' }] })))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      data: [
+        { id: 'claude-opus-4-8' },
+      ],
+    })))
 
     const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([
       {
         'name': 'codegate.dev',
         'base-url': 'https://codegate.dev/v1',
-        'keys': [{ 'api-key': 'sk-first' }],
-        'models': [{ name: 'claude-opus-4-8', alias: 'codegate.dev/claude-opus-4-8' }],
+        'keys': [
+          { 'api-key': 'sk-first' },
+        ],
+        'models': [
+          { name: 'claude-opus-4-8', alias: 'codegate.dev/claude-opus-4-8' },
+        ],
       },
     ])
     const { service, onAccountsChanged } = serviceWith()
@@ -500,14 +575,22 @@ describe('openai-compatible endpoint', () => {
       {
         'name': 'codegate.dev',
         'base-url': 'https://codegate.dev/v1',
-        'keys': [{ 'api-key': 'sk-first' }],
-        'models': [{ name: 'claude-opus-4-8', alias: 'codegate.dev/claude-opus-4-8' }],
+        'keys': [
+          { 'api-key': 'sk-first' },
+        ],
+        'models': [
+          { name: 'claude-opus-4-8', alias: 'codegate.dev/claude-opus-4-8' },
+        ],
       },
       {
         'name': 'codegate.dev-2',
         'base-url': 'https://codegate.dev/v1',
-        'keys': [{ 'api-key': 'sk-second' }],
-        'models': [{ name: 'claude-opus-4-8', alias: 'codegate.dev-2/claude-opus-4-8' }],
+        'keys': [
+          { 'api-key': 'sk-second' },
+        ],
+        'models': [
+          { name: 'claude-opus-4-8', alias: 'codegate.dev-2/claude-opus-4-8' },
+        ],
       },
     ])
     expect(window.showInformationMessage).toHaveBeenCalledWith('OpenAI-compatible endpoint “codegate.dev-2” added (1 models).')
@@ -515,11 +598,24 @@ describe('openai-compatible endpoint', () => {
   })
 
   it('removes an endpoint without waiting for models another endpoint still serves', async () => {
-    const retained = { 'name': 'other', 'base-url': 'https://other.example', 'models': [{ name: 'shared' }] }
+    const retained = {
+      'name': 'other',
+      'base-url': 'https://other.example',
+      'models': [
+        { name: 'shared' },
+      ],
+    }
     vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([
       retained,
-      { 'name': 'opencode.ai', 'base-url': 'https://opencode.ai/v1', 'models': [{ name: 'a', alias: 'shared' }, { name: 'b', alias: 'private/b' }] },
+      {
+        'name': 'opencode.ai',
+        'base-url': 'https://opencode.ai/v1',
+        'models': [
+          { name: 'a', alias: 'shared' },
+          { name: 'b', alias: 'private/b' },
+        ],
+      },
     ])
     const put = vi.spyOn(ManagementClient.prototype, 'putOpenAICompatibility').mockResolvedValue()
     window.showQuickPick.mockResolvedValue({
@@ -536,7 +632,10 @@ describe('openai-compatible endpoint', () => {
 
     expect(put).toHaveBeenCalledWith([retained])
     expect(persistOpenAICompatibility).toHaveBeenCalledWith([retained])
-    expect(refresh).toHaveBeenCalledExactlyOnceWith({ added: [], removed: ['private/b'] })
+    expect(refresh).toHaveBeenCalledExactlyOnceWith({
+      added: [],
+      removed: ['private/b'],
+    })
     expect(onAccountsChanged).not.toHaveBeenCalled()
   })
 })
@@ -572,7 +671,9 @@ describe('account management', () => {
 
   it('removes an Antigravity-managed account through its home cleanup', async () => {
     const antigravity = antigravityAccounts()
-    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'agy.json', type: 'agy' }])
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([
+      { name: 'agy.json', type: 'agy' },
+    ])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockRejectedValue(new Error('old server'))
     window.showQuickPick.mockImplementation(async items => (items as unknown[])[0])
     window.showWarningMessage.mockResolvedValue('Remove')
@@ -580,14 +681,18 @@ describe('account management', () => {
 
     await service.manageAccounts()
 
-    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([{ label: 'agy.json', description: 'agy', account: 'oauth' }])
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([
+      { label: 'agy.json', description: 'agy', account: 'oauth' },
+    ])
     expect(antigravity.removeAccount).toHaveBeenCalledWith(expect.any(ManagementClient), 'agy.json')
     expect(window.showInformationMessage).toHaveBeenCalledWith('Removed agy.json.')
     expect(onAccountsChanged).toHaveBeenCalledOnce()
   })
 
   it('reports an account that cannot be removed', async () => {
-    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([
+      { name: 'codex.json' },
+    ])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'deleteAuthFile').mockRejectedValue(new Error('locked'))
     window.showQuickPick.mockImplementation(async items => (items as unknown[])[0])
@@ -596,16 +701,23 @@ describe('account management', () => {
 
     await service.manageAccounts()
 
-    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([{ label: 'codex.json', account: 'oauth' }])
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual([
+      { label: 'codex.json', account: 'oauth' },
+    ])
     expect(window.showErrorMessage).toHaveBeenCalledWith('Could not remove codex.json: locked')
     expect(onAccountsChanged).not.toHaveBeenCalled()
   })
 
   it.each([
     ['picking no account', undefined],
-    ['declining the confirmation', { label: 'codex.json', account: 'oauth' }],
+    [
+      'declining the confirmation',
+      { label: 'codex.json', account: 'oauth' },
+    ],
   ])('keeps accounts after %s', async (_case, picked) => {
-    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])
+    vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([
+      { name: 'codex.json' },
+    ])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])
     const remove = vi.spyOn(ManagementClient.prototype, 'deleteAuthFile')
     window.showQuickPick.mockResolvedValue(picked)
@@ -640,7 +752,9 @@ describe('account management', () => {
   })
 
   it('does nothing without a management endpoint', async () => {
-    const { service } = serviceWith({ resolveManagement: async () => undefined })
+    const { service } = serviceWith({
+      resolveManagement: async () => undefined,
+    })
 
     await service.login()
     await service.manageAccounts()
@@ -652,7 +766,9 @@ describe('account management', () => {
   })
 
   describe('first-run prompt', () => {
-    const running = { currentManagement: () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }) }
+    const running = {
+      currentManagement: () => ({ baseUrl: 'http://127.0.0.1:8317', key: 'k' }),
+    }
 
     it('asks once to add an account while none are connected, and again after a reset', async () => {
       const list = vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([])
@@ -671,8 +787,16 @@ describe('account management', () => {
     })
 
     it.each([
-      ['an account is connected', () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([{ name: 'codex.json' }])],
-      ['the accounts cannot be listed', () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockRejectedValue(new Error('server down'))],
+      [
+        'an account is connected',
+        () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockResolvedValue([
+          { name: 'codex.json' },
+        ]),
+      ],
+      [
+        'the accounts cannot be listed',
+        () => vi.spyOn(ManagementClient.prototype, 'listAuthFiles').mockRejectedValue(new Error('server down')),
+      ],
     ])('stays silent when %s', async (_case, setup) => {
       setup()
       vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([])

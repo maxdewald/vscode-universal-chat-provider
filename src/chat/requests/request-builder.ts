@@ -55,15 +55,21 @@ export async function buildRequest(
   { reasoningEffort, omitTools, webSearch }: BuildRequestOptions = {},
 ): Promise<ProxyRequestBody> {
   const hostId: unknown = options.modelOptions?.['_conversationId']
-  const identity = typeof hostId === 'string' && hostId.trim().length > 0 ? hostId : openingMessagesFingerprint(messages)
+  const identity = typeof hostId === 'string' && hostId.trim().length > 0
+    ? hostId
+    : openingMessagesFingerprint(messages)
   const promptCacheKey = createPromptCacheKey(identity, model.proxyModelId)
   const request: ProxyRequestBody = {
     model: model.proxyModelId,
     input: (await Promise.all(messages.map(async message => convertMessage(message, model.proxyModelId)))).flat(),
     stream: true,
     max_output_tokens: model.maxOutputTokens,
-    ...(model.serviceTier !== undefined ? { service_tier: model.serviceTier } : {}),
-    ...(promptCacheKey !== undefined ? { prompt_cache_key: promptCacheKey } : {}),
+    ...(model.serviceTier !== undefined
+      ? { service_tier: model.serviceTier }
+      : {}),
+    ...(promptCacheKey !== undefined
+      ? { prompt_cache_key: promptCacheKey }
+      : {}),
   }
 
   const effort = reasoningEffort !== undefined && model.reasoningLevels.includes(reasoningEffort)
@@ -87,7 +93,11 @@ export async function buildRequest(
     const requiredFunctions = options.toolMode === LanguageModelChatToolMode.Required && functionTools.length > 0
     const tools: ProxyTool[] = [
       ...functionTools,
-      ...(webSearch && !requiredFunctions ? [{ type: 'web_search' as const }] : []),
+      ...(webSearch && !requiredFunctions
+        ? [
+            { type: 'web_search' as const },
+          ]
+        : []),
     ]
     if (tools.length > 0) {
       request.tools = tools
@@ -121,7 +131,10 @@ function isCacheControlPart(part: unknown): boolean {
 // marker prefixed with the model id as a previous_response_id and drops all history before it, so the prefix never is one.
 const STATEFUL_MARKER = 'stateful_marker'
 const REASONING_MARKER_PREFIX = 'universal-chat-provider'
-const ReasoningReplaySchema = Type.Object({ model: Type.String(), items: Type.Array(Type.Record(Type.String(), Type.Unknown())) })
+const ReasoningReplaySchema = Type.Object({
+  model: Type.String(),
+  items: Type.Array(Type.Record(Type.String(), Type.Unknown())),
+})
 
 function encodeReasoning(model: string, items: ProxyRequestItem[]): string {
   return Buffer.from(JSON.stringify({ model, items })).toString('base64url')
@@ -130,7 +143,9 @@ function encodeReasoning(model: string, items: ProxyRequestItem[]): string {
 // Another model's reasoning is dropped: a compaction model may be from a different provider.
 function decodeReasoning(payload: string, model: string | undefined): ProxyRequestItem[] {
   const replay = asJsonValue(ReasoningReplaySchema, Buffer.from(payload, 'base64url').toString())
-  return replay !== undefined && replay.model === model ? replay.items : []
+  return replay !== undefined && replay.model === model
+    ? replay.items
+    : []
 }
 
 export function reasoningMarkerPart(model: string, items: ProxyRequestItem[]): LanguageModelDataPart {
@@ -139,7 +154,9 @@ export function reasoningMarkerPart(model: string, items: ProxyRequestItem[]): L
 
 // The Agent Host drops stateful markers but keeps a thinking part's encrypted_content across turns.
 export function reasoningThinkingMetadata(model: string, items: ProxyRequestItem[]): { encrypted_content: string } {
-  return { encrypted_content: encodeReasoning(model, items) }
+  return {
+    encrypted_content: encodeReasoning(model, items),
+  }
 }
 
 function isStatefulMarker(part: unknown): part is LanguageModelDataPart {
@@ -150,7 +167,9 @@ function replayedReasoning(part: unknown, model: string | undefined): ProxyReque
   if (isStatefulMarker(part))
     return decodeReasoning(new TextDecoder().decode(part.data).split('\\')[1] ?? '', model)
   const encrypted = (part as { metadata?: { encrypted_content?: unknown } } | undefined)?.metadata?.encrypted_content
-  return typeof encrypted === 'string' ? decodeReasoning(encrypted, model) : []
+  return typeof encrypted === 'string'
+    ? decodeReasoning(encrypted, model)
+    : []
 }
 
 // The Agent Host's previous_response_id shape: an assistant message holding only a marker, then the newest input.
@@ -166,7 +185,9 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
   const messageRole: number = message.role
   const role = messageRole === LanguageModelChatMessageRole.Assistant
     ? 'assistant'
-    : messageRole === 3 ? 'system' : 'user'
+    : messageRole === 3
+      ? 'system'
+      : 'user'
   const reasoning: ProxyRequestItem[] = []
   const content: ProxyRequestItem[] = []
   const items: ProxyRequestItem[] = []
@@ -183,12 +204,16 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
       continue
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {
       content.push({
-        type: role === 'assistant' ? 'output_text' : 'input_text',
+        type: role === 'assistant'
+          ? 'output_text'
+          : 'input_text',
         text: part.value,
       })
     }
     else if (part instanceof LanguageModelDataPart) {
-      content.push(await dataPartContent(part.data, role === 'assistant' ? 'output_text' : 'input_text'))
+      content.push(await dataPartContent(part.data, role === 'assistant'
+        ? 'output_text'
+        : 'input_text'))
     }
     else if (part instanceof LanguageModelToolCallPart) {
       items.push({
@@ -209,14 +234,21 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
 
   if (content.length)
     items.unshift({ role, content })
-  return [...reasoning, ...items]
+  return [
+    ...reasoning,
+    ...items,
+  ]
 }
 
 async function dataPartContent(data: Uint8Array, textType: 'input_text' | 'output_text'): Promise<ProxyRequestItem> {
   // Providers sniff the bytes and reject a mismatched mimeType, so the declared one is never trusted.
   const detected = await fileTypeFromBuffer(data)
-  if (detected === undefined)
-    return { type: textType, text: new TextDecoder().decode(data) }
+  if (detected === undefined) {
+    return {
+      type: textType,
+      text: new TextDecoder().decode(data),
+    }
+  }
   const url = `data:${detected.mime};base64,${Buffer.from(data).toString('base64')}`
   return detected.mime.startsWith('image/')
     ? { type: 'input_image', image_url: url }
@@ -233,7 +265,12 @@ async function toolResultOutput(part: LanguageModelToolResultPart): Promise<stri
   return Promise.all(part.content.filter(value => !isCacheControlPart(value)).map(async value =>
     value instanceof LanguageModelDataPart
       ? dataPartContent(value.data, 'input_text')
-      : { type: 'input_text', text: value instanceof LanguageModelTextPart ? value.value : JSON.stringify(value) },
+      : {
+          type: 'input_text',
+          text: value instanceof LanguageModelTextPart
+            ? value.value
+            : JSON.stringify(value),
+        },
   ))
 }
 
@@ -265,7 +302,9 @@ function openingMessagesFingerprint(messages: readonly LanguageModelChatRequestM
     return fingerprints.join('\n---\n')
 
   const first = messages.find(message => message.role !== LanguageModelChatMessageRole.Assistant)
-  return first !== undefined ? messageFingerprint(first) : undefined
+  return first !== undefined
+    ? messageFingerprint(first)
+    : undefined
 }
 
 function messageFingerprint(message: LanguageModelChatRequestMessage): string | undefined {

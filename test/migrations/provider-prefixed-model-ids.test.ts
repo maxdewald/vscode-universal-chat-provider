@@ -2,7 +2,12 @@ import { providerPrefixedModelIds } from '@src/migrations/provider-prefixed-mode
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetVSCodeMock, vscodeMock } from '../support/vscode'
 
-const proxyModelIds = ['claude/claude-sonnet-4-6', 'antigravity/claude-sonnet-4-6', 'claude/claude-opus-5', 'antigravity/gemini-3-flash']
+const proxyModelIds = [
+  'claude/claude-sonnet-4-6',
+  'antigravity/claude-sonnet-4-6',
+  'claude/claude-opus-5',
+  'antigravity/gemini-3-flash',
+]
 
 describe('providerPrefixedModelIds', () => {
   beforeEach(() => resetVSCodeMock())
@@ -22,7 +27,9 @@ describe('providerPrefixedModelIds', () => {
   it('migrates a model whose Fast variant repeats its proxy id', async () => {
     vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/gpt-6-luna:fast:utility-low')
 
-    await providerPrefixedModelIds.run({ proxyModelIds: ['codex/gpt-6-luna', 'codex/gpt-6-luna'] })
+    await providerPrefixedModelIds.run({
+      proxyModelIds: ['codex/gpt-6-luna', 'codex/gpt-6-luna'],
+    })
 
     expect(vscodeMock.settings.get('chat.utilityModel')).toBe('universal-chat-provider/codex/gpt-6-luna:fast:utility-low')
   })
@@ -46,7 +53,9 @@ describe('providerPrefixedModelIds', () => {
   it('waits while any model is still served without a provider prefix', async () => {
     vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/claude-opus-5')
 
-    expect(await providerPrefixedModelIds.run({ proxyModelIds: [...proxyModelIds, 'claude-opus-5'] })).toBe(false)
+    expect(await providerPrefixedModelIds.run({
+      proxyModelIds: [...proxyModelIds, 'claude-opus-5'],
+    })).toBe(false)
     expect(await providerPrefixedModelIds.run({ proxyModelIds: [] })).toBe(false)
 
     expect(vscodeMock.settings.get('chat.utilityModel')).toBe('universal-chat-provider/claude-opus-5')

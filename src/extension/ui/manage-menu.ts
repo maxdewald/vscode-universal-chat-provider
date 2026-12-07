@@ -25,10 +25,19 @@ export async function manageProvider(controller: ServerController | undefined, a
     .flatMap((action) => {
       const separated = previousGroup !== undefined && action.group !== previousGroup
       previousGroup = action.group
-      return separated ? [divider(action.section), action] : [action]
+      return separated
+        ? [
+            divider(action.section),
+            action,
+          ]
+        : [action]
     })
   const choices: Choice[] = snapshot !== undefined
-    ? [statusEntry(snapshot), divider(), ...body]
+    ? [
+        statusEntry(snapshot),
+        divider(),
+        ...body,
+      ]
     : body
   const selected = await window.showQuickPick(choices, {
     title: 'Manage Universal Chat Provider',
@@ -48,11 +57,17 @@ function statusEntry(snapshot: ServerStatusSnapshot): QuickPickItem & { command:
   const { icon, label } = presentation[snapshot.status]
   const accounts = snapshot.accounts === undefined
     ? undefined
-    : `${snapshot.accounts} ${snapshot.accounts === 1 ? 'account' : 'accounts'} connected`
+    : `${snapshot.accounts} ${snapshot.accounts === 1
+      ? 'account'
+      : 'accounts'} connected`
   const external = snapshot.status === 'external'
   const detail = [
-    snapshot.version !== undefined ? `Version ${snapshot.version}` : undefined,
-    snapshot.pluginVersion !== undefined ? `Antigravity plugin ${snapshot.pluginVersion}` : undefined,
+    snapshot.version !== undefined
+      ? `Version ${snapshot.version}`
+      : undefined,
+    snapshot.pluginVersion !== undefined
+      ? `Antigravity plugin ${snapshot.pluginVersion}`
+      : undefined,
     accounts,
     external ? 'Select to view logs' : 'Select to view server output',
   ].filter((part): part is string => part !== undefined).join('  ·  ')

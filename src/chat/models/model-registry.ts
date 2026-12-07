@@ -112,11 +112,16 @@ export class ModelRegistry {
       const skipped = new Map<string, string[]>()
       const models = mapProxyModels(discovery.available, discovery.metadata, catalogs, {
         latestOnly: workspace.getConfiguration('universalChatProvider').get<boolean>('models.showLatestOnly', false),
-        onSkipped: (id, reason) => skipped.set(reason, [...skipped.get(reason) ?? [], id]),
+        onSkipped: (id, reason) => skipped.set(reason, [
+          ...skipped.get(reason) ?? [],
+          id,
+        ]),
         onCollision: message => collisions.add(message),
       })
       for (const [reason, ids] of skipped) {
-        const message = `Skipped ${ids.length === 1 ? 'model' : `${ids.length} models`} (${reason}): ${ids.sort().join(', ')}.`
+        const message = `Skipped ${ids.length === 1
+          ? 'model'
+          : `${ids.length} models`} (${reason}): ${ids.sort().join(', ')}.`
         if (!this.loggedSkips.has(message)) {
           this.loggedSkips.add(message)
           this.output.appendLine(message)
@@ -138,7 +143,10 @@ export class ModelRegistry {
       }
       this.lastRefreshAt = Date.now()
       this.hooks.onCredentialsAccepted()
-      return { models: this.cachedModels, availableIds: new Set(discovery.available.map(model => model.id)) }
+      return {
+        models: this.cachedModels,
+        availableIds: new Set(discovery.available.map(model => model.id)),
+      }
     }
     catch (error) {
       this.output.appendLine(`Model discovery failed: ${errorMessage(error)}`)

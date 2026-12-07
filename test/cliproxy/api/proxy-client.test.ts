@@ -10,8 +10,13 @@ beforeEach(() => {
 describe('cLIProxyClient', () => {
   it('discovers models and tolerates optional metadata failure', async () => {
     const fetchMock = vi.fn(async (request: Request) => {
-      if (request.url === 'http://proxy/v1/models')
-        return Response.json({ data: [{ id: 'model-a' }] })
+      if (request.url === 'http://proxy/v1/models') {
+        return Response.json({
+          data: [
+            { id: 'model-a' },
+          ],
+        })
+      }
       if (request.url.includes('client_version'))
         return new Response('optional unavailable', { status: 503 })
       throw new Error(`Unexpected URL ${request.url}`)
@@ -22,7 +27,9 @@ describe('cLIProxyClient', () => {
 
     const result = await client.discover()
 
-    expect(result.available).toEqual([{ id: 'model-a' }])
+    expect(result.available).toEqual([
+      { id: 'model-a' },
+    ])
     expect(result.metadata).toEqual([])
     const modelsRequest = fetchMock.mock.calls.find(([request]) => request.url === 'http://proxy/v1/models')?.[0]
     expect(modelsRequest?.method).toBe('GET')
@@ -34,7 +41,9 @@ describe('cLIProxyClient', () => {
     const fetchMock = vi.fn(async (request: Request) => {
       if (request.url.includes('client_version'))
         return Response.json({ models: [] })
-      return Response.json({ error: { message: 'bad key' } }, { status: 401 })
+      return Response.json({
+        error: { message: 'bad key' },
+      }, { status: 401 })
     })
     vi.stubGlobal('fetch', fetchMock)
     const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')
@@ -56,7 +65,10 @@ describe('cLIProxyClient', () => {
     ['seconds', '30', 30_000],
     ['garbage', 'soon', undefined],
   ])('reads Retry-After given as %s', async (_name, header, retryAfterMs) => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('slow down', { status: 429, headers: { 'retry-after': header } })))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('slow down', {
+      status: 429,
+      headers: { 'retry-after': header },
+    })))
     const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')
 
     await expect(new CLIProxyClient('http://proxy', 'key')
@@ -111,7 +123,12 @@ describe('cLIProxyClient', () => {
       event({
         type: 'response.output_item.added',
         item_id: 'item-1',
-        item: { type: 'function_call', call_id: 'call-1', name: 'lookup', arguments: '{"q":' },
+        item: {
+          type: 'function_call',
+          call_id: 'call-1',
+          name: 'lookup',
+          arguments: '{"q":',
+        },
       }),
       event({ type: 'response.function_call_arguments.delta', item_id: 'item-1', delta: '"x"}' }),
       event({
@@ -130,7 +147,12 @@ describe('cLIProxyClient', () => {
       'data: [DONE]\n\n',
       event({
         type: 'response.output_item.done',
-        item: { type: 'function_call', call_id: 'ignored', name: 'late', arguments: '{}' },
+        item: {
+          type: 'function_call',
+          call_id: 'ignored',
+          name: 'late',
+          arguments: '{}',
+        },
       }),
     ].join('')
     const fetchMock = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValue(new Response(events, {
@@ -150,17 +172,40 @@ describe('cLIProxyClient', () => {
     expect(request.headers.get('content-type')).toBe('application/json')
     expect(request.headers.has('x-session-id')).toBe(false)
     expect(handlers.onText).toHaveBeenCalledWith('hello')
-    expect(handlers.onThinking.mock.calls).toEqual([['think', 'output-unknown:0'], ['', 'output-unknown:0']])
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['think', 'output-unknown:0'],
+      ['', 'output-unknown:0'],
+    ])
     expect(handlers.onToolCall).toHaveBeenCalledTimes(1)
     expect(handlers.onToolCall).toHaveBeenCalledWith('call-1', 'lookup', { q: 'x' })
     expect(handlers.onUsage).toHaveBeenCalledWith({ input_tokens: 10, output_tokens: 2 })
   })
 
   it.each([
-    { completion: 'content part', partDone: true, itemDone: false, itemId: 'message-1' },
-    { completion: 'message item', partDone: false, itemDone: true, itemId: 'message-1' },
-    { completion: 'both events', partDone: true, itemDone: true, itemId: 'message-1' },
-    { completion: 'output index fallback', partDone: false, itemDone: true, itemId: undefined },
+    {
+      completion: 'content part',
+      partDone: true,
+      itemDone: false,
+      itemId: 'message-1',
+    },
+    {
+      completion: 'message item',
+      partDone: false,
+      itemDone: true,
+      itemId: 'message-1',
+    },
+    {
+      completion: 'both events',
+      partDone: true,
+      itemDone: true,
+      itemId: 'message-1',
+    },
+    {
+      completion: 'output index fallback',
+      partDone: false,
+      itemDone: true,
+      itemId: undefined,
+    },
   ])('renders citation markers once on $completion completion', async ({ partDone, itemDone, itemId }) => {
     const { setJsonValidationErrorReporter } = await import('@src/shared/json')
     const reportValidationError = vi.fn()
@@ -170,13 +215,15 @@ describe('cLIProxyClient', () => {
     const part = {
       type: 'output_text',
       text: `${prefix}${marker} More details.`,
-      annotations: [{
-        type: 'url_citation',
-        start_index: prefix.length,
-        end_index: prefix.length + marker.length,
-        url: 'https://example.com/release',
-        title: 'Release notes',
-      }],
+      annotations: [
+        {
+          type: 'url_citation',
+          start_index: prefix.length,
+          end_index: prefix.length + marker.length,
+          url: 'https://example.com/release',
+          title: 'Release notes',
+        },
+      ],
     }
     const location = { item_id: itemId, output_index: 0, content_index: 0 }
     const body = [
@@ -189,7 +236,11 @@ describe('cLIProxyClient', () => {
         ? event({
             type: 'response.output_item.done',
             output_index: 0,
-            item: { id: itemId, type: 'message', content: [part] },
+            item: {
+              id: itemId,
+              type: 'message',
+              content: [part],
+            },
           })
         : '',
       event({ type: 'response.completed', response: {} }),
@@ -211,13 +262,15 @@ describe('cLIProxyClient', () => {
     const content = ['First', 'Second'].map(title => ({
       type: 'output_text',
       text: marker,
-      annotations: [{
-        type: 'url_citation',
-        start_index: 0,
-        end_index: marker.length,
-        url: `https://example.com/${title.toLowerCase()}`,
-        title,
-      }],
+      annotations: [
+        {
+          type: 'url_citation',
+          start_index: 0,
+          end_index: marker.length,
+          url: `https://example.com/${title.toLowerCase()}`,
+          title,
+        },
+      ],
     }))
     const body = [
       ...content.map((part, contentIndex) => event({
@@ -247,7 +300,12 @@ describe('cLIProxyClient', () => {
     const reportValidationError = vi.fn()
     setJsonValidationErrorReporter(reportValidationError)
     const location = { item_id: 'message-1', output_index: 0, content_index: 0 }
-    const source = (url: string, title: string) => ({ type: 'web_search_result_location', url, title, cited_text: 'x' })
+    const source = (url: string, title: string) => ({
+      type: 'web_search_result_location',
+      url,
+      title,
+      cited_text: 'x',
+    })
     const body = [
       event({ type: 'response.output_text.delta', ...location, delta: 'Node 26 is out.' }),
       event({
@@ -278,8 +336,19 @@ describe('cLIProxyClient', () => {
   it.each([
     ['end of stream', ''],
     ['DONE sentinel', 'data: [DONE]\n\n'],
-    ['completed response', event({ type: 'response.completed', response: {} })],
-    ['output limit', event({ type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' } } })],
+    [
+      'completed response',
+      event({ type: 'response.completed', response: {} }),
+    ],
+    [
+      'output limit',
+      event({
+        type: 'response.incomplete',
+        response: {
+          incomplete_details: { reason: 'max_output_tokens' },
+        },
+      }),
+    ],
   ])('preserves unannotated buffered text on %s', async (_name, ending) => {
     const text = 'Answer. \uE200cite\uE202turn2view2\uE201 More details.'
     const handlers = callbacks()
@@ -294,7 +363,12 @@ describe('cLIProxyClient', () => {
     const handlers = callbacks()
     const body = [
       event({ type: 'response.output_text.delta', delta: text }),
-      event({ type: 'response.failed', response: { error: { message: 'generation failed' } } }),
+      event({
+        type: 'response.failed',
+        response: {
+          error: { message: 'generation failed' },
+        },
+      }),
     ].join('')
 
     await expect(stream(body, handlers)).rejects.toThrow('generation failed')
@@ -343,7 +417,9 @@ describe('cLIProxyClient', () => {
           action: {
             type: 'search',
             queries: ['current release'],
-            sources: [{ type: 'url', url: 'https://example.com/release' }],
+            sources: [
+              { type: 'url', url: 'https://example.com/release' },
+            ],
           },
         },
       }),
@@ -355,20 +431,64 @@ describe('cLIProxyClient', () => {
     await stream(body, handlers)
 
     expect(handlers.onText).toHaveBeenCalledExactlyOnceWith('Version 2 shipped.')
-    expect(handlers.onThinking.mock.calls).toEqual([['Search: current release', 'ws_1'], ['', 'ws_1']])
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['Search: current release', 'ws_1'],
+      ['', 'ws_1'],
+    ])
     expect(handlers.onToolCall).not.toHaveBeenCalled()
   })
 
   it.each([
-    [{ type: 'open_page', url: 'https://example.com/docs' }, 'Open page: https://example.com/docs'],
-    [{ type: 'search', query: ' current release ' }, 'Search: current release'],
-    [{ type: 'search', queries: [' first query ', '', 'second query'] }, 'Search: first query, second query'],
-    [{ type: 'find_in_page', url: 'https://example.com/docs', pattern: 'release' }, 'Find in page: https://example.com/docs, release'],
-    [{ type: 'scroll_page', url: 'https://example.com/docs', lines: 20 }, 'Scroll page: https://example.com/docs, 20'],
-    [{ type: 'inspect-page', options: { section: 'news' } }, 'Inspect page: {"section":"news"}'],
-    [{ type: 'open_page', url: '  ', extra: null }, 'Open page'],
-    [{ type: 'search', queries: [], sources: [{ url: 'https://example.com' }] }, 'Search'],
-    [{ queries: ['legacy query'] }, 'Web Search: legacy query'],
+    [
+      { type: 'open_page', url: 'https://example.com/docs' },
+      'Open page: https://example.com/docs',
+    ],
+    [
+      { type: 'search', query: ' current release ' },
+      'Search: current release',
+    ],
+    [
+      {
+        type: 'search',
+        queries: [' first query ', '', 'second query'],
+      },
+      'Search: first query, second query',
+    ],
+    [
+      { type: 'find_in_page', url: 'https://example.com/docs', pattern: 'release' },
+      'Find in page: https://example.com/docs, release',
+    ],
+    [
+      { type: 'scroll_page', url: 'https://example.com/docs', lines: 20 },
+      'Scroll page: https://example.com/docs, 20',
+    ],
+    [
+      {
+        type: 'inspect-page',
+        options: { section: 'news' },
+      },
+      'Inspect page: {"section":"news"}',
+    ],
+    [
+      { type: 'open_page', url: '  ', extra: null },
+      'Open page',
+    ],
+    [
+      {
+        type: 'search',
+        queries: [],
+        sources: [
+          { url: 'https://example.com' },
+        ],
+      },
+      'Search',
+    ],
+    [
+      {
+        queries: ['legacy query'],
+      },
+      'Web Search: legacy query',
+    ],
     [undefined, 'Web Search'],
     [null, 'Web Search'],
     ['invalid action', 'Web Search'],
@@ -380,7 +500,10 @@ describe('cLIProxyClient', () => {
       item: { type: 'web_search_call', status: 'completed', action },
     }), handlers)
 
-    expect(handlers.onThinking.mock.calls).toEqual([[expected, 'output-unknown'], ['', 'output-unknown']])
+    expect(handlers.onThinking.mock.calls).toEqual([
+      [expected, 'output-unknown'],
+      ['', 'output-unknown'],
+    ])
     expect(handlers.onToolCall).not.toHaveBeenCalled()
   })
 
@@ -434,7 +557,11 @@ describe('cLIProxyClient', () => {
 
     await stream(body, handlers)
 
-    expect(handlers.onThinking.mock.calls).toEqual([['step one ', 'output-unknown:0'], ['step two', 'output-unknown:0'], ['', 'output-unknown:0']])
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['step one ', 'output-unknown:0'],
+      ['step two', 'output-unknown:0'],
+      ['', 'output-unknown:0'],
+    ])
   })
 
   it('streams all eight consecutive Astra summaries as one thinking block before the tool call', async () => {
@@ -454,7 +581,10 @@ describe('cLIProxyClient', () => {
           event({ ...part, type: 'response.reasoning_summary_part.done' }),
         ]
       })),
-      event({ type: 'response.output_item.done', item: { type: 'function_call', id: 'tool_1', name: 'inspect' } }),
+      event({
+        type: 'response.output_item.done',
+        item: { type: 'function_call', id: 'tool_1', name: 'inspect' },
+      }),
       event({ type: 'response.completed' }),
     ].join(''), handlers)
 
@@ -467,20 +597,51 @@ describe('cLIProxyClient', () => {
   })
 
   it('reports every encrypted reasoning item of the response once', async () => {
-    const reasoning = (id: string, encrypted_content?: string) => event({ type: 'response.output_item.done', item: { type: 'reasoning', id, summary: [], encrypted_content } })
+    const reasoning = (id: string, encrypted_content?: string) => event({
+      type: 'response.output_item.done',
+      item: {
+        type: 'reasoning',
+        id,
+        summary: [],
+        encrypted_content,
+      },
+    })
     const handlers = callbacks()
 
     await stream([
       reasoning('rs_1', 'blob-1'),
-      event({ type: 'response.output_item.done', item: { type: 'web_search_call', id: 'ws_1', action: { type: 'search', query: 'x' } } }),
+      event({
+        type: 'response.output_item.done',
+        item: {
+          type: 'web_search_call',
+          id: 'ws_1',
+          action: { type: 'search', query: 'x' },
+        },
+      }),
       reasoning('rs_2', 'blob-2'),
       reasoning('rs_3'),
-      event({ type: 'response.output_item.done', item: { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'inspect' } }),
+      event({
+        type: 'response.output_item.done',
+        item: {
+          type: 'function_call',
+          id: 'fc_1',
+          call_id: 'call_1',
+          name: 'inspect',
+        },
+      }),
       event({ type: 'response.completed' }),
     ].join(''), handlers)
 
-    const item = (id: string, blob: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: blob })
-    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([item('rs_1', 'blob-1'), item('rs_2', 'blob-2')])
+    const item = (id: string, blob: string) => ({
+      type: 'reasoning',
+      id,
+      summary: [],
+      encrypted_content: blob,
+    })
+    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([
+      item('rs_1', 'blob-1'),
+      item('rs_2', 'blob-2'),
+    ])
   })
 
   it('does not emit an empty thinking block for an empty part', async () => {
@@ -527,12 +688,22 @@ describe('cLIProxyClient', () => {
       event({
         type: 'response.output_item.added',
         output_index: 0,
-        item: { type: 'function_call', call_id: 'raw', name: 'raw_tool', arguments: '{bad' },
+        item: {
+          type: 'function_call',
+          call_id: 'raw',
+          name: 'raw_tool',
+          arguments: '{bad',
+        },
       }),
       event({
         type: 'response.output_item.done',
         output_index: 1,
-        item: { type: 'function_call', call_id: 'scalar', name: 'scalar_tool', arguments: '42' },
+        item: {
+          type: 'function_call',
+          call_id: 'scalar',
+          name: 'scalar_tool',
+          arguments: '42',
+        },
       }),
       event({ type: 'response.completed', response: {} }),
     ].join('')
@@ -555,16 +726,30 @@ describe('cLIProxyClient', () => {
       event({
         type: 'response.output_item.added',
         item_id: 'partial-item',
-        item: { type: 'function_call', call_id: 'partial-call', name: 'partial_tool', arguments: '{"value":' },
+        item: {
+          type: 'function_call',
+          call_id: 'partial-call',
+          name: 'partial_tool',
+          arguments: '{"value":',
+        },
       }),
       event({
         type: 'response.output_item.done',
         item_id: 'partial-item',
-        item: { type: 'function_call', status: 'incomplete', call_id: 'partial-call', name: 'partial_tool', arguments: '{"value":' },
+        item: {
+          type: 'function_call',
+          status: 'incomplete',
+          call_id: 'partial-call',
+          name: 'partial_tool',
+          arguments: '{"value":',
+        },
       }),
       event({
         type: 'response.incomplete',
-        response: { incomplete_details: { reason: 'max_output_tokens' }, usage },
+        response: {
+          incomplete_details: { reason: 'max_output_tokens' },
+          usage,
+        },
       }),
     ].join('')
     const handlers = callbacks()
@@ -574,7 +759,10 @@ describe('cLIProxyClient', () => {
       .toBeUndefined()
 
     expect(handlers.onText).toHaveBeenCalledWith('partial answer')
-    expect(handlers.onThinking.mock.calls).toEqual([['final thought', 'output-unknown:0'], ['', 'output-unknown:0']])
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['final thought', 'output-unknown:0'],
+      ['', 'output-unknown:0'],
+    ])
     expect(handlers.onUsage).toHaveBeenCalledWith(usage)
     expect(handlers.onToolCall).not.toHaveBeenCalled()
   })
@@ -585,16 +773,30 @@ describe('cLIProxyClient', () => {
       event({ type: 'response.output_text.delta', delta: 'visible prefix' }),
       event({
         type: 'response.output_item.done',
-        item: { type: 'function_call', status: 'completed', call_id: 'complete-call', name: 'complete_tool', arguments: '{}' },
+        item: {
+          type: 'function_call',
+          status: 'completed',
+          call_id: 'complete-call',
+          name: 'complete_tool',
+          arguments: '{}',
+        },
       }),
       event({
         type: 'response.output_item.added',
         item_id: 'pending-item',
-        item: { type: 'function_call', call_id: 'pending-call', name: 'pending_tool', arguments: '{' },
+        item: {
+          type: 'function_call',
+          call_id: 'pending-call',
+          name: 'pending_tool',
+          arguments: '{',
+        },
       }),
       event({
         type: 'response.incomplete',
-        response: { incomplete_details: { reason: 'content_filter' }, usage },
+        response: {
+          incomplete_details: { reason: 'content_filter' },
+          usage,
+        },
       }),
     ].join('')
     const handlers = callbacks()
@@ -610,7 +812,11 @@ describe('cLIProxyClient', () => {
   })
 
   it.each([
-    ['unknown reason', { reason: 'safety_policy' }, 'incomplete response: safety_policy'],
+    [
+      'unknown reason',
+      { reason: 'safety_policy' },
+      'incomplete response: safety_policy',
+    ],
     ['missing reason', {}, 'incomplete response without a reason'],
   ])('rejects an incomplete response with an %s', async (_name, incompleteDetails, message) => {
     await expect(stream(event({
@@ -632,9 +838,29 @@ describe('cLIProxyClient', () => {
   })
 
   it.each([
-    ['nested error', { type: 'error', error: { message: 'too long' } }, 'too long'],
-    ['failed response', { type: 'response.failed', response: { error: { message: 'generation failed' } } }, 'generation failed'],
-    ['top-level error', { type: 'error', message: 'upstream failed' }, 'upstream failed'],
+    [
+      'nested error',
+      {
+        type: 'error',
+        error: { message: 'too long' },
+      },
+      'too long',
+    ],
+    [
+      'failed response',
+      {
+        type: 'response.failed',
+        response: {
+          error: { message: 'generation failed' },
+        },
+      },
+      'generation failed',
+    ],
+    [
+      'top-level error',
+      { type: 'error', message: 'upstream failed' },
+      'upstream failed',
+    ],
   ])('surfaces the %s message', async (_name, payload, message) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(event(payload))))
     const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')

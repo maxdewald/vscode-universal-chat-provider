@@ -16,7 +16,9 @@ const HEADERS = {
   // Reset eligibility is gated on the Claude Code client version (ineligible_reason: cli_version).
   'User-Agent': 'claude-cli/2.1.280 (external, cli)',
 }
-const ClaimResultSchema = Type.Object({ result: Type.Optional(Type.String()) })
+const ClaimResultSchema = Type.Object({
+  result: Type.Optional(Type.String()),
+})
 
 export interface ClaudeResetOption {
   account: { authIndex: string, label: string }
@@ -66,8 +68,12 @@ export async function listClaudeResets(client: ManagementClient, signal?: AbortS
   const options = await Promise.all(accounts.map(async (account) => {
     try {
       const block = asJsonValue(UsageBodySchema, await client.callAs(account.authIndex, { url: STATUS_URL, header: HEADERS }, signal))?.cedar_ember
-      const status = block == null ? undefined : asValue(StatusSchema, block)
-      return status === undefined ? undefined : toOption(account, status)
+      const status = block == null
+        ? undefined
+        : asValue(StatusSchema, block)
+      return status === undefined
+        ? undefined
+        : toOption(account, status)
     }
     catch {
       return undefined
@@ -112,10 +118,19 @@ function toOption(account: ClaudeResetOption['account'], status: typeof StatusSc
   const expiresAt = parseReset(grant.ends_at)
   return {
     account,
-    credit: { id: grant.id, ...(expiresAt === undefined ? {} : { expiresAt }) },
+    credit: {
+      id: grant.id,
+      ...(expiresAt === undefined
+        ? {}
+        : { expiresAt }),
+    },
     availableCount: grants.reduce((sum, candidate) => sum + candidate.resets_left, 0),
-    ...(blocker === undefined ? {} : { blocker }),
-    ...(blocker === undefined && !atLimit ? { hasRemainingUsage: true } : {}),
+    ...(blocker === undefined
+      ? {}
+      : { blocker }),
+    ...(blocker === undefined && !atLimit
+      ? { hasRemainingUsage: true }
+      : {}),
   }
 }
 

@@ -25,7 +25,10 @@ vi.mock('../../../src/chat/models/catalog', () => ({
 beforeEach(() => {
   resetVSCodeMock()
   clientMocks.discover.mockReset()
-  catalogMocks.fetchCatalog.mockReset().mockResolvedValue({ router: new Map(), modelsDev: new Map() })
+  catalogMocks.fetchCatalog.mockReset().mockResolvedValue({
+    router: new Map(),
+    modelsDev: new Map(),
+  })
 })
 
 describe('model registry', () => {
@@ -104,7 +107,10 @@ describe('model registry', () => {
         owned_by: 'openai',
       }))
 
-    const models = await registry.forceRefresh(false, { added: ['codegate/gpt-5.6-sol'], removed: [] })
+    const models = await registry.forceRefresh(false, {
+      added: ['codegate/gpt-5.6-sol'],
+      removed: [],
+    })
 
     expect(models.map(model => model.proxyModelId)).toContain('codegate/gpt-5.6-sol')
     expect(clientMocks.discover).toHaveBeenCalledTimes(2)
@@ -118,7 +124,10 @@ describe('model registry', () => {
     const changed = vi.fn()
     registry.onDidChange(changed)
 
-    await registry.forceRefresh(false, { added: [], removed: [previous.available[0]!.id] })
+    await registry.forceRefresh(false, {
+      added: [],
+      removed: [previous.available[0]!.id],
+    })
 
     expect(registry.snapshot()).toEqual([])
     expect(changed).toHaveBeenCalledTimes(1)
@@ -129,9 +138,17 @@ describe('model registry', () => {
     const registry = createRegistry('secret')
     const result = discovery()
     const id = result.available[0]!.id
-    clientMocks.discover.mockResolvedValueOnce({ ...result, metadata: [{ slug: id, visibility: 'hide' }] })
+    clientMocks.discover.mockResolvedValueOnce({
+      ...result,
+      metadata: [
+        { slug: id, visibility: 'hide' },
+      ],
+    })
 
-    await expect(registry.forceRefresh(false, { added: [id], removed: [] })).resolves.toEqual([])
+    await expect(registry.forceRefresh(false, {
+      added: [id],
+      removed: [],
+    })).resolves.toEqual([])
     expect(clientMocks.discover).toHaveBeenCalledTimes(1)
   })
 
@@ -164,7 +181,12 @@ describe('model registry', () => {
 
     clientMocks.discover.mockResolvedValue({
       available: ['codex-internal', 'codex-auto-review']
-        .map(id => ({ id, owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 })),
+        .map(id => ({
+          id,
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 20,
+        })),
       metadata: ['codex-internal', 'codex-auto-review']
         .map(slug => ({ slug, visibility: 'hide', supported_in_api: true })),
     })
@@ -181,13 +203,24 @@ describe('model registry', () => {
     catalogMocks.fetchCatalog.mockResolvedValue({
       router: new Map(),
       modelsDev: new Map([
-        ['gpt-5.6-sol', { id: 'gpt-5.6-sol', release_date: '2026-07-09' }],
-        ['gpt-6.1-sol', { id: 'gpt-6.1-sol', release_date: '2026-10-01' }],
+        [
+          'gpt-5.6-sol',
+          { id: 'gpt-5.6-sol', release_date: '2026-07-09' },
+        ],
+        [
+          'gpt-6.1-sol',
+          { id: 'gpt-6.1-sol', release_date: '2026-10-01' },
+        ],
       ]),
     })
     clientMocks.discover.mockResolvedValueOnce({
       available: ['gpt-5.6-sol', 'gpt-6.1-sol']
-        .map(id => ({ id, owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 })),
+        .map(id => ({
+          id,
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 20,
+        })),
       metadata: [],
     })
 
@@ -244,7 +277,9 @@ function createRegistry(
       baseUrl: () => 'http://proxy',
       ...connection,
     },
-    { get: vi.fn(async () => apiKey) } as never,
+    {
+      get: vi.fn(async () => apiKey),
+    } as never,
     vscodeMock.output as never,
     {
       acquireApiKey: vi.fn(async () => apiKey),
@@ -262,12 +297,36 @@ function discovery() {
 function collidingDiscovery() {
   return {
     available: [
-      { id: 'model-a', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 },
-      { id: 'model-b', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 20 },
+      {
+        id: 'model-a',
+        owned_by: 'openai',
+        context_length: 128_000,
+        max_completion_tokens: 20,
+      },
+      {
+        id: 'model-b',
+        owned_by: 'openai',
+        context_length: 128_000,
+        max_completion_tokens: 20,
+      },
     ],
     metadata: [
-      { slug: 'model-a', display_name: 'Model (Low)', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
-      { slug: 'model-b', display_name: 'Model (High)', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+      {
+        slug: 'model-a',
+        display_name: 'Model (Low)',
+        supported_reasoning_levels: [
+          { effort: 'low' },
+          { effort: 'high' },
+        ],
+      },
+      {
+        slug: 'model-b',
+        display_name: 'Model (High)',
+        supported_reasoning_levels: [
+          { effort: 'low' },
+          { effort: 'high' },
+        ],
+      },
     ],
   }
 }

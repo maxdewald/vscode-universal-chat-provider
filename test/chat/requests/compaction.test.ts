@@ -12,7 +12,9 @@ const INLINE_REQUEST = `The conversation has grown too large for the context win
 function systemMessage(text: string): LanguageModelChatRequestMessage {
   return {
     role: 3 as LanguageModelChatMessageRole,
-    content: [new LanguageModelTextPart(text)],
+    content: [
+      new LanguageModelTextPart(text),
+    ],
     name: undefined,
   }
 }
@@ -20,7 +22,9 @@ function systemMessage(text: string): LanguageModelChatRequestMessage {
 function assistantMessage(text: string): LanguageModelChatRequestMessage {
   return {
     role: LanguageModelChatMessageRole.Assistant,
-    content: [new LanguageModelTextPart(text)],
+    content: [
+      new LanguageModelTextPart(text),
+    ],
     name: undefined,
   }
 }
@@ -99,7 +103,9 @@ describe('compaction detection', () => {
   })
 
   it('ignores ordinary requests', () => {
-    expect(detectCompaction([userTextMessage('hello')])).toBeUndefined()
+    expect(detectCompaction([
+      userTextMessage('hello'),
+    ])).toBeUndefined()
     expect(detectCompaction([])).toBeUndefined()
   })
 })
@@ -112,7 +118,9 @@ describe('copilot summarization prompt contract', () => {
       skip()
       return
     }
-    const response = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(10_000) })
+    const response = await fetch(SOURCE_URL, {
+      signal: AbortSignal.timeout(10_000),
+    })
     expect(response.ok).toBe(true)
     const source = await response.text()
 

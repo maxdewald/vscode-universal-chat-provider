@@ -21,7 +21,11 @@ function storeAgyLogin(home: string, email: string): void {
 }
 
 function fakeTerminal(onOpen: (home: string) => void = () => {}): { dispose: Mock, exitStatus: { code: number } | undefined } {
-  const terminal = { show: vi.fn(), dispose: vi.fn(), exitStatus: undefined as { code: number } | undefined }
+  const terminal = {
+    show: vi.fn(),
+    dispose: vi.fn(),
+    exitStatus: undefined as { code: number } | undefined,
+  }
   createTerminal.mockImplementation((options) => {
     onOpen(options.cwd)
     return terminal
@@ -50,11 +54,19 @@ describe('antigravity accounts', () => {
       deleteAuthFile: vi.fn<ManagementClient['deleteAuthFile']>().mockResolvedValue(),
     }
     onAccountsChanged = vi.fn(async () => {})
-    accounts = new AntigravityAccounts({ managed: () => ({ root, authDir }), onAccountsChanged, output: createOutputChannelMock() as never })
+    accounts = new AntigravityAccounts({
+      managed: () => ({ root, authDir }),
+      onAccountsChanged,
+      output: createOutputChannelMock() as never,
+    })
   })
 
   it('adds accounts only to the managed server', async () => {
-    const external = new AntigravityAccounts({ managed: () => undefined, onAccountsChanged, output: createOutputChannelMock() as never })
+    const external = new AntigravityAccounts({
+      managed: () => undefined,
+      onAccountsChanged,
+      output: createOutputChannelMock() as never,
+    })
 
     expect(await external.signIn(client as never)).toBeUndefined()
 
@@ -83,13 +95,21 @@ describe('antigravity accounts', () => {
   })
 
   it.each([
-    ['agy exits without signing in', () => {
-      fakeTerminal().exitStatus = { code: 1 }
-    }],
-    ['the user cancels before agy finishes', () => {
-      fakeTerminal(home => storeAgyLogin(home, 'me@example.com'))
-      window.withProgress.mockImplementation(async (_options, task) => task({ report: vi.fn() }, { isCancellationRequested: true }))
-    }],
+    [
+      'agy exits without signing in',
+      () => {
+        fakeTerminal().exitStatus = { code: 1 }
+      },
+    ],
+    [
+      'the user cancels before agy finishes',
+      () => {
+        fakeTerminal(home => storeAgyLogin(home, 'me@example.com'))
+        window.withProgress.mockImplementation(async (_options, task) => task({
+          report: vi.fn(),
+        }, { isCancellationRequested: true }))
+      },
+    ],
   ])('discards the new home when %s', async (_case, setup) => {
     setup()
 
@@ -131,10 +151,17 @@ describe('antigravity accounts', () => {
     await writeFile(join(authDir, 'agy.json'), JSON.stringify({ type: 'agy', home }))
 
     await accounts.removeAccount(client as never, 'agy.json')
-    await new AntigravityAccounts({ managed: () => undefined, onAccountsChanged, output: createOutputChannelMock() as never })
+    await new AntigravityAccounts({
+      managed: () => undefined,
+      onAccountsChanged,
+      output: createOutputChannelMock() as never,
+    })
       .removeAccount(client as never, 'external.json')
 
-    expect(client.deleteAuthFile.mock.calls).toEqual([['agy.json'], ['external.json']])
+    expect(client.deleteAuthFile.mock.calls).toEqual([
+      ['agy.json'],
+      ['external.json'],
+    ])
     await expect(stat(home)).rejects.toThrow()
   })
 
@@ -158,13 +185,18 @@ describe('antigravity accounts', () => {
         'Remove and Sign In Again',
         'Later',
       )
-      expect(client.deleteAuthFile.mock.calls).toEqual([['a.json'], ['b.json']])
+      expect(client.deleteAuthFile.mock.calls).toEqual([
+        ['a.json'],
+        ['b.json'],
+      ])
       expect(onAccountsChanged).toHaveBeenCalledOnce()
       expect(signInAgain).toHaveBeenCalledOnce()
     })
 
     it('keeps the old account when the user picks Later', async () => {
-      client.listAuthFilesRaw.mockResolvedValue([{ name: 'a.json', provider: 'antigravity' }])
+      client.listAuthFilesRaw.mockResolvedValue([
+        { name: 'a.json', provider: 'antigravity' },
+      ])
       window.showWarningMessage.mockResolvedValue('Later')
 
       await accounts.maybeWarnLegacy(client as never, signInAgain)
@@ -175,7 +207,9 @@ describe('antigravity accounts', () => {
     })
 
     it('does not sign in again when the old accounts cannot be removed', async () => {
-      client.listAuthFilesRaw.mockResolvedValue([{ name: 'a.json', provider: 'antigravity' }])
+      client.listAuthFilesRaw.mockResolvedValue([
+        { name: 'a.json', provider: 'antigravity' },
+      ])
       client.deleteAuthFile.mockRejectedValue(new Error('locked'))
       window.showWarningMessage.mockResolvedValue('Remove and Sign In Again')
 
@@ -197,14 +231,21 @@ describe('antigravity accounts', () => {
   describe('startup models', () => {
     it('waits until an agy account serves models', async () => {
       vi.useFakeTimers()
-      client.listAuthFilesRaw.mockResolvedValue([{ name: 'agy.json', type: 'agy' }, { name: 'codex.json', provider: 'codex' }, { type: 'agy' }])
+      client.listAuthFilesRaw.mockResolvedValue([
+        { name: 'agy.json', type: 'agy' },
+        { name: 'codex.json', provider: 'codex' },
+        { type: 'agy' },
+      ])
       client.listAuthFileModels.mockResolvedValueOnce([]).mockResolvedValue(['gemini-3.1-pro'])
 
       const ready = waitForStartupModels(client as never)
       await vi.advanceTimersByTimeAsync(500)
 
       expect(await ready).toBe(true)
-      expect(client.listAuthFileModels.mock.calls).toEqual([['agy.json'], ['agy.json']])
+      expect(client.listAuthFileModels.mock.calls).toEqual([
+        ['agy.json'],
+        ['agy.json'],
+      ])
     })
 
     it('reports no models when the accounts cannot be listed', async () => {

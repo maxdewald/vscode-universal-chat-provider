@@ -22,13 +22,17 @@ describe('managed server lifecycle', () => {
   let root: string
   let paths: ManagedPaths
   let healthy: boolean
-  const output = { appendLine: vi.fn() }
+  const output = {
+    appendLine: vi.fn(),
+  }
 
   beforeEach(async () => {
     root = await makeTempDirectory('ucp-server-')
     paths = managedPaths(root)
     healthy = false
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: healthy ? 200 : 503 })))
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, {
+      status: healthy ? 200 : 503,
+    })))
   })
 
   it('starts the binary once, logs process errors, and restarts it after an unexpected exit', async () => {
@@ -38,7 +42,10 @@ describe('managed server lifecycle', () => {
     const server = createServer({ onUnexpectedExit, writeConfig })
     const child = runningChild()
 
-    await Promise.all([server.ensureRunning(), server.ensureRunning()])
+    await Promise.all([
+      server.ensureRunning(),
+      server.ensureRunning(),
+    ])
     await server.ensureRunning()
 
     const port = writeConfig.mock.calls[0]![0] as number
@@ -72,7 +79,11 @@ describe('managed server lifecycle', () => {
     spawn.mockImplementationOnce(() => {
       vi.useFakeTimers()
       resolve()
-      return Object.assign(new EventEmitter(), { pid: 4243, exitCode: null, unref: vi.fn() })
+      return Object.assign(new EventEmitter(), {
+        pid: 4243,
+        exitCode: null,
+        unref: vi.fn(),
+      })
     })
     const server = createServer()
 
@@ -103,7 +114,9 @@ describe('managed server lifecycle', () => {
     healthy = true
     await installBinary()
     runningChild()
-    const server = createServer({ inspectServer: async () => false })
+    const server = createServer({
+      inspectServer: async () => false,
+    })
 
     await server.ensureRunning()
 
@@ -130,7 +143,10 @@ describe('managed server lifecycle', () => {
     expect(spawn).not.toHaveBeenCalled()
     expect(server.baseUrl()).toBe('http://127.0.0.1:9000')
     expect(server.installedVersion()).toBe('8.0.5')
-    expect(writeConfig.mock.calls).toEqual([[9000], [9000]])
+    expect(writeConfig.mock.calls).toEqual([
+      [9000],
+      [9000],
+    ])
 
     await server.stop()
 
@@ -220,7 +236,9 @@ describe('managed server lifecycle', () => {
 
   it('retries a restart twice before succeeding', async () => {
     const appendLine = vi.fn()
-    const server = createServer({ output: { appendLine } as unknown as OutputChannel })
+    const server = createServer({
+      output: { appendLine } as unknown as OutputChannel,
+    })
     const start = vi.fn()
       .mockRejectedValueOnce(new Error('first failure'))
       .mockRejectedValueOnce(new Error('second failure'))

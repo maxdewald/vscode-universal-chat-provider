@@ -37,7 +37,11 @@ describe('pinAccountsToProviders', () => {
   })
 
   it('leaves Antigravity CLI accounts unprefixed so their plugin can serve them', async () => {
-    const { client: management, setPrefix } = client([{ name: 'agy.json', type: 'agy' }], { 'agy.json': ['gemini-3.8-flash'] })
+    const { client: management, setPrefix } = client([
+      { name: 'agy.json', type: 'agy' },
+    ], {
+      'agy.json': ['gemini-3.8-flash'],
+    })
 
     await pinAccountsToProviders(management, vi.fn())
 
@@ -46,8 +50,12 @@ describe('pinAccountsToProviders', () => {
 
   it('keeps a prefix the user already chose', async () => {
     const { client: management, setPrefix } = client(
-      [{ name: 'team.json', provider: 'claude' }],
-      { 'team.json': ['team/claude-opus-5'] },
+      [
+        { name: 'team.json', provider: 'claude' },
+      ],
+      {
+        'team.json': ['team/claude-opus-5'],
+      },
     )
 
     await pinAccountsToProviders(management, vi.fn())
@@ -62,8 +70,14 @@ describe('pinAccountsToProviders', () => {
     })
     const log = vi.fn()
     const { client: management } = client(
-      [{ name: 'a.json', provider: 'claude' }, { name: 'b.json', provider: 'codex' }],
-      { 'a.json': ['claude-opus-5'], 'b.json': ['gpt-5.5'] },
+      [
+        { name: 'a.json', provider: 'claude' },
+        { name: 'b.json', provider: 'codex' },
+      ],
+      {
+        'a.json': ['claude-opus-5'],
+        'b.json': ['gpt-5.5'],
+      },
       setPrefix,
     )
 
