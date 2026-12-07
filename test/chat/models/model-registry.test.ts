@@ -56,6 +56,22 @@ describe('model registry', () => {
     expect(changes).toHaveBeenCalledTimes(1)
   })
 
+  it('asks the proxy for models without waiting for the catalog download', async () => {
+    const registry = createRegistry('secret')
+    const catalog = Promise.withResolvers()
+    catalogMocks.fetchCatalog.mockReturnValueOnce(catalog.promise)
+    clientMocks.discover.mockResolvedValueOnce(discovery())
+
+    const refresh = registry.refresh(false)
+    await vi.waitFor(() => expect(clientMocks.discover).toHaveBeenCalledTimes(1))
+    catalog.resolve({
+      router: new Map(),
+      modelsDev: new Map(),
+    })
+
+    await expect(refresh).resolves.toHaveLength(1)
+  })
+
   it('runs one follow-up when forced refreshes arrive during discovery', async () => {
     const registry = createRegistry('secret')
     const firstDiscovery = deferredDiscovery()
