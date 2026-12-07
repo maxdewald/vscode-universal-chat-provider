@@ -117,44 +117,32 @@ jobs:
       group: release-main
       cancel-in-progress: false
     permissions:
+      actions: write
       contents: write
       issues: write
       pull-requests: write
       id-token: write
     outputs:
-      created: ${{ steps.release.outputs.release_created || steps.recover.outputs.created }}
-      tag: ${{ steps.release.outputs.tag_name || steps.recover.outputs.tag }}
-      sha: ${{ steps.release.outputs.sha || steps.recover.outputs.sha }}
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
 
     steps:
       - name: Run release-please
         id: release
-        continue-on-error: true
         uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # release-please can fail after it has already tagged this commit (e.g. a GitHub
-      # API error on its follow-up PR comment); still publish the tag it created.
-      - name: Recover release created by a failed release-please run
-        id: recover
-        if: ${{ steps.release.outcome == 'failure' }}
+      # release-please can fail after creating the release (e.g. on its PR comment)
+      - name: Publish the release created before release-please failed
+        if: ${{ failure() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | jq -r .version)
-          tag="v$version"
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" -q .sha)" != "$GITHUB_SHA" ]; then
-            echo "::error::release-please failed and $tag is not on $GITHUB_SHA"
-            exit 1
-          fi
-          echo "::warning::release-please failed after creating $tag; publishing it anyway"
-          {
-            echo "created=true"
-            echo "tag=$tag"
-            echo "sha=$GITHUB_SHA"
-          } >> "$GITHUB_OUTPUT"
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" -q ".[] | select(.target_commitish == \"$GITHUB_SHA\") | .tag_name")
+          [ -z "$tag" ] || gh workflow run publish.yml -R "$GITHUB_REPOSITORY" -f tag="$tag"
 
   publish:
     needs: release
