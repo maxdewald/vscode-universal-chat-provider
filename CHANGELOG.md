@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.2...v1.16.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** replay Agent Host reasoning before its tool call on later turns ([#296](https://github.com/maxdewald/vscode-universal-chat-provider/issues/296)) ([be79d77](https://github.com/maxdewald/vscode-universal-chat-provider/commit/be79d7757cfe0df167fef7c4dae063ef4b3576d6))
+
 ## [1.16.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.1...v1.16.2) (2026-12-07)
 
 
