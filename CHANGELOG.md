@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.1...v1.16.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** keep reasoning across turns without cutting Agent Host history ([#294](https://github.com/maxdewald/vscode-universal-chat-provider/issues/294)) ([bb0d984](https://github.com/maxdewald/vscode-universal-chat-provider/commit/bb0d9843a9e1c714eb49e215d17b43097d0aef47))
+
 ## [1.16.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.0...v1.16.1) (2026-12-07)
 
 
