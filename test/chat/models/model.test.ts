@@ -18,8 +18,21 @@ describe('model mapping', () => {
     ['muse-spark-1.3', 'meta', 'Muse Spark 1.3'],
   ])('keeps %s using proxy metadata without external catalogs', (id, owner, name) => {
     const models = mapProxyModels(
-      [{ id, owned_by: owner, context_length: 128_000, max_completion_tokens: 8192 }],
-      [{ slug: id, display_name: name, input_modalities: ['text', 'image'] }],
+      [
+        {
+          id,
+          owned_by: owner,
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+      ],
+      [
+        {
+          slug: id,
+          display_name: name,
+          input_modalities: ['text', 'image'],
+        },
+      ],
       new Map(),
       {},
     )
@@ -37,29 +50,61 @@ describe('model mapping', () => {
 
   it('keeps one Antigravity CLI model per base model with an effort picker', () => {
     const owned_by = 'google-antigravity-cli'
-    const catalog = new Map([['gemini-3.8-flash', {
-      id: 'gemini-3.8-flash',
-      display_name: 'Gemini 3.8 Flash',
-      context_length: 1_048_576,
-      max_completion_tokens: 65_536,
-      thinking: { levels: ['low', 'medium', 'high'] },
-    }]])
+    const catalog = new Map([
+      [
+        'gemini-3.8-flash',
+        {
+          id: 'gemini-3.8-flash',
+          display_name: 'Gemini 3.8 Flash',
+          context_length: 1_048_576,
+          max_completion_tokens: 65_536,
+          thinking: {
+            levels: ['low', 'medium', 'high'],
+          },
+        },
+      ],
+    ])
     const models = mapProxyModels(
-      ['agy/default', 'gemini-3.8-flash', 'gemini-3.8-flash-high', 'gemini-3.8-flash-low'].map(id => ({ id, owned_by })),
+      [
+        'agy/default',
+        'gemini-3.8-flash',
+        'gemini-3.8-flash-high',
+        'gemini-3.8-flash-low',
+      ].map(id => ({ id, owned_by })),
       [],
       catalog,
       {},
     )
 
     expect(models).toHaveLength(1)
-    expect(models[0]).toMatchObject({ proxyModelId: 'gemini-3.8-flash', detail: 'Antigravity', reasoningLevels: ['low', 'medium', 'high'] })
+    expect(models[0]).toMatchObject({
+      proxyModelId: 'gemini-3.8-flash',
+      detail: 'Antigravity',
+      reasoningLevels: ['low', 'medium', 'high'],
+    })
   })
 
   it('names discovered agy/ models without duplicates or raw IDs', () => {
     const owned_by = 'google-antigravity-cli'
     const catalog = new Map([
-      ['gemini-3.8-flash', { id: 'gemini-3.8-flash', display_name: 'Gemini 3.8 Flash', context_length: 1_048_576, max_completion_tokens: 65_536 }],
-      ['gemini-4-hydrogen', { id: 'gemini-4-hydrogen', display_name: 'Gemini 4 Hydrogen', context_length: 1_048_576, max_completion_tokens: 65_536 }],
+      [
+        'gemini-3.8-flash',
+        {
+          id: 'gemini-3.8-flash',
+          display_name: 'Gemini 3.8 Flash',
+          context_length: 1_048_576,
+          max_completion_tokens: 65_536,
+        },
+      ],
+      [
+        'gemini-4-hydrogen',
+        {
+          id: 'gemini-4-hydrogen',
+          display_name: 'Gemini 4 Hydrogen',
+          context_length: 1_048_576,
+          max_completion_tokens: 65_536,
+        },
+      ],
     ])
     const ids = [
       'agy/default',
@@ -72,13 +117,21 @@ describe('model mapping', () => {
       'agy/gemini-4-hydrogen-xhigh',
       'agy/gemini-4-hydrogen-max',
     ]
-    const levels = ['low', 'medium', 'high', 'xhigh', 'max'].map(effort => ({ effort }))
+    const levels = [
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ].map(effort => ({ effort }))
     const collisions: string[] = []
     const models = mapProxyModels(
       ids.map(id => ({ id, owned_by })),
       ids.map(slug => ({ slug, supported_reasoning_levels: levels })),
       catalog,
-      { onCollision: message => collisions.push(message) },
+      {
+        onCollision: message => collisions.push(message),
+      },
     )
 
     expect(collisions).toEqual([])
@@ -86,29 +139,52 @@ describe('model mapping', () => {
       ['agy/gemini-3.8-flash', 'Gemini 3.8 Flash'],
       ['agy/gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
     ])
-    expect(models[1]!.reasoningLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(models[1]!.reasoningLevels).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ])
   })
 
   it('uses models.dev exclusively for OpenAI-compatible models', () => {
     const [model] = mapModels(
-      [{ id: 'opencode.ai/deepseek-v4-flash', owned_by: 'opencode.ai', context_length: 272_000 }],
-      [{ slug: 'opencode.ai/deepseek-v4-flash', input_modalities: ['text', 'image'] }],
+      [
+        { id: 'opencode.ai/deepseek-v4-flash', owned_by: 'opencode.ai', context_length: 272_000 },
+      ],
+      [
+        {
+          slug: 'opencode.ai/deepseek-v4-flash',
+          input_modalities: ['text', 'image'],
+        },
+      ],
       {
-        router: new Map([['deepseek-v4-flash', {
-          id: 'deepseek-v4-flash',
-          display_name: 'Router DeepSeek',
-          context_length: 272_000,
-          max_completion_tokens: 16_000,
-          supportedInputModalities: ['text', 'image'],
-        }]]),
-        modelsDev: new Map([['opencode.ai/deepseek-v4-flash', {
-          id: 'deepseek-v4-flash',
-          display_name: 'DeepSeek V4 Flash (New)',
-          context_length: 616_000,
-          max_completion_tokens: 384_000,
-          supportedInputModalities: ['text'],
-          supported_parameters: ['tools'],
-        }]]),
+        router: new Map([
+          [
+            'deepseek-v4-flash',
+            {
+              id: 'deepseek-v4-flash',
+              display_name: 'Router DeepSeek',
+              context_length: 272_000,
+              max_completion_tokens: 16_000,
+              supportedInputModalities: ['text', 'image'],
+            },
+          ],
+        ]),
+        modelsDev: new Map([
+          [
+            'opencode.ai/deepseek-v4-flash',
+            {
+              id: 'deepseek-v4-flash',
+              display_name: 'DeepSeek V4 Flash (New)',
+              context_length: 616_000,
+              max_completion_tokens: 384_000,
+              supportedInputModalities: ['text'],
+              supported_parameters: ['tools'],
+            },
+          ],
+        ]),
       },
       {},
     )
@@ -123,18 +199,41 @@ describe('model mapping', () => {
 
   it('ignores models.dev for OAuth models', () => {
     const [model] = mapModels(
-      [{ id: 'gpt-5.4', owned_by: 'openai', context_length: 272_000, max_completion_tokens: 128_000 }],
-      [{ slug: 'gpt-5.4', display_name: 'CLIProxy GPT', input_modalities: ['text', 'image'] }],
-      {
-        router: new Map([['gpt-5.4', { id: 'gpt-5.4', display_name: 'Router GPT' }]]),
-        modelsDev: new Map([['gpt-5.4', {
+      [
+        {
           id: 'gpt-5.4',
-          display_name: 'models.dev GPT',
-          context_length: 1,
-          max_completion_tokens: 1,
-          supportedInputModalities: ['text'],
-          supported_parameters: [],
-        }]]),
+          owned_by: 'openai',
+          context_length: 272_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        {
+          slug: 'gpt-5.4',
+          display_name: 'CLIProxy GPT',
+          input_modalities: ['text', 'image'],
+        },
+      ],
+      {
+        router: new Map([
+          [
+            'gpt-5.4',
+            { id: 'gpt-5.4', display_name: 'Router GPT' },
+          ],
+        ]),
+        modelsDev: new Map([
+          [
+            'gpt-5.4',
+            {
+              id: 'gpt-5.4',
+              display_name: 'models.dev GPT',
+              context_length: 1,
+              max_completion_tokens: 1,
+              supportedInputModalities: ['text'],
+              supported_parameters: [],
+            },
+          ],
+        ]),
       },
       {},
     )
@@ -149,28 +248,37 @@ describe('model mapping', () => {
 
   it('creates one entry with a reasoning-effort selector', () => {
     const models = mapProxyModels(
-      [{ id: 'gpt-5.4', owned_by: 'openai' }],
-      [{
-        slug: 'gpt-5.4',
-        display_name: 'GPT-5.4',
-        context_window: 272_000,
-        max_context_window: 921_000,
-        supported_reasoning_levels: [
-          { effort: 'low' },
-          { effort: 'medium' },
-          { effort: 'high' },
-          { effort: 'xhigh' },
-          { effort: 'max' },
-          { effort: 'ultra' },
+      [
+        { id: 'gpt-5.4', owned_by: 'openai' },
+      ],
+      [
+        {
+          slug: 'gpt-5.4',
+          display_name: 'GPT-5.4',
+          context_window: 272_000,
+          max_context_window: 921_000,
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+            { effort: 'high' },
+            { effort: 'xhigh' },
+            { effort: 'max' },
+            { effort: 'ultra' },
+          ],
+          default_reasoning_level: 'medium',
+          input_modalities: ['text', 'image'],
+        },
+      ],
+      new Map([
+        [
+          'gpt-5.4',
+          {
+            id: 'gpt-5.4',
+            max_completion_tokens: 128_000,
+            supported_parameters: ['tools'],
+          },
         ],
-        default_reasoning_level: 'medium',
-        input_modalities: ['text', 'image'],
-      }],
-      new Map([['gpt-5.4', {
-        id: 'gpt-5.4',
-        max_completion_tokens: 128_000,
-        supported_parameters: ['tools'],
-      }]]),
+      ]),
       {},
     )
 
@@ -183,7 +291,14 @@ describe('model mapping', () => {
       maxInputTokens: 921_000,
       maxOutputTokens: 128_000,
       capabilities: { imageInput: true, toolCalling: true },
-      reasoningLevels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+      reasoningLevels: [
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+        'ultra',
+      ],
       reasoningEffort: 'medium',
     })
     expect(models[0]?.configurationSchema).toEqual({
@@ -198,8 +313,22 @@ describe('model mapping', () => {
         },
         reasoningEffort: {
           type: 'string',
-          enum: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
-          enumItemLabels: ['Low', 'Medium', 'High', 'Extra High', 'Max', 'Ultra'],
+          enum: [
+            'low',
+            'medium',
+            'high',
+            'xhigh',
+            'max',
+            'ultra',
+          ],
+          enumItemLabels: [
+            'Low',
+            'Medium',
+            'High',
+            'Extra High',
+            'Max',
+            'Ultra',
+          ],
           default: 'medium',
           description: 'Thinking Effort',
           group: 'navigation',
@@ -210,13 +339,26 @@ describe('model mapping', () => {
 
   it('honors the proxy default reasoning level when it names an offered level', () => {
     const [model] = mapProxyModels(
-      [{ id: 'gpt-5.4', owned_by: 'openai', context_length: 400_000, max_completion_tokens: 128_000 }],
-      [{
-        slug: 'gpt-5.4',
-        display_name: 'GPT-5.4',
-        default_reasoning_level: 'low',
-        supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }],
-      }],
+      [
+        {
+          id: 'gpt-5.4',
+          owned_by: 'openai',
+          context_length: 400_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        {
+          slug: 'gpt-5.4',
+          display_name: 'GPT-5.4',
+          default_reasoning_level: 'low',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+            { effort: 'high' },
+          ],
+        },
+      ],
       new Map(),
       {},
     )
@@ -228,14 +370,35 @@ describe('model mapping', () => {
   it('keeps every provider model while filtering media-only endpoints', () => {
     const models = mapProxyModels(
       [
-        { id: 'claude-sonnet', owned_by: 'anthropic', context_length: 200_000, max_completion_tokens: 8192 },
-        { id: 'grok-code', owned_by: 'xai', context_length: 256_000, max_completion_tokens: 8192 },
-        { id: 'image-generation', owned_by: 'openai', context_length: 4096, max_completion_tokens: 8192 },
+        {
+          id: 'claude-sonnet',
+          owned_by: 'anthropic',
+          context_length: 200_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'grok-code',
+          owned_by: 'xai',
+          context_length: 256_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'image-generation',
+          owned_by: 'openai',
+          context_length: 4096,
+          max_completion_tokens: 8192,
+        },
       ],
       [],
       new Map([
-        ['mai', { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 }],
-        ['mystery', { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 }],
+        [
+          'mai',
+          { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
+        [
+          'mystery',
+          { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
       ]),
       {},
     )
@@ -246,29 +409,52 @@ describe('model mapping', () => {
   it('skips unsupported models that have no proxy or catalog limits', () => {
     const skipped: { id: string, reason: string }[] = []
     const models = mapProxyModels(
-      [{ id: 'vendor/unknown-model', owned_by: 'openrouter.ai' }],
+      [
+        { id: 'vendor/unknown-model', owned_by: 'openrouter.ai' },
+      ],
       [],
       new Map(),
-      { onSkipped: (id, reason) => skipped.push({ id, reason }) },
+      {
+        onSkipped: (id, reason) => skipped.push({ id, reason }),
+      },
     )
 
     expect(models).toEqual([])
-    expect(skipped).toEqual([{
-      id: 'vendor/unknown-model',
-      reason: 'model is not supported: models.dev metadata is unavailable',
-    }])
+    expect(skipped).toEqual([
+      {
+        id: 'vendor/unknown-model',
+        reason: 'model is not supported: models.dev metadata is unavailable',
+      },
+    ])
   })
 
   it('adds an advertised Fast variant while preserving canonical model identity', () => {
     const models = mapProxyModels(
-      [{ id: 'gpt-5.6-sol', owned_by: 'openai', context_length: 372_000, max_completion_tokens: 128_000 }],
-      [{
-        slug: 'gpt-5.6-sol',
-        display_name: 'GPT-5.6 Sol',
-        supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
-        default_reasoning_level: 'low',
-      }],
-      new Map([['gpt-5.6-sol', { id: 'gpt-5.6-sol', fastCostMultiplier: 2 }]]),
+      [
+        {
+          id: 'gpt-5.6-sol',
+          owned_by: 'openai',
+          context_length: 372_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        {
+          slug: 'gpt-5.6-sol',
+          display_name: 'GPT-5.6 Sol',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'high' },
+          ],
+          default_reasoning_level: 'low',
+        },
+      ],
+      new Map([
+        [
+          'gpt-5.6-sol',
+          { id: 'gpt-5.6-sol', fastCostMultiplier: 2 },
+        ],
+      ]),
       {},
     )
 
@@ -304,9 +490,23 @@ describe('model mapping', () => {
 
   it('adds a Fast variant for Claude models, which advertise no service tier', () => {
     const models = mapProxyModels(
-      [{ id: 'claude-opus-5', owned_by: 'anthropic', context_length: 1_000_000, max_completion_tokens: 128_000 }],
-      [{ slug: 'claude-opus-5', display_name: 'Claude Opus 5' }],
-      new Map([['claude-opus-5', { id: 'claude-opus-5', fastCostMultiplier: 2 }]]),
+      [
+        {
+          id: 'claude-opus-5',
+          owned_by: 'anthropic',
+          context_length: 1_000_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        { slug: 'claude-opus-5', display_name: 'Claude Opus 5' },
+      ],
+      new Map([
+        [
+          'claude-opus-5',
+          { id: 'claude-opus-5', fastCostMultiplier: 2 },
+        ],
+      ]),
       {},
     )
 
@@ -319,15 +519,37 @@ describe('model mapping', () => {
   it('keeps only the newest release of each model line when latestOnly is set', () => {
     const skipped: string[] = []
     const models = mapProxyModels(
-      ['gpt-5.6-sol', 'gpt-6.1-sol', 'gpt-5.6-terra', 'gpt-6-luna']
-        .map(id => ({ id, owned_by: 'openai', context_length: 272_000, max_completion_tokens: 128_000 })),
+      [
+        'gpt-5.6-sol',
+        'gpt-6.1-sol',
+        'gpt-5.6-terra',
+        'gpt-6-luna',
+      ]
+        .map(id => ({
+          id,
+          owned_by: 'openai',
+          context_length: 272_000,
+          max_completion_tokens: 128_000,
+        })),
       [],
       new Map([
-        ['gpt-5.6-sol', { id: 'gpt-5.6-sol', release_date: '2026-07-09' }],
-        ['gpt-6.1-sol', { id: 'gpt-6.1-sol', release_date: '2026-10-01' }],
-        ['gpt-5.6-terra', { id: 'gpt-5.6-terra', release_date: '2026-07-09' }],
+        [
+          'gpt-5.6-sol',
+          { id: 'gpt-5.6-sol', release_date: '2026-07-09' },
+        ],
+        [
+          'gpt-6.1-sol',
+          { id: 'gpt-6.1-sol', release_date: '2026-10-01' },
+        ],
+        [
+          'gpt-5.6-terra',
+          { id: 'gpt-5.6-terra', release_date: '2026-07-09' },
+        ],
       ]),
-      { latestOnly: true, onSkipped: id => skipped.push(id) },
+      {
+        latestOnly: true,
+        onSkipped: id => skipped.push(id),
+      },
     )
 
     expect(models.map(model => model.id).sort()).toEqual(['gpt-5.6-terra', 'gpt-6-luna', 'gpt-6.1-sol'])
@@ -336,8 +558,17 @@ describe('model mapping', () => {
 
   it('does not add a Fast variant when no fast mode is advertised', () => {
     const models = mapProxyModels(
-      [{ id: 'gpt-5.4-mini', owned_by: 'openai', context_length: 272_000, max_completion_tokens: 128_000 }],
-      [{ slug: 'gpt-5.4-mini' }],
+      [
+        {
+          id: 'gpt-5.4-mini',
+          owned_by: 'openai',
+          context_length: 272_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        { slug: 'gpt-5.4-mini' },
+      ],
       new Map(),
       {},
     )
@@ -346,21 +577,76 @@ describe('model mapping', () => {
   })
 
   it.each([
-    ['supported OpenAI route', 'openai', true, 'text_and_image', true],
-    ['text-only OpenAI route', 'openai', true, 'text', true],
-    ['supported Anthropic route', 'anthropic', true, 'text_and_image', true],
-    ['disabled upstream', 'openai', false, 'text_and_image', false],
-    ['missing support flag', 'openai', undefined, 'text_and_image', false],
-    ['missing tool type', 'openai', true, undefined, false],
-    ['unknown tool type', 'openai', true, 'future_search', false],
+    [
+      'supported OpenAI route',
+      'openai',
+      true,
+      'text_and_image',
+      true,
+    ],
+    [
+      'text-only OpenAI route',
+      'openai',
+      true,
+      'text',
+      true,
+    ],
+    [
+      'supported Anthropic route',
+      'anthropic',
+      true,
+      'text_and_image',
+      true,
+    ],
+    [
+      'disabled upstream',
+      'openai',
+      false,
+      'text_and_image',
+      false,
+    ],
+    [
+      'missing support flag',
+      'openai',
+      undefined,
+      'text_and_image',
+      false,
+    ],
+    [
+      'missing tool type',
+      'openai',
+      true,
+      undefined,
+      false,
+    ],
+    [
+      'unknown tool type',
+      'openai',
+      true,
+      'future_search',
+      false,
+    ],
   ] as const)('maps hosted search capability for %s', (_name, owner, supportsSearchTool, webSearchToolType, expected) => {
     const [model] = mapProxyModels(
-      [{ id: 'search-model', owned_by: owner, context_length: 128_000, max_completion_tokens: 8192 }],
-      [{
-        slug: 'search-model',
-        ...(supportsSearchTool === undefined ? {} : { supports_search_tool: supportsSearchTool }),
-        ...(webSearchToolType === undefined ? {} : { web_search_tool_type: webSearchToolType }),
-      }],
+      [
+        {
+          id: 'search-model',
+          owned_by: owner,
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+      ],
+      [
+        {
+          slug: 'search-model',
+          ...(supportsSearchTool === undefined
+            ? {}
+            : { supports_search_tool: supportsSearchTool }),
+          ...(webSearchToolType === undefined
+            ? {}
+            : { web_search_tool_type: webSearchToolType }),
+        },
+      ],
       new Map(),
       {},
     )
@@ -370,31 +656,72 @@ describe('model mapping', () => {
 
   it('advertises exact model identities independently of provider categories', () => {
     const entries = [
-      { id: 'gpt-5.6-sol', owned_by: 'openai', context_length: 372_000, max_completion_tokens: 128_000 },
-      { id: 'claude-fable-5', owned_by: 'anthropic', context_length: 1_000_000, max_completion_tokens: 128_000 },
-      { id: 'gemini-3.5-flash', owned_by: 'google', context_length: 1_048_576, max_completion_tokens: 65_536 },
-      { id: 'grok-code-fast-1', owned_by: 'xai', context_length: 256_000, max_completion_tokens: 65_536 },
-      { id: 'claude-opus-4-6-thinking', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 },
-      { id: 'vendor/model', owned_by: 'custom-proxy', context_length: 128_000, max_completion_tokens: 8192 },
+      {
+        id: 'gpt-5.6-sol',
+        owned_by: 'openai',
+        context_length: 372_000,
+        max_completion_tokens: 128_000,
+      },
+      {
+        id: 'claude-fable-5',
+        owned_by: 'anthropic',
+        context_length: 1_000_000,
+        max_completion_tokens: 128_000,
+      },
+      {
+        id: 'gemini-3.5-flash',
+        owned_by: 'google',
+        context_length: 1_048_576,
+        max_completion_tokens: 65_536,
+      },
+      {
+        id: 'grok-code-fast-1',
+        owned_by: 'xai',
+        context_length: 256_000,
+        max_completion_tokens: 65_536,
+      },
+      {
+        id: 'claude-opus-4-6-thinking',
+        owned_by: 'antigravity',
+        context_length: 200_000,
+        max_completion_tokens: 64_000,
+      },
+      {
+        id: 'vendor/model',
+        owned_by: 'custom-proxy',
+        context_length: 128_000,
+        max_completion_tokens: 8192,
+      },
     ]
-    const catalog = new Map(entries.map(entry => [entry.id, {
-      id: entry.id,
-      type: entry.owned_by,
-      display_name: entry.id,
-      context_length: entry.context_length,
-      max_completion_tokens: entry.max_completion_tokens,
-    }]))
+    const catalog = new Map(entries.map(entry => [
+      entry.id,
+      {
+        id: entry.id,
+        type: entry.owned_by,
+        display_name: entry.id,
+        context_length: entry.context_length,
+        max_completion_tokens: entry.max_completion_tokens,
+      },
+    ]))
 
     const models = mapProxyModels(entries, [], catalog, {})
-    const identities = Object.fromEntries(models.map(model => [model.id, {
-      family: model.family,
-      proxyOwner: model.proxyOwner,
-    }]))
+    const identities = Object.fromEntries(models.map(model => [
+      model.id,
+      {
+        family: model.family,
+        proxyOwner: model.proxyOwner,
+      },
+    ]))
 
-    expect(identities).toEqual(Object.fromEntries(entries.map(entry => [entry.id, {
-      family: entry.id === 'vendor/model' ? 'model' : entry.id,
-      proxyOwner: entry.owned_by,
-    }])))
+    expect(identities).toEqual(Object.fromEntries(entries.map(entry => [
+      entry.id,
+      {
+        family: entry.id === 'vendor/model'
+          ? 'model'
+          : entry.id,
+        proxyOwner: entry.owned_by,
+      },
+    ])))
   })
 
   it('keeps reasoning aliases and shows their full ids when names conflict', () => {
@@ -404,9 +731,24 @@ describe('model mapping', () => {
     ]
     const models = mapProxyModels(
       [
-        { id: 'atlas-3-pro-high', owned_by: 'antigravity', context_length: 1_000_000, max_completion_tokens: 65_536 },
-        { id: 'atlas-3-pro-low', owned_by: 'antigravity', context_length: 1_000_000, max_completion_tokens: 65_536 },
-        { id: 'claude-opus-thinking', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 },
+        {
+          id: 'atlas-3-pro-high',
+          owned_by: 'antigravity',
+          context_length: 1_000_000,
+          max_completion_tokens: 65_536,
+        },
+        {
+          id: 'atlas-3-pro-low',
+          owned_by: 'antigravity',
+          context_length: 1_000_000,
+          max_completion_tokens: 65_536,
+        },
+        {
+          id: 'claude-opus-thinking',
+          owned_by: 'antigravity',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
       ],
       [
         {
@@ -450,11 +792,25 @@ describe('model mapping', () => {
   })
 
   it('keeps a suffixed alias alongside an unsuffixed sibling', () => {
-    const levels = [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }]
+    const levels = [
+      { effort: 'low' },
+      { effort: 'medium' },
+      { effort: 'high' },
+    ]
     const models = mapProxyModels(
       [
-        { id: 'atlas-3-flash-agent', owned_by: 'antigravity', context_length: 1_000_000, max_completion_tokens: 65_536 },
-        { id: 'atlas-3.5-flash-low', owned_by: 'antigravity', context_length: 1_000_000, max_completion_tokens: 65_536 },
+        {
+          id: 'atlas-3-flash-agent',
+          owned_by: 'antigravity',
+          context_length: 1_000_000,
+          max_completion_tokens: 65_536,
+        },
+        {
+          id: 'atlas-3.5-flash-low',
+          owned_by: 'antigravity',
+          context_length: 1_000_000,
+          max_completion_tokens: 65_536,
+        },
       ],
       [
         { slug: 'atlas-3-flash-agent', display_name: 'Atlas 3.5 Flash', supported_reasoning_levels: levels },
@@ -474,18 +830,33 @@ describe('model mapping', () => {
 
   it('logs display-name collisions and keeps every candidate', () => {
     const collisions: string[] = []
-    const levels = [{ effort: 'low' }, { effort: 'high' }]
+    const levels = [
+      { effort: 'low' },
+      { effort: 'high' },
+    ]
     const models = mapProxyModels(
       [
-        { id: 'model-a', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'model-b', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
+        {
+          id: 'model-a',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'model-b',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
       ],
       [
         { slug: 'model-a', display_name: 'Model (Low)', supported_reasoning_levels: levels },
         { slug: 'model-b', display_name: 'Model (High)', supported_reasoning_levels: levels },
       ],
       new Map(),
-      { onCollision: message => collisions.push(message) },
+      {
+        onCollision: message => collisions.push(message),
+      },
     )
 
     expect(models.map(model => model.proxyModelId)).toEqual(['model-a', 'model-b'])
@@ -497,12 +868,23 @@ describe('model mapping', () => {
 
   it('keeps fixed reasoning names when no selector can be offered', () => {
     const [model] = mapProxyModels(
-      [{ id: 'fixed-high', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 }],
-      [{
-        slug: 'fixed-high',
-        display_name: 'Fixed Model (High)',
-        supported_reasoning_levels: [{ effort: 'high' }],
-      }],
+      [
+        {
+          id: 'fixed-high',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+      ],
+      [
+        {
+          slug: 'fixed-high',
+          display_name: 'Fixed Model (High)',
+          supported_reasoning_levels: [
+            { effort: 'high' },
+          ],
+        },
+      ],
       new Map(),
       {},
     )
@@ -526,19 +908,36 @@ describe('model mapping', () => {
   it('keeps distinct aliases when their reasoning choices differ', () => {
     const models = mapProxyModels(
       [
-        { id: 'model-high', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'model-low', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
+        {
+          id: 'model-high',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'model-low',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
       ],
       [
         {
           slug: 'model-high',
           display_name: 'Model (High)',
-          supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'high' },
+          ],
         },
         {
           slug: 'model-low',
           display_name: 'Model (Low)',
-          supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }],
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+            { effort: 'high' },
+          ],
         },
       ],
       new Map(),
@@ -552,11 +951,24 @@ describe('model mapping', () => {
 
   it('humanizes ids only when no display name is available', () => {
     const [model] = mapProxyModels(
-      [{ id: 'mystery-model_low', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 }],
+      [
+        {
+          id: 'mystery-model_low',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+      ],
       [],
       new Map([
-        ['mai', { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 }],
-        ['mystery', { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 }],
+        [
+          'mai',
+          { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
+        [
+          'mystery',
+          { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
       ]),
       {},
     )
@@ -567,38 +979,121 @@ describe('model mapping', () => {
   it('keeps the provider prefix out of names while requests use the prefixed id', () => {
     const models = mapProxyModels(
       [
-        { id: 'claude/claude-sonnet-4-6', owned_by: 'anthropic', context_length: 200_000, max_completion_tokens: 64_000 },
-        { id: 'antigravity/claude-sonnet-4-6', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 },
-        { id: 'codex/mystery-model', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
+        {
+          id: 'claude/claude-sonnet-4-6',
+          owned_by: 'anthropic',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
+        {
+          id: 'antigravity/claude-sonnet-4-6',
+          owned_by: 'antigravity',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
+        {
+          id: 'codex/mystery-model',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
       ],
-      [{ slug: 'claude/claude-sonnet-4-6', display_name: 'Claude Sonnet 4.6' }],
+      [
+        { slug: 'claude/claude-sonnet-4-6', display_name: 'Claude Sonnet 4.6' },
+      ],
       new Map(),
       {},
     )
 
-    expect(models.map(model => [model.id, model.proxyModelId, model.name, model.detail])).toEqual([
-      ['antigravity/claude-sonnet-4-6', 'antigravity/claude-sonnet-4-6', 'Claude Sonnet 4 6', 'Antigravity'],
-      ['claude/claude-sonnet-4-6', 'claude/claude-sonnet-4-6', 'Claude Sonnet 4.6', 'Claude Code'],
-      ['codex/mystery-model', 'codex/mystery-model', 'Mystery Model', 'Codex'],
+    expect(models.map(model => [
+      model.id,
+      model.proxyModelId,
+      model.name,
+      model.detail,
+    ])).toEqual([
+      [
+        'antigravity/claude-sonnet-4-6',
+        'antigravity/claude-sonnet-4-6',
+        'Claude Sonnet 4 6',
+        'Antigravity',
+      ],
+      [
+        'claude/claude-sonnet-4-6',
+        'claude/claude-sonnet-4-6',
+        'Claude Sonnet 4.6',
+        'Claude Code',
+      ],
+      [
+        'codex/mystery-model',
+        'codex/mystery-model',
+        'Mystery Model',
+        'Codex',
+      ],
     ])
   })
 
   it('shows the CLI app in model details and tooltips', () => {
     const models = mapProxyModels(
       [
-        { id: 'gpt', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'atlas', owned_by: 'antigravity', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'sonnet', owned_by: 'anthropic', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'gemini', owned_by: 'google', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'kimi', owned_by: 'moonshot', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'mai', owned_by: 'microsoft', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'grok', owned_by: 'xai', context_length: 128_000, max_completion_tokens: 8192 },
-        { id: 'mystery', owned_by: 'acme-labs', context_length: 128_000, max_completion_tokens: 8192 },
+        {
+          id: 'gpt',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'atlas',
+          owned_by: 'antigravity',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'sonnet',
+          owned_by: 'anthropic',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'gemini',
+          owned_by: 'google',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'kimi',
+          owned_by: 'moonshot',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'mai',
+          owned_by: 'microsoft',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'grok',
+          owned_by: 'xai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+        {
+          id: 'mystery',
+          owned_by: 'acme-labs',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
       ],
       [],
       new Map([
-        ['mai', { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 }],
-        ['mystery', { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 }],
+        [
+          'mai',
+          { id: 'mai', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
+        [
+          'mystery',
+          { id: 'mystery', context_length: 128_000, max_completion_tokens: 8192 },
+        ],
       ]),
       {},
     )
@@ -629,14 +1124,23 @@ describe('model mapping', () => {
 
   it('leads the tooltip with the model description and a compact spec line', () => {
     const [model] = mapProxyModels(
-      [{ id: 'claude-opus', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 }],
-      [{
-        slug: 'claude-opus',
-        display_name: 'Claude Opus 4.6',
-        description: 'Premium model combining maximum intelligence with practical performance',
-        input_modalities: ['text', 'image'],
-        supports_parallel_tool_calls: true,
-      }],
+      [
+        {
+          id: 'claude-opus',
+          owned_by: 'antigravity',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
+      ],
+      [
+        {
+          slug: 'claude-opus',
+          display_name: 'Claude Opus 4.6',
+          description: 'Premium model combining maximum intelligence with practical performance',
+          input_modalities: ['text', 'image'],
+          supports_parallel_tool_calls: true,
+        },
+      ],
       new Map(),
       {},
     )
@@ -652,14 +1156,23 @@ describe('model mapping', () => {
 
   it('omits the description line when it merely restates the model name', () => {
     const [model] = mapProxyModels(
-      [{ id: 'atlas-flash', owned_by: 'antigravity', context_length: 1_000_000, max_completion_tokens: 65_536 }],
-      [{
-        slug: 'atlas-flash',
-        display_name: 'Atlas 3.1 Flash Lite',
-        description: 'Atlas 3.1 Flash Lite',
-        input_modalities: ['text', 'image'],
-        supports_parallel_tool_calls: true,
-      }],
+      [
+        {
+          id: 'atlas-flash',
+          owned_by: 'antigravity',
+          context_length: 1_000_000,
+          max_completion_tokens: 65_536,
+        },
+      ],
+      [
+        {
+          slug: 'atlas-flash',
+          display_name: 'Atlas 3.1 Flash Lite',
+          description: 'Atlas 3.1 Flash Lite',
+          input_modalities: ['text', 'image'],
+          supports_parallel_tool_calls: true,
+        },
+      ],
       new Map(),
       {},
     )
@@ -669,15 +1182,28 @@ describe('model mapping', () => {
 
   it('omits descriptions that restate the name with a reasoning suffix', () => {
     const [model] = mapProxyModels(
-      [{ id: 'claude-opus-4-6-thinking', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 64_000 }],
-      [{
-        slug: 'claude-opus-4-6-thinking',
-        display_name: 'Claude Opus 4.6 (Thinking)',
-        description: 'Claude Opus 4.6 (Thinking)',
-        supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }],
-        input_modalities: ['text', 'image'],
-        supports_parallel_tool_calls: true,
-      }],
+      [
+        {
+          id: 'claude-opus-4-6-thinking',
+          owned_by: 'antigravity',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
+      ],
+      [
+        {
+          slug: 'claude-opus-4-6-thinking',
+          display_name: 'Claude Opus 4.6 (Thinking)',
+          description: 'Claude Opus 4.6 (Thinking)',
+          supported_reasoning_levels: [
+            { effort: 'low' },
+            { effort: 'medium' },
+            { effort: 'high' },
+          ],
+          input_modalities: ['text', 'image'],
+          supports_parallel_tool_calls: true,
+        },
+      ],
       new Map(),
       {},
     )
@@ -688,7 +1214,14 @@ describe('model mapping', () => {
 
   it('falls back to the spec lines when no description is available', () => {
     const [model] = mapProxyModels(
-      [{ id: 'mystery', owned_by: 'openai', context_length: 128_000, max_completion_tokens: 8192 }],
+      [
+        {
+          id: 'mystery',
+          owned_by: 'openai',
+          context_length: 128_000,
+          max_completion_tokens: 8192,
+        },
+      ],
       [],
       new Map(),
       {},
@@ -706,11 +1239,30 @@ describe('model mapping', () => {
         { id: 'picture' },
         { id: 'audio-only' },
       ],
-      [{ slug: 'tiny', context_window: -1, max_context_window: Number.NaN }],
+      [
+        { slug: 'tiny', context_window: -1, max_context_window: Number.NaN },
+      ],
       new Map([
-        ['tiny', { id: 'tiny', context_length: 128_000, max_completion_tokens: -5, outputTokenLimit: 8 }],
-        ['picture', { id: 'picture', type: 'openai-image' }],
-        ['audio-only', { id: 'audio-only', supportedOutputModalities: ['audio'] }],
+        [
+          'tiny',
+          {
+            id: 'tiny',
+            context_length: 128_000,
+            max_completion_tokens: -5,
+            outputTokenLimit: 8,
+          },
+        ],
+        [
+          'picture',
+          { id: 'picture', type: 'openai-image' },
+        ],
+        [
+          'audio-only',
+          {
+            id: 'audio-only',
+            supportedOutputModalities: ['audio'],
+          },
+        ],
       ]),
       {},
     )
@@ -740,13 +1292,25 @@ describe('model mapping', () => {
       {},
     )
 
-    expect(Object.fromEntries(models.map(model => [model.id, {
-      maxInputTokens: model.maxInputTokens,
-      contextSizes: model.configurationSchema?.properties.contextSize.enum,
-    }]))).toEqual({
-      invalid: { maxInputTokens: 128_000, contextSizes: [128_000] },
-      equal: { maxInputTokens: 128_000, contextSizes: [128_000] },
-      smaller: { maxInputTokens: 128_000, contextSizes: [128_000] },
+    expect(Object.fromEntries(models.map(model => [
+      model.id,
+      {
+        maxInputTokens: model.maxInputTokens,
+        contextSizes: model.configurationSchema?.properties.contextSize.enum,
+      },
+    ]))).toEqual({
+      invalid: {
+        maxInputTokens: 128_000,
+        contextSizes: [128_000],
+      },
+      equal: {
+        maxInputTokens: 128_000,
+        contextSizes: [128_000],
+      },
+      smaller: {
+        maxInputTokens: 128_000,
+        contextSizes: [128_000],
+      },
     })
   })
 
@@ -754,12 +1318,21 @@ describe('model mapping', () => {
     const skipped: string[] = []
     const models = mapProxyModels(
       [
-        { id: 'sized', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
+        {
+          id: 'sized',
+          owned_by: 'openai',
+          context_length: 256_000,
+          max_completion_tokens: 32_000,
+        },
         { id: 'unsized', owned_by: 'openai' },
       ],
-      [{ slug: 'sized', context_window: 999 }],
+      [
+        { slug: 'sized', context_window: 999 },
+      ],
       new Map(),
-      { onSkipped: id => skipped.push(id) },
+      {
+        onSkipped: id => skipped.push(id),
+      },
     )
 
     expect(models).toHaveLength(1)
@@ -775,30 +1348,64 @@ describe('model mapping', () => {
     const skipped: { id: string, reason: string }[] = []
     const models = mapProxyModels(
       [
-        { id: 'sized', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
+        {
+          id: 'sized',
+          owned_by: 'openai',
+          context_length: 256_000,
+          max_completion_tokens: 32_000,
+        },
         { id: 'no-output', owned_by: 'openai', context_length: 256_000 },
       ],
       [],
       new Map(),
-      { onSkipped: (id, reason) => skipped.push({ id, reason }) },
+      {
+        onSkipped: (id, reason) => skipped.push({ id, reason }),
+      },
     )
 
     expect(models.map(model => model.id)).toEqual(['sized'])
-    expect(skipped).toEqual([{
-      id: 'no-output',
-      reason: 'model is not supported: context window and output tokens must be supplied manually',
-    }])
+    expect(skipped).toEqual([
+      {
+        id: 'no-output',
+        reason: 'model is not supported: context window and output tokens must be supplied manually',
+      },
+    ])
   })
 
   it('only uses Codex catalog visibility and API support to filter Codex models', () => {
     const skipped: { id: string, reason: string }[] = []
     const models = mapProxyModels(
       [
-        { id: 'listed', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
-        { id: 'codex-auto-review', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
-        { id: 'spark', owned_by: 'openai', context_length: 256_000, max_completion_tokens: 32_000 },
-        { id: 'claude-sonnet', owned_by: 'anthropic', context_length: 200_000, max_completion_tokens: 32_000 },
-        { id: 'gemini-pro', owned_by: 'google', context_length: 200_000, max_completion_tokens: 32_000 },
+        {
+          id: 'listed',
+          owned_by: 'openai',
+          context_length: 256_000,
+          max_completion_tokens: 32_000,
+        },
+        {
+          id: 'codex-auto-review',
+          owned_by: 'openai',
+          context_length: 256_000,
+          max_completion_tokens: 32_000,
+        },
+        {
+          id: 'spark',
+          owned_by: 'openai',
+          context_length: 256_000,
+          max_completion_tokens: 32_000,
+        },
+        {
+          id: 'claude-sonnet',
+          owned_by: 'anthropic',
+          context_length: 200_000,
+          max_completion_tokens: 32_000,
+        },
+        {
+          id: 'gemini-pro',
+          owned_by: 'google',
+          context_length: 200_000,
+          max_completion_tokens: 32_000,
+        },
       ],
       [
         { slug: 'listed', visibility: 'list', supported_in_api: true },
@@ -808,7 +1415,9 @@ describe('model mapping', () => {
         { slug: 'gemini-pro', visibility: 'hide', supported_in_api: true },
       ],
       new Map(),
-      { onSkipped: (id, reason) => skipped.push({ id, reason }) },
+      {
+        onSkipped: (id, reason) => skipped.push({ id, reason }),
+      },
     )
 
     expect(models.map(model => model.id)).toEqual(['claude-sonnet', 'gemini-pro', 'listed'])
@@ -821,8 +1430,18 @@ describe('model mapping', () => {
   it('advertises the full context window as input regardless of the reported output cap', () => {
     const [haiku, over] = mapProxyModels(
       [
-        { id: 'claude-haiku', owned_by: 'antigravity', context_length: 200_000, max_completion_tokens: 200_000 },
-        { id: 'over-reported', owned_by: 'antigravity', context_length: 100_000, max_completion_tokens: 500_000 },
+        {
+          id: 'claude-haiku',
+          owned_by: 'antigravity',
+          context_length: 200_000,
+          max_completion_tokens: 200_000,
+        },
+        {
+          id: 'over-reported',
+          owned_by: 'antigravity',
+          context_length: 100_000,
+          max_completion_tokens: 500_000,
+        },
       ],
       [],
       new Map(),
@@ -837,18 +1456,24 @@ describe('model mapping', () => {
 describe('catalog model mapping', () => {
   it('matches catalog limits by stripped vendor prefix, colon variants, and dotted versions', () => {
     const catalog = new Map([
-      ['gpt-5.5', {
-        id: 'gpt-5.5',
-        display_name: 'GPT-5.5',
-        context_length: 400_000,
-        max_completion_tokens: 128_000,
-      }],
-      ['claude-opus-4-8', {
-        id: 'claude-opus-4-8',
-        display_name: 'Claude Opus 4.8',
-        context_length: 200_000,
-        max_completion_tokens: 64_000,
-      }],
+      [
+        'gpt-5.5',
+        {
+          id: 'gpt-5.5',
+          display_name: 'GPT-5.5',
+          context_length: 400_000,
+          max_completion_tokens: 128_000,
+        },
+      ],
+      [
+        'claude-opus-4-8',
+        {
+          id: 'claude-opus-4-8',
+          display_name: 'Claude Opus 4.8',
+          context_length: 200_000,
+          max_completion_tokens: 64_000,
+        },
+      ],
     ])
 
     const models = mapProxyModels(
@@ -862,22 +1487,58 @@ describe('catalog model mapping', () => {
       {},
     )
 
-    expect(models.map(model => [model.id, model.family, model.proxyModelId, model.name, model.maxInputTokens])).toEqual([
-      ['anthropic/claude-opus-4.8', 'claude-opus-4-8', 'anthropic/claude-opus-4.8', 'anthropic/claude-opus-4.8', 200_000],
-      ['anthropic/claude-opus-4.8:thinking', 'claude-opus-4-8', 'anthropic/claude-opus-4.8:thinking', 'anthropic/claude-opus-4.8:thinking', 200_000],
-      ['openai/gpt-5.5:free', 'gpt-5.5', 'openai/gpt-5.5:free', 'GPT-5.5', 400_000],
+    expect(models.map(model => [
+      model.id,
+      model.family,
+      model.proxyModelId,
+      model.name,
+      model.maxInputTokens,
+    ])).toEqual([
+      [
+        'anthropic/claude-opus-4.8',
+        'claude-opus-4-8',
+        'anthropic/claude-opus-4.8',
+        'anthropic/claude-opus-4.8',
+        200_000,
+      ],
+      [
+        'anthropic/claude-opus-4.8:thinking',
+        'claude-opus-4-8',
+        'anthropic/claude-opus-4.8:thinking',
+        'anthropic/claude-opus-4.8:thinking',
+        200_000,
+      ],
+      [
+        'openai/gpt-5.5:free',
+        'gpt-5.5',
+        'openai/gpt-5.5:free',
+        'GPT-5.5',
+        400_000,
+      ],
     ])
   })
 
   it('strips provider and routing prefixes from models.dev model families', () => {
     const [model] = mapProxyModels(
-      [{ id: 'openai/gpt-next:free', owned_by: 'openrouter.ai', context_length: 128_000, max_completion_tokens: 16_000 }],
+      [
+        {
+          id: 'openai/gpt-next:free',
+          owned_by: 'openrouter.ai',
+          context_length: 128_000,
+          max_completion_tokens: 16_000,
+        },
+      ],
       [],
-      new Map([['openai/gpt-next:free', {
-        id: 'openai/gpt-next:free',
-        context_length: 128_000,
-        max_completion_tokens: 16_000,
-      }]]),
+      new Map([
+        [
+          'openai/gpt-next:free',
+          {
+            id: 'openai/gpt-next:free',
+            context_length: 128_000,
+            max_completion_tokens: 16_000,
+          },
+        ],
+      ]),
       {},
     )
 
@@ -896,25 +1557,46 @@ describe('catalog model mapping', () => {
       ],
       [],
       new Map([
-        ['kimi-k2.5', {
-          id: 'kimi-k2.5',
-          type: 'kimi',
-          context_length: 262_144,
-          max_completion_tokens: 32_768,
-        }],
-        ['grok-4.20-0309-reasoning', {
-          id: 'grok-4.20-0309-reasoning',
-          type: 'xai',
-          context_length: 2_000_000,
-          max_completion_tokens: 65_536,
-        }],
+        [
+          'kimi-k2.5',
+          {
+            id: 'kimi-k2.5',
+            type: 'kimi',
+            context_length: 262_144,
+            max_completion_tokens: 32_768,
+          },
+        ],
+        [
+          'grok-4.20-0309-reasoning',
+          {
+            id: 'grok-4.20-0309-reasoning',
+            type: 'xai',
+            context_length: 2_000_000,
+            max_completion_tokens: 65_536,
+          },
+        ],
       ]),
       {},
     )
 
-    expect(models.map(model => [model.id, model.family, model.proxyModelId, model.proxyOwner])).toEqual([
-      ['team/grok-4.20-0309-reasoning', 'grok-4.20-0309-reasoning', 'team/grok-4.20-0309-reasoning', 'xai'],
-      ['work/kimi-k2.5', 'kimi-k2.5', 'work/kimi-k2.5', 'moonshot'],
+    expect(models.map(model => [
+      model.id,
+      model.family,
+      model.proxyModelId,
+      model.proxyOwner,
+    ])).toEqual([
+      [
+        'team/grok-4.20-0309-reasoning',
+        'grok-4.20-0309-reasoning',
+        'team/grok-4.20-0309-reasoning',
+        'xai',
+      ],
+      [
+        'work/kimi-k2.5',
+        'kimi-k2.5',
+        'work/kimi-k2.5',
+        'moonshot',
+      ],
     ])
   })
 
@@ -930,33 +1612,67 @@ describe('catalog model mapping', () => {
         { slug: 'gpt-5.5-openai-compact', display_name: 'gpt-5.5-openai-compact' },
       ],
       new Map([
-        ['gpt-5.5', {
-          id: 'gpt-5.5',
-          display_name: 'GPT-5.5',
-          context_length: 272_000,
-          max_completion_tokens: 128_000,
-        }],
-        ['claude-opus-4-8', {
-          id: 'claude-opus-4-8',
-          display_name: 'Claude Opus 4.8',
-          context_length: 200_000,
-          max_completion_tokens: 64_000,
-        }],
-        ['gemini-3.5-flash', {
-          id: 'gemini-3.5-flash',
-          display_name: 'Gemini 3.5 Flash',
-          context_length: 1_000_000,
-          max_completion_tokens: 65_536,
-        }],
+        [
+          'gpt-5.5',
+          {
+            id: 'gpt-5.5',
+            display_name: 'GPT-5.5',
+            context_length: 272_000,
+            max_completion_tokens: 128_000,
+          },
+        ],
+        [
+          'claude-opus-4-8',
+          {
+            id: 'claude-opus-4-8',
+            display_name: 'Claude Opus 4.8',
+            context_length: 200_000,
+            max_completion_tokens: 64_000,
+          },
+        ],
+        [
+          'gemini-3.5-flash',
+          {
+            id: 'gemini-3.5-flash',
+            display_name: 'Gemini 3.5 Flash',
+            context_length: 1_000_000,
+            max_completion_tokens: 65_536,
+          },
+        ],
       ]),
       {},
     )
 
-    expect(models.map(model => [model.id, model.family, model.name, model.maxInputTokens])).toEqual([
-      ['claude-opus-4-8-high', 'claude-opus-4-8', 'claude-opus-4-8-high', 200_000],
-      ['claude-opus-4-8-thinking', 'claude-opus-4-8', 'claude-opus-4-8-thinking', 200_000],
-      ['gemini-3.5-flash-nothinking', 'gemini-3.5-flash', 'Gemini 3.5 Flash', 1_000_000],
-      ['gpt-5.5-openai-compact', 'gpt-5.5', 'GPT-5.5', 272_000],
+    expect(models.map(model => [
+      model.id,
+      model.family,
+      model.name,
+      model.maxInputTokens,
+    ])).toEqual([
+      [
+        'claude-opus-4-8-high',
+        'claude-opus-4-8',
+        'claude-opus-4-8-high',
+        200_000,
+      ],
+      [
+        'claude-opus-4-8-thinking',
+        'claude-opus-4-8',
+        'claude-opus-4-8-thinking',
+        200_000,
+      ],
+      [
+        'gemini-3.5-flash-nothinking',
+        'gemini-3.5-flash',
+        'Gemini 3.5 Flash',
+        1_000_000,
+      ],
+      [
+        'gpt-5.5-openai-compact',
+        'gpt-5.5',
+        'GPT-5.5',
+        272_000,
+      ],
     ])
   })
 
@@ -967,12 +1683,17 @@ describe('catalog model mapping', () => {
         { id: 'codegate.dev/claude-opus-4-8', owned_by: 'codegate.dev' },
       ],
       [],
-      new Map([['claude-opus-4-8', {
-        id: 'claude-opus-4-8',
-        display_name: 'Claude Opus 4.8',
-        context_length: 1_000_000,
-        max_completion_tokens: 128_000,
-      }]]),
+      new Map([
+        [
+          'claude-opus-4-8',
+          {
+            id: 'claude-opus-4-8',
+            display_name: 'Claude Opus 4.8',
+            context_length: 1_000_000,
+            max_completion_tokens: 128_000,
+          },
+        ],
+      ]),
       {},
     )
 
@@ -984,23 +1705,30 @@ describe('catalog model mapping', () => {
 
   it('derives reasoning levels and capability fallbacks from the catalog', () => {
     const models = mapProxyModels(
-      [{ id: 'vendor/model' }],
+      [
+        { id: 'vendor/model' },
+      ],
       [],
-      new Map([['vendor/model', {
-        id: 'vendor/model',
-        type: 'vendor',
-        display_name: 'Catalog Model',
-        version: 'v1',
-        inputTokenLimit: 1_000_000,
-        outputTokenLimit: 50_000,
-        supportedInputModalities: ['TEXT', 'IMAGE'],
-        supported_parameters: [],
-        thinking: {
-          zero_allowed: true,
-          dynamic_allowed: true,
-          max: 10,
-        },
-      }]]),
+      new Map([
+        [
+          'vendor/model',
+          {
+            id: 'vendor/model',
+            type: 'vendor',
+            display_name: 'Catalog Model',
+            version: 'v1',
+            inputTokenLimit: 1_000_000,
+            outputTokenLimit: 50_000,
+            supportedInputModalities: ['TEXT', 'IMAGE'],
+            supported_parameters: [],
+            thinking: {
+              zero_allowed: true,
+              dynamic_allowed: true,
+              max: 10,
+            },
+          },
+        ],
+      ]),
       {},
     )
 
@@ -1012,7 +1740,13 @@ describe('catalog model mapping', () => {
       version: 'v1',
       maxInputTokens: 1_000_000,
       maxOutputTokens: 50_000,
-      reasoningLevels: ['none', 'low', 'medium', 'high', 'auto'],
+      reasoningLevels: [
+        'none',
+        'low',
+        'medium',
+        'high',
+        'auto',
+      ],
       reasoningEffort: 'high',
       detail: 'Vendor',
       capabilities: {

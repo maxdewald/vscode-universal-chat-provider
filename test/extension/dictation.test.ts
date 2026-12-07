@@ -27,7 +27,11 @@ function onPlatform(platform: NodeJS.Platform): void {
 
 describe('engineChoices', () => {
   it('offers None and the Codex transcription models, never Gemini', () => {
-    const choices = engineChoices([claude, gemini, { proxyModelId: 'codex/gpt-6-luna', proxyOwner: 'openai' }])
+    const choices = engineChoices([
+      claude,
+      gemini,
+      { proxyModelId: 'codex/gpt-6-luna', proxyOwner: 'openai' },
+    ])
     expect(choices.map(choice => choice.id)).toEqual(['', 'gpt-transcribe', 'gpt-live-transcribe'])
   })
 
@@ -140,7 +144,12 @@ describe('playRecordingSound', () => {
     playRecordingSound('it\'s', 'Started', onError)
 
     const quoted = join('it\'\'s', 'media', 'voiceRecordingStarted.wav')
-    expect(execFile).toHaveBeenCalledWith('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object Media.SoundPlayer '${quoted}').PlaySync()`], { windowsHide: true }, expect.any(Function))
+    expect(execFile).toHaveBeenCalledWith('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `(New-Object Media.SoundPlayer '${quoted}').PlaySync()`,
+    ], { windowsHide: true }, expect.any(Function))
     expect(onError).toHaveBeenCalledWith('powershell failed')
   })
 
@@ -157,7 +166,9 @@ describe('playRecordingSound', () => {
 
 describe('audio helpers', () => {
   it('upsamples 16 kHz to 24 kHz by interpolation', () => {
-    expect([...upsample16kTo24k(Int16Array.from([0, 300, 600, 900]))]).toEqual([0, 200, 400, 600, 800, 900])
+    expect([
+      ...upsample16kTo24k(Int16Array.from([0, 300, 600, 900])),
+    ]).toEqual([0, 200, 400, 600, 800, 900])
   })
 })
 
@@ -219,12 +230,26 @@ describe('record', () => {
   })
 
   it('keeps recording past the stop until the speech pauses', async () => {
-    fakeMicrophone(frame => frame < 2 || frame >= 7 ? 10 : 500)
-    expect(await recordUntilStoppedAfter(350)).toEqual([10, 10, 500, 500, 500, 500, 500, 10, 10])
+    fakeMicrophone(frame => frame < 2 || frame >= 7
+      ? 10
+      : 500)
+    expect(await recordUntilStoppedAfter(350)).toEqual([
+      10,
+      10,
+      500,
+      500,
+      500,
+      500,
+      500,
+      10,
+      10,
+    ])
   })
 
   it('caps the extra recording when the speech never pauses', async () => {
-    fakeMicrophone(frame => frame < 1 ? 10 : 500)
+    fakeMicrophone(frame => frame < 1
+      ? 10
+      : 500)
     expect(await recordUntilStoppedAfter(150)).toHaveLength(12)
   })
 
@@ -279,8 +304,11 @@ class FakeRealtimeSocket {
   }
 
   emit(...events: object[]): void {
-    for (const event of events)
-      this.onmessage?.({ data: JSON.stringify(event) })
+    for (const event of events) {
+      this.onmessage?.({
+        data: JSON.stringify(event),
+      })
+    }
   }
 
   close(): void {}
@@ -315,15 +343,31 @@ describe('createDictateCommand', () => {
   })
 
   function setup() {
-    const context = { ...createExtensionContext(), extensionPath: '/ext' }
-    const connection = { baseUrl: () => 'http://localhost:1', ensureReady: vi.fn(), refreshCodexCredentials: vi.fn(async () => true) }
-    const output = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const context = {
+      ...createExtensionContext(),
+      extensionPath: '/ext',
+    }
+    const connection = {
+      baseUrl: () => 'http://localhost:1',
+      ensureReady: vi.fn(),
+      refreshCodexCredentials: vi.fn(async () => true),
+    }
+    const output = {
+      debug: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn(),
+    }
     const command = createDictateCommand(context, async () => [codex], connection, output as unknown as LogOutputChannel)
     onTestFinished(() => {
       for (const item of command.disposables)
         item.dispose()
     })
-    return { run: command.run, connection, output, button: vscodeMock.statusBarItems[0]!.item }
+    return {
+      run: command.run,
+      connection,
+      output,
+      button: vscodeMock.statusBarItems[0]!.item,
+    }
   }
 
   async function dictate(run: () => Promise<void>, ms: number): Promise<void> {
@@ -350,7 +394,10 @@ describe('createDictateCommand', () => {
     expect(output.warn).toHaveBeenCalledWith('Microphone "USB Mic" isn\'t connected; using the system default.')
     expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('heard only silence from USB Mic'), 'Select Microphone')
     expect(window.showQuickPick).toHaveBeenCalledWith(
-      [{ label: 'System Default', name: '' }, { label: 'Built-in', name: 'Built-in' }],
+      [
+        { label: 'System Default', name: '' },
+        { label: 'Built-in', name: 'Built-in' },
+      ],
       { title: 'Dictation Microphone' },
     )
     expect(typed()).toEqual([])
@@ -396,7 +443,9 @@ describe('createDictateCommand', () => {
     const { run } = setup()
     await run()
 
-    expect(window.showQuickPick).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'gpt-transcribe' })]), expect.objectContaining({ title: 'Dictation Engine' }))
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ id: 'gpt-transcribe' }),
+    ]), expect.objectContaining({ title: 'Dictation Engine' }))
     expect(openMicrophone).not.toHaveBeenCalled()
   })
 
@@ -431,7 +480,9 @@ describe('createDictateCommand', () => {
     fakeMicrophone(() => 100)
     const { run, button } = setup()
     vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
-    workspace.onDidChangeConfiguration.mock.calls[0]![0]({ affectsConfiguration: key => key === engineSetting })
+    workspace.onDidChangeConfiguration.mock.calls[0]![0]({
+      affectsConfiguration: key => key === engineSetting,
+    })
 
     await vi.advanceTimersByTimeAsync(500)
     expect(button.text).toBe('$(mic-filled) Dictate')
@@ -454,9 +505,13 @@ describe('createDictateCommand', () => {
     const { button } = setup()
     vscodeMock.settings.set(engineSetting, 'gpt-transcribe')
     const [notify] = workspace.onDidChangeConfiguration.mock.calls[0]!
-    notify({ affectsConfiguration: () => false })
+    notify({
+      affectsConfiguration: () => false,
+    })
     expect(button.show).not.toHaveBeenCalled()
-    notify({ affectsConfiguration: key => key === engineSetting })
+    notify({
+      affectsConfiguration: key => key === engineSetting,
+    })
 
     await vi.advanceTimersByTimeAsync(15_000)
     expect(button.text).toBe('$(mic-filled) Dictate')
@@ -478,7 +533,10 @@ describe('createDictateCommand', () => {
     expect(commands.executeCommand.mock.calls.filter(([id]) => id !== 'setContext')).toEqual([
       ['workbench.action.chat.open'],
       ['workbench.action.chat.focusInput'],
-      ['type', { text: 'Hello world. ' }],
+      [
+        'type',
+        { text: 'Hello world. ' },
+      ],
     ])
     expect(commands.executeCommand).toHaveBeenLastCalledWith('setContext', 'universalChatProvider.dictation', 'idle')
   })
@@ -486,7 +544,9 @@ describe('createDictateCommand', () => {
   it('restores the built-in mic when the selected engine is disabled', async () => {
     vscodeMock.settings.delete(engineSetting)
     const { run, button } = setup()
-    const notify = () => workspace.onDidChangeConfiguration.mock.calls[0]![0]({ affectsConfiguration: key => key === engineSetting })
+    const notify = () => workspace.onDidChangeConfiguration.mock.calls[0]![0]({
+      affectsConfiguration: key => key === engineSetting,
+    })
     window.showQuickPick.mockResolvedValueOnce({ id: 'gpt-transcribe' })
     window.showInformationMessage.mockResolvedValueOnce('Hide')
     expect(button.hide).toHaveBeenCalledOnce()
@@ -506,7 +566,12 @@ describe('createDictateCommand', () => {
     class ExpireOnCommit extends FakeRealtimeSocket {
       override send(data: string): void {
         if ((JSON.parse(data) as { type: string }).type === 'input_audio_buffer.commit') {
-          this.onmessage?.({ data: JSON.stringify({ type: 'error', error: { code: 'token_expired' } }) })
+          this.onmessage?.({
+            data: JSON.stringify({
+              type: 'error',
+              error: { code: 'token_expired' },
+            }),
+          })
           return
         }
         super.send(data)
@@ -531,7 +596,12 @@ describe('createDictateCommand', () => {
     expect(openMicrophone).toHaveBeenCalledOnce()
     expect(audio(original)).toHaveLength(2)
     expect(audio(FakeRealtimeSocket.instance)).toEqual(audio(original))
-    expect(commands.executeCommand.mock.calls.filter(([id]) => id === 'type')).toEqual([['type', { text: 'Hello world. ' }]])
+    expect(commands.executeCommand.mock.calls.filter(([id]) => id === 'type')).toEqual([
+      [
+        'type',
+        { text: 'Hello world. ' },
+      ],
+    ])
   })
 })
 
@@ -551,24 +621,39 @@ describe('transcribeLive', () => {
   it('marks an expired-token error so dictation can refresh and retry', async () => {
     class ExpiredSocket extends FakeRealtimeSocket {
       override send(): void {
-        this.onmessage?.({ data: JSON.stringify({ type: 'error', error: { code: 'token_expired', message: 'Token expired.' } }) })
+        this.onmessage?.({
+          data: JSON.stringify({
+            type: 'error',
+            error: { code: 'token_expired', message: 'Token expired.' },
+          }),
+        })
       }
     }
     vi.stubGlobal('WebSocket', ExpiredSocket)
 
-    const transcribing = transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [new Int16Array(1600)])
+    const transcribing = transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [
+      new Int16Array(1600),
+    ])
     await expect(transcribing).rejects.toMatchObject({ message: 'Token expired.', cause: 'token_expired' })
   })
 
-  const transcribe = async () => transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [new Int16Array(1600)], 'de')
+  const transcribe = async () => transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [
+    new Int16Array(1600),
+  ], 'de')
 
   it('returns an empty transcript when nothing was recorded', async () => {
-    onCommit(socket => socket.emit({ type: 'error', error: { code: 'input_audio_buffer_commit_empty' } }))
+    onCommit(socket => socket.emit({
+      type: 'error',
+      error: { code: 'input_audio_buffer_commit_empty' },
+    }))
     expect(await transcribe()).toBe('')
   })
 
   it('surfaces realtime errors', async () => {
-    onCommit(socket => socket.emit({ type: 'error', error: { message: 'Rate limited.' } }))
+    onCommit(socket => socket.emit({
+      type: 'error',
+      error: { message: 'Rate limited.' },
+    }))
     await expect(transcribe()).rejects.toThrow('Rate limited.')
   })
 
@@ -595,6 +680,14 @@ describe('transcribeLive', () => {
     const transcribing = expect(transcribe()).rejects.toThrow('Timed out waiting for the final transcript.')
     await vi.advanceTimersByTimeAsync(15_000)
     await transcribing
-    expect(FakeRealtimeSocket.instance.sent[0]).toMatchObject({ session: { audio: { input: { transcription: { language: 'de' } } } } })
+    expect(FakeRealtimeSocket.instance.sent[0]).toMatchObject({
+      session: {
+        audio: {
+          input: {
+            transcription: { language: 'de' },
+          },
+        },
+      },
+    })
   })
 })

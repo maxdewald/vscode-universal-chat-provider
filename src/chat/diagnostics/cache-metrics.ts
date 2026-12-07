@@ -45,8 +45,12 @@ function crossTurnDiff(prev: readonly unknown[], cur: readonly unknown[]): Cross
   for (let i = stable; i < Math.min(prev.length, cur.length); i++) {
     const before = json(prev, i)
     const after = json(cur, i)
-    if (before !== after)
-      diverged.push({ index: i, ...windowDiff(before, after) })
+    if (before !== after) {
+      diverged.push({
+        index: i,
+        ...windowDiff(before, after),
+      })
+    }
   }
   return { stablePrefixLen: stable, totalItems: cur.length, diverged }
 }
@@ -58,11 +62,18 @@ function windowDiff(before: string, after: string): { before: string, after: str
   const start = Math.max(0, head - DIVERGED_CONTENT_LEAD)
   const slice = (text: string): string => {
     const end = start + DIVERGED_CONTENT_LEAD + DIVERGED_CONTENT_CAP
-    const lead = start > 0 ? `…(+${start})` : ''
-    const tail = end < text.length ? `…(+${text.length - end})` : ''
+    const lead = start > 0
+      ? `…(+${start})`
+      : ''
+    const tail = end < text.length
+      ? `…(+${text.length - end})`
+      : ''
     return `${lead}${text.slice(start, end)}${tail}`
   }
-  return { before: slice(before), after: slice(after) }
+  return {
+    before: slice(before),
+    after: slice(after),
+  }
 }
 
 function formatPrefixLine(model: string, diff: CrossTurnDiff): string {
@@ -71,7 +82,9 @@ function formatPrefixLine(model: string, diff: CrossTurnDiff): string {
   if (first === undefined)
     return `${base} (append-only)`
   const delta = first.after.length - first.before.length
-  const sign = delta >= 0 ? '+' : ''
+  const sign = delta >= 0
+    ? '+'
+    : ''
   return `${base}; broke@${first.index} Δ${sign}${delta} (${first.before.length}→${first.after.length} chars)`
 }
 
@@ -123,7 +136,9 @@ export function normalizeUsage(usage: unknown): UsageSummary {
       cacheWriteTokens: write,
       uncachedInputTokens: uncached,
       outputTokens: output,
-      hitRate: total > 0 ? read / total : undefined,
+      hitRate: total > 0
+        ? read / total
+        : undefined,
     }
   }
 
@@ -139,7 +154,9 @@ export function normalizeUsage(usage: unknown): UsageSummary {
       cacheWriteTokens: write,
       uncachedInputTokens: Math.max(0, total - read - write),
       outputTokens: output,
-      hitRate: total > 0 ? read / total : undefined,
+      hitRate: total > 0
+        ? read / total
+        : undefined,
     }
   }
 
@@ -164,12 +181,18 @@ export function createContextUsagePart(usage: unknown): LanguageModelDataPart | 
     prompt_tokens: inputTokens,
     completion_tokens: outputTokens,
     total_tokens: inputTokens + outputTokens,
-    ...(summary.shape !== 'unknown' ? { prompt_tokens_details: { cached_tokens: cacheReadTokens } } : {}),
+    ...(summary.shape !== 'unknown'
+      ? {
+          prompt_tokens_details: { cached_tokens: cacheReadTokens },
+        }
+      : {}),
   }, 'usage')
 }
 
 function formatHitRate(hitRate: number | undefined): string {
-  return hitRate === undefined ? 'n/a' : `${Math.round(hitRate * 100)}%`
+  return hitRate === undefined
+    ? 'n/a'
+    : `${Math.round(hitRate * 100)}%`
 }
 
 export function formatUsageLine(
@@ -178,10 +201,14 @@ export function formatUsageLine(
   raw?: unknown,
   reasoningEffort?: string,
 ): string {
-  const effort = reasoningEffort !== undefined && reasoningEffort.length > 0 ? ` effort=${reasoningEffort}` : ''
+  const effort = reasoningEffort !== undefined && reasoningEffort.length > 0
+    ? ` effort=${reasoningEffort}`
+    : ''
   if (summary.shape === 'unavailable')
     return `[usage] ${model}:${effort} input=n/a cached=n/a write=n/a output=n/a hit=n/a (unavailable)`
-  const cached = summary.shape === 'unknown' ? 'n/a' : summary.cacheReadTokens
+  const cached = summary.shape === 'unknown'
+    ? 'n/a'
+    : summary.cacheReadTokens
   const base = `[usage] ${model}:${effort} input=${summary.inputTokens} cached=${cached}`
     + ` write=${summary.cacheWriteTokens} output=${summary.outputTokens} hit=${formatHitRate(summary.hitRate)}`
   if (summary.shape !== 'unknown')
@@ -226,7 +253,9 @@ export class CacheMetricsTracker {
         if (best === undefined || diff.stablePrefixLen >= best.diff.stablePrefixLen)
           best = { diff, thread }
       }
-      const matched = best !== undefined && best.diff.stablePrefixLen > 0 ? threads.indexOf(best.thread) : -1
+      const matched = best !== undefined && best.diff.stablePrefixLen > 0
+        ? threads.indexOf(best.thread)
+        : -1
       if (matched >= 0)
         threads.splice(matched, 1)
       else if (threads.length > MAX_THREADS_PER_CACHE_KEY)
@@ -267,9 +296,13 @@ export class CacheMetricsTracker {
 
   private updateStatusBar(): void {
     const count = this.recentHitRates.length
-    const rate = formatHitRate(count > 0 ? this.recentHitRates.reduce((sum, hitRate) => sum + hitRate, 0) / count : undefined)
+    const rate = formatHitRate(count > 0
+      ? this.recentHitRates.reduce((sum, hitRate) => sum + hitRate, 0) / count
+      : undefined)
     this.statusBar.text = `$(database) ${rate} cached`
-    this.statusBar.tooltip = `Average prompt cache hit rate (last ${count} report${count === 1 ? '' : 's'}): ${rate}`
+    this.statusBar.tooltip = `Average prompt cache hit rate (last ${count} report${count === 1
+      ? ''
+      : 's'}): ${rate}`
     this.statusBar.show()
   }
 

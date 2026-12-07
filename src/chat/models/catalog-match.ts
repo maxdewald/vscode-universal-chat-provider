@@ -6,12 +6,16 @@ export function matchCatalogModel(
   id: string,
   catalog: ReadonlyMap<string, CatalogModel>,
 ): CatalogModel | undefined {
-  const bare = id.includes('/') ? id.slice(id.lastIndexOf('/') + 1) : id
+  const bare = id.includes('/')
+    ? id.slice(id.lastIndexOf('/') + 1)
+    : id
   for (const root of new Set([id, bare])) {
     for (const name of new Set([root, root.split(':')[0] ?? root])) {
       for (let current = name; ;) {
         const hit = catalog.get(current)
-          ?? (current.includes('.') ? catalog.get(current.replaceAll('.', '-')) : undefined)
+          ?? (current.includes('.')
+            ? catalog.get(current.replaceAll('.', '-'))
+            : undefined)
         if (hit !== undefined)
           return hit
         const next = current.replace(VARIANT_SUFFIX, '')

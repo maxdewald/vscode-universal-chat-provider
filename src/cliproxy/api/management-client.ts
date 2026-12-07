@@ -118,7 +118,9 @@ const OpenAICompatibilityPayloadSchema = Type.Array(Type.Unknown())
 // A non-2xx reply from a provider's API, reached through a signed-in account.
 export class UpstreamError extends Error {
   constructor(readonly status: number, readonly headers: Record<string, string[]>, readonly body: string) {
-    super(`HTTP ${status} — ${body.trim() === '' ? 'empty body' : body}`)
+    super(`HTTP ${status} — ${body.trim() === ''
+      ? 'empty body'
+      : body}`)
   }
 }
 
@@ -141,21 +143,33 @@ export class ManagementClient {
       headers: { Authorization: `Bearer ${key}` },
       retry: 0,
       timeout: false,
-      hooks: { beforeError: [toManagementError] },
+      hooks: {
+        beforeError: [toManagementError],
+      },
     })
   }
 
   // `name` re-authenticates that existing credential in place instead of adding a new one.
   async requestAuthUrl(provider: string, relayCallback: boolean, name?: string): Promise<AuthSession> {
-    const target = name === undefined ? '' : `&name=${encodeURIComponent(name)}`
+    const target = name === undefined
+      ? ''
+      : `&name=${encodeURIComponent(name)}`
     const payload = asValue(
       AuthUrlPayloadSchema,
       await this.http.get(`/oauth/auth-url?provider=${encodeURIComponent(provider)}${relayCallback ? '' : '&is_webui=true'}${target}`).json(),
     )
     if (typeof payload?.url !== 'string' || typeof payload.state !== 'string' || payload.state.trim() === '')
       throw new Error('CLIProxyAPI returned an invalid auth URL response.')
-    const userCode = typeof payload.user_code === 'string' ? payload.user_code.trim() : ''
-    return { url: payload.url, state: payload.state, ...(userCode ? { userCode } : {}) }
+    const userCode = typeof payload.user_code === 'string'
+      ? payload.user_code.trim()
+      : ''
+    return {
+      url: payload.url,
+      state: payload.state,
+      ...(userCode
+        ? { userCode }
+        : {}),
+    }
   }
 
   async getAuthStatus(state: string, signal?: AbortSignal): Promise<AuthStatus> {
@@ -177,7 +191,9 @@ export class ManagementClient {
   }
 
   async submitAuthCallback(redirectUrl: string): Promise<void> {
-    await this.http.post('/oauth/callback', { json: { redirect_url: redirectUrl } })
+    await this.http.post('/oauth/callback', {
+      json: { redirect_url: redirectUrl },
+    })
   }
 
   async cancelAuthSession(state: string, signal?: AbortSignal): Promise<void> {
@@ -195,7 +211,9 @@ export class ManagementClient {
   async listAuthFiles(signal?: AbortSignal): Promise<AuthFile[]> {
     return (await this.listAuthFilesRaw(signal))
       .filter((file): file is AuthFileRaw & { name: string } => file.name !== undefined)
-      .map(file => (file.type === undefined ? { name: file.name } : { name: file.name, type: file.type }))
+      .map(file => (file.type === undefined
+        ? { name: file.name }
+        : { name: file.name, type: file.type }))
   }
 
   async deleteAuthFile(name: string, signal?: AbortSignal): Promise<void> {
@@ -203,25 +221,35 @@ export class ManagementClient {
   }
 
   async setAuthFilePrefix(name: string, prefix: string, signal?: AbortSignal): Promise<void> {
-    await this.http.patch('/credentials/fields', { json: { name, prefix }, signal: signal ?? null })
+    await this.http.patch('/credentials/fields', {
+      json: { name, prefix },
+      signal: signal ?? null,
+    })
   }
 
   async refreshAuthFile(name: string, signal?: AbortSignal): Promise<void> {
-    await this.http.post('/credentials/refresh', { json: { name }, signal: signal ?? null })
+    await this.http.post('/credentials/refresh', {
+      json: { name },
+      signal: signal ?? null,
+    })
   }
 
   async listAuthFilesRaw(signal?: AbortSignal): Promise<AuthFileRaw[]> {
     const payload = asValue(AuthFilesPayloadSchema, await this.http.get('/credentials', { signal: signal ?? null }).json())
     return (payload?.files ?? []).flatMap((file) => {
       const entry = asValue(AuthFileRawSchema, file)
-      return entry === undefined ? [] : [entry]
+      return entry === undefined
+        ? []
+        : [entry]
     })
   }
 
   async serverVersion(signal?: AbortSignal): Promise<string | undefined> {
     const response = await this.http.get('/credentials', { signal: signal ?? null })
     const version = response.headers.get('x-cpa-version')?.trim()
-    return version === undefined || version === '' ? undefined : version
+    return version === undefined || version === ''
+      ? undefined
+      : version
   }
 
   // Calls a provider's API as one signed-in account; CLIProxyAPI puts its token in place of "$TOKEN$".
@@ -236,11 +264,18 @@ export class ManagementClient {
       json: { auth_index: authIndex, method: 'GET', ...request },
       signal: signal ?? null,
       // 429/408 must reach the caller so it can honor the upstream's backoff instead of re-hitting it.
-      retry: { limit: 2, methods: ['post'], statusCodes: [500, 502, 503, 504] },
+      retry: {
+        limit: 2,
+        methods: ['post'],
+        statusCodes: [500, 502, 503, 504],
+      },
     }).json())
     const status = json?.status_code ?? json?.statusCode ?? 0
-    if (status < 200 || status >= 300)
-      throw new UpstreamError(status, json?.header ?? {}, typeof json?.body === 'string' ? json.body : JSON.stringify(json?.body ?? ''))
+    if (status < 200 || status >= 300) {
+      throw new UpstreamError(status, json?.header ?? {}, typeof json?.body === 'string'
+        ? json.body
+        : JSON.stringify(json?.body ?? ''))
+    }
     return json?.body
   }
 
@@ -257,7 +292,9 @@ export class ManagementClient {
 
   // CPA 8.0.45+ re-fetches its upstream model catalogs; older servers 404 and keep what they have.
   async refreshModels(): Promise<void> {
-    await this.http.post('/models/refresh', { throwHttpErrors: status => status !== 404 })
+    await this.http.post('/models/refresh', {
+      throwHttpErrors: status => status !== 404,
+    })
   }
 
   async listOpenAICompatibility(signal?: AbortSignal): Promise<OpenAICompatibilityProvider[]> {
@@ -269,7 +306,9 @@ export class ManagementClient {
       return []
     return (asValue(OpenAICompatibilityPayloadSchema, await response.json()) ?? []).flatMap((entry) => {
       const provider = asValue(OpenAICompatibilityProviderSchema, entry)
-      return provider === undefined ? [] : [provider]
+      return provider === undefined
+        ? []
+        : [provider]
     })
   }
 
@@ -280,5 +319,7 @@ export class ManagementClient {
 
 function managementErrorMessage(data: unknown): string | undefined {
   return asValue(ManagementErrorSchema, data)?.error
-    ?? (typeof data === 'string' && data.trim() ? data.trim() : undefined)
+    ?? (typeof data === 'string' && data.trim()
+      ? data.trim()
+      : undefined)
 }

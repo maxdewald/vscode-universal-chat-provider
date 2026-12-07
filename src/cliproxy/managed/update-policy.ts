@@ -12,5 +12,7 @@ export function pickUpdate(installed: string | undefined, latest: string): strin
   const current = semver.valid(normalizeVersion(installed))
   if (current === null)
     return null
-  return semver.gt(latestVersion, current) ? latestVersion : null
+  return semver.gt(latestVersion, current)
+    ? latestVersion
+    : null
 }

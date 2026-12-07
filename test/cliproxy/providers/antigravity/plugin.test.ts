@@ -35,7 +35,11 @@ describe('antigravity plugin', () => {
   it('enables the plugin only while an agy account exists', async () => {
     await installed()
     expect(await enabled()).toBe(false)
-    expect(await agyPluginConfig(root, join(root, 'missing'))).toMatchObject({ configs: { 'cliproxy-antigravity': { enabled: false } } })
+    expect(await agyPluginConfig(root, join(root, 'missing'))).toMatchObject({
+      configs: {
+        'cliproxy-antigravity': { enabled: false },
+      },
+    })
 
     await writeFile(join(authDir, 'claude.json'), '{"type":"claude"}')
     expect(await enabled()).toBe(false)
@@ -44,7 +48,9 @@ describe('antigravity plugin', () => {
   })
 
   it('downloads the latest plugin release only when the installed version differs', async () => {
-    const archive = zipSync({ 'cliproxy-antigravity': new TextEncoder().encode('plugin') })
+    const archive = zipSync({
+      'cliproxy-antigravity': new TextEncoder().encode('plugin'),
+    })
     const checksum = createHash('sha256').update(archive).digest('hex')
     let assetName = ''
     const fetchMock = vi.fn(async ({ url }: Request) => {
@@ -107,7 +113,13 @@ describe('antigravity plugin', () => {
     const name = await registerAgyAccount(authDir, home, email!)
 
     expect(name).toMatch(/^antigravity-me@corp\.example-account-.+\.json$/)
-    expect(JSON.parse(await readFile(join(authDir, name), 'utf8'))).toEqual({ type: 'agy', email: 'me@corp.example', label: 'me@corp.example', home, disabled: false })
+    expect(JSON.parse(await readFile(join(authDir, name), 'utf8'))).toEqual({
+      type: 'agy',
+      email: 'me@corp.example',
+      label: 'me@corp.example',
+      home,
+      disabled: false,
+    })
     expect(await agyAccountHome(root, authDir, name)).toBe(home)
   })
 })

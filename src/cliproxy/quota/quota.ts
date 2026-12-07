@@ -35,18 +35,38 @@ export async function fetchQuotas(
   return Promise.all(files.flatMap((entry) => {
     const raw = (entry.provider ?? entry.type ?? '').trim().toLowerCase()
     // OAuth `antigravity` accounts are legacy and get no quota; the plugin's `agy` accounts take the name.
-    const provider = raw === 'xai' ? 'grok' : raw === 'agy' ? 'antigravity' : raw === 'antigravity' ? '' : raw
+    const provider = raw === 'xai'
+      ? 'grok'
+      : raw === 'agy'
+        ? 'antigravity'
+        : raw === 'antigravity'
+          ? ''
+          : raw
     if (!isQuotaProvider(provider))
       return []
     const source = QUOTA_PROVIDERS[provider]
     const account = accountOf(entry)
     const last = previous.find(report => report.provider === provider && account !== undefined && report.account?.authIndex === account.authIndex)
-      ?? { provider, windows: [], ...(account === undefined ? {} : { account }) }
-    if (entry.requires_sign_in === true)
-      return [Promise.resolve({ ...last, error: entry.status_message ?? 'sign-in required' })]
-    if ((nextFetch.get(account?.authIndex ?? '') ?? 0) > Date.now())
-      return [Promise.resolve(withSignals(last, source, entry))]
-    return [loadQuota(source, client, signal, nextFetch, last, entry.name)]
+      ?? {
+        provider,
+        windows: [],
+        ...(account === undefined
+          ? {}
+          : { account }),
+      }
+    if (entry.requires_sign_in === true) {
+      return [
+        Promise.resolve({ ...last, error: entry.status_message ?? 'sign-in required' }),
+      ]
+    }
+    if ((nextFetch.get(account?.authIndex ?? '') ?? 0) > Date.now()) {
+      return [
+        Promise.resolve(withSignals(last, source, entry)),
+      ]
+    }
+    return [
+      loadQuota(source, client, signal, nextFetch, last, entry.name),
+    ]
   }))
 }
 
@@ -62,7 +82,9 @@ function withSignals(report: QuotaReport, source: QuotaProvider, entry: AuthFile
 }
 
 export function formatPercent(value?: number): string {
-  return value === undefined ? '?' : `${Math.round(value)}%`
+  return value === undefined
+    ? '?'
+    : `${Math.round(value)}%`
 }
 
 // Compact countdown using the two largest non-zero units, e.g. "3d 4h", "3h 25m", "12m".
@@ -76,10 +98,16 @@ export function formatResetCountdown(resetsAt: number | undefined): string | und
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor((minutes % 1440) / 60)
   const mins = minutes % 60
-  if (days > 0)
-    return hours > 0 ? `${days}d ${hours}h` : `${days}d`
-  if (hours > 0)
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  if (days > 0) {
+    return hours > 0
+      ? `${days}d ${hours}h`
+      : `${days}d`
+  }
+  if (hours > 0) {
+    return mins > 0
+      ? `${hours}h ${mins}m`
+      : `${hours}h`
+  }
   return `${mins}m`
 }
 
@@ -93,7 +121,9 @@ export function remainingForModel(reports: QuotaReport[], model: { proxyOwner: s
     .filter(report => report.provider === name)
     .map(report => provider.remaining(report, model.proxyModelId))
     .filter((percent): percent is number => percent !== undefined)
-  return remaining.length > 0 ? Math.max(...remaining) : undefined
+  return remaining.length > 0
+    ? Math.max(...remaining)
+    : undefined
 }
 
 async function loadQuota(
@@ -119,17 +149,28 @@ async function loadQuota(
       })
       return source.load(client, authIndex, signal)
     })
-    nextFetch.set(authIndex, Date.now() + (source.fromSignals !== undefined ? SIGNAL_FETCH_INTERVAL_MS : FETCH_INTERVAL_MS))
+    nextFetch.set(authIndex, Date.now() + (source.fromSignals !== undefined
+      ? SIGNAL_FETCH_INTERVAL_MS
+      : FETCH_INTERVAL_MS))
     const data = asJsonValue(ObjectSchema, body)
     if (data === undefined)
       return { ...last, error: `invalid quota payload from ${source.source} — ${String(body)}` }
-    const report: QuotaReport = { provider: last.provider, windows: [], account: last.account!, updatedAt: Date.now() }
+    const report: QuotaReport = {
+      provider: last.provider,
+      windows: [],
+      account: last.account!,
+      updatedAt: Date.now(),
+    }
     source.apply(report, data)
     return report
   }
   catch (error) {
-    if (!(error instanceof UpstreamError))
-      return { ...last, error: errorMessage(error) }
+    if (!(error instanceof UpstreamError)) {
+      return {
+        ...last,
+        error: errorMessage(error),
+      }
+    }
     if (error.status === 429)
       nextFetch.set(authIndex, retryAfter(error.headers) ?? Date.now() + RATE_LIMIT_FLOOR_MS)
     return { ...last, error: `${error.message} from ${source.source}` }
@@ -140,7 +181,9 @@ async function loadQuota(
 function retryAfter(headers: Record<string, string[]>): number | undefined {
   const value = Object.entries(headers).find(([key]) => key.toLowerCase() === 'retry-after')?.[1]?.[0]?.trim()
   const seconds = Number(value)
-  return parseReset(Number.isNaN(seconds) ? value : Date.now() / 1000 + seconds)
+  return parseReset(Number.isNaN(seconds)
+    ? value
+    : Date.now() / 1000 + seconds)
 }
 
 function accountOf(entry: AuthFileRaw): QuotaReport['account'] | undefined {

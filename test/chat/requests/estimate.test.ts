@@ -52,7 +52,9 @@ describe('estimateTokens', () => {
     ],
     [
       'tool results as serialized text',
-      new LanguageModelToolResultPart('id', [new LanguageModelTextPart('answer')]),
+      new LanguageModelToolResultPart('id', [
+        new LanguageModelTextPart('answer'),
+      ]),
       MESSAGE_BASE + PART_BASE + estimateTokenCount('answer'),
     ],
   ])('counts %s', (_name, part, expected) => {

@@ -14,7 +14,10 @@ const BodySchema = Type.Object({
   config: Type.Optional(Type.Object({
     creditUsagePercent: Type.Optional(Type.Number()),
     currentPeriod: Type.Optional(Type.Object({
-      end: Type.Optional(Type.Union([Type.String(), Type.Number()])),
+      end: Type.Optional(Type.Union([
+        Type.String(),
+        Type.Number(),
+      ])),
     })),
     productUsage: Type.Optional(Type.Array(Type.Object({
       usagePercent: Type.Optional(Type.Number()),
@@ -26,7 +29,10 @@ const BodySchema = Type.Object({
 
 export const grokProvider: QuotaProvider = {
   source: BILLING_URL,
-  load: async (client, authIndex, signal) => client.callAs(authIndex, { url: BILLING_URL, header: { Authorization: 'Bearer $TOKEN$', Accept: 'application/json' } }, signal),
+  load: async (client, authIndex, signal) => client.callAs(authIndex, {
+    url: BILLING_URL,
+    header: { Authorization: 'Bearer $TOKEN$', Accept: 'application/json' },
+  }, signal),
   apply: (report, data) => {
     report.windows = parseWindows(data)
   },
@@ -40,7 +46,9 @@ export const grokProvider: QuotaProvider = {
 function parseWindows(data: unknown): QuotaWindow[] {
   const config = asValue(BodySchema, data)?.config
   const productUsage = config?.productUsage?.reduce<number | undefined>(
-    (sum, product) => product.usagePercent === undefined ? sum : (sum ?? 0) + product.usagePercent,
+    (sum, product) => product.usagePercent === undefined
+      ? sum
+      : (sum ?? 0) + product.usagePercent,
     undefined,
   )
   const percentUsed = config?.creditUsagePercent ?? productUsage
@@ -50,10 +58,20 @@ function parseWindows(data: unknown): QuotaWindow[] {
   const onDemandUsed = percentOf(config?.onDemandUsed?.val, config?.onDemandCap?.val)
   return [
     window('Credits', percentUsed, resetsAt),
-    ...(onDemandUsed === undefined ? [] : [window('On-Demand', onDemandUsed, resetsAt)]),
+    ...(onDemandUsed === undefined
+      ? []
+      : [
+          window('On-Demand', onDemandUsed, resetsAt),
+        ]),
   ]
 }
 
 function window(label: string, usedPercent: number, resetsAt: number | undefined): QuotaWindow {
-  return { label, remainingPercent: clamp(100 - usedPercent, 0, 100), ...(resetsAt === undefined ? {} : { resetsAt }) }
+  return {
+    label,
+    remainingPercent: clamp(100 - usedPercent, 0, 100),
+    ...(resetsAt === undefined
+      ? {}
+      : { resetsAt }),
+  }
 }

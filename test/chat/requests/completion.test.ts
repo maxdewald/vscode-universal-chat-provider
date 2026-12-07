@@ -55,7 +55,12 @@ describe('streamCompletion', () => {
 
   it.each([
     [401, 'bad key', 'NoPermissions', true],
-    [403, 'The model grok-4.5 is not available in your region.', 'NoPermissions', false],
+    [
+      403,
+      'The model grok-4.5 is not available in your region.',
+      'NoPermissions',
+      false,
+    ],
     [404, 'failed', 'NotFound', false],
     [429, 'failed', 'RateLimited', false],
   ])('maps HTTP %s errors', async (status, message, code, recovers) => {

@@ -23,7 +23,10 @@ const { spawnPersistentNodeProcess } = useChildProcesses()
 function publishedRelease(version: string): object {
   return {
     tag_name: `v${version}`,
-    assets: [{ name: 'checksums.txt' }, { name: resolveAsset(process.platform, process.arch, version).assetName }],
+    assets: [
+      { name: 'checksums.txt' },
+      { name: resolveAsset(process.platform, process.arch, version).assetName },
+    ],
   }
 }
 
@@ -49,7 +52,9 @@ describe('server controller lifecycle', () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
 
     await controller.ensureReady()
-    expect(await readdir(managedPaths(root).leaseDir)).toEqual([String(process.pid)])
+    expect(await readdir(managedPaths(root).leaseDir)).toEqual([
+      String(process.pid),
+    ])
 
     controller.dispose()
     expect(shutdown).toHaveBeenCalledTimes(1)
@@ -72,7 +77,9 @@ describe('server controller lifecycle', () => {
   it('prompts before a startup update when suggestUpdates is selected', async () => {
     vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'suggestUpdates')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('8.0.3')
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json([publishedRelease('8.0.9')])))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([
+      publishedRelease('8.0.9'),
+    ])))
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
 
     await controller.ensureReady()
@@ -91,11 +98,15 @@ describe('server controller lifecycle', () => {
 
   it('offers an installed Antigravity plugin update and shows the plugin version', async () => {
     vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'suggestUpdates')
-    window.showInformationMessage.mockImplementation(async message => message === 'Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).' ? 'Update' : undefined)
+    window.showInformationMessage.mockImplementation(async message => message === 'Antigravity plugin 0.7.1-acp.2 is available (you\'re on 0.7.1-acp.1).'
+      ? 'Update'
+      : undefined)
     await mkdir(join(root, 'plugins'), { recursive: true })
     await writeFile(join(root, 'plugins', 'version'), '0.7.1-acp.1')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('99.0.0')
-    vi.stubGlobal('fetch', vi.fn(async (request: Request) => Response.json(request.url.endsWith('/releases/latest') ? { tag_name: 'v0.7.1-acp.2' } : [])))
+    vi.stubGlobal('fetch', vi.fn(async (request: Request) => Response.json(request.url.endsWith('/releases/latest')
+      ? { tag_name: 'v0.7.1-acp.2' }
+      : [])))
     const downloadAgyPlugin = vi.spyOn(ManagedServer.prototype, 'downloadAgyPlugin').mockResolvedValue()
     const restart = vi.spyOn(ManagedServer.prototype, 'restart').mockResolvedValue()
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
@@ -115,7 +126,9 @@ describe('server controller lifecycle', () => {
     vscodeMock.settings.set('universalChatProvider.server.updatePolicy', 'automatic')
     vi.spyOn(ManagedServer.prototype, 'installedVersion').mockReturnValue('8.0.3')
     const downloadBinary = vi.spyOn(ManagedServer.prototype, 'downloadBinary').mockResolvedValue('8.1.0')
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json([publishedRelease('8.1.0')])))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([
+      publishedRelease('8.1.0'),
+    ])))
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
 
     await controller.ensureReady()
@@ -160,7 +173,9 @@ describe('server controller lifecycle', () => {
     vscodeMock.settings.set('universalChatProvider.server.version', version)
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    configurationListener?.({ affectsConfiguration: section => section === 'universalChatProvider.server.version' })
+    configurationListener?.({
+      affectsConfiguration: section => section === 'universalChatProvider.server.version',
+    })
 
     expect(window.showWarningMessage).toHaveBeenCalledTimes(warns ? 1 : 0)
     if (warns) {
@@ -226,7 +241,9 @@ describe('server controller lifecycle', () => {
     await controller.ensureReady()
 
     const config = parse(await readFile(managedPaths(root).configPath, 'utf8')) as Record<string, unknown>
-    expect(config['observability']).toMatchObject({ logs: { 'debug': true, 'request-log': true } })
+    expect(config['observability']).toMatchObject({
+      logs: { 'debug': true, 'request-log': true },
+    })
     controller.dispose()
   })
 
@@ -244,13 +261,24 @@ describe('server controller lifecycle', () => {
   })
 
   it('generates managed config from persisted openai-compatible providers', async () => {
-    const providers = [{
-      'name': 'openrouter.ai',
-      'base-url': 'https://openrouter.ai/api/v1',
-      'keys': [{ 'api-key': 'sk-or' }],
-      'models': [{ name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' }],
-    }]
-    const secrets = new Map([[OPENAI_COMPATIBILITY_SECRET, JSON.stringify(providers)]])
+    const providers = [
+      {
+        'name': 'openrouter.ai',
+        'base-url': 'https://openrouter.ai/api/v1',
+        'keys': [
+          { 'api-key': 'sk-or' },
+        ],
+        'models': [
+          { name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' },
+        ],
+      },
+    ]
+    const secrets = new Map([
+      [
+        OPENAI_COMPATIBILITY_SECRET,
+        JSON.stringify(providers),
+      ],
+    ])
     const controller = new ServerController(
       createExtensionContext({ globalStoragePath: root, secrets }),
       vscodeMock.output as never,
@@ -261,14 +289,29 @@ describe('server controller lifecycle', () => {
 
     const config = parse(await readFile(managedPaths(root).configPath, 'utf8')) as Record<string, unknown>
     expect(config['api-keys']).toEqual({
-      'openai-compatibility': [{ ...providers[0], headers: { 'x-session-id': '$CPA-SESSION-ID' } }],
+      'openai-compatibility': [
+        {
+          ...providers[0],
+          headers: { 'x-session-id': '$CPA-SESSION-ID' },
+        },
+      ],
     })
     controller.dispose()
   })
 
   it.each([
-    ['universalChatProvider.server.extraConfig', 'routing:\n  strategy: fill-first', (config: Record<string, unknown>) => expect(config['routing']).toMatchObject({ strategy: 'fill-first' })],
-    ['universalChatProvider.debugLevel', 'requestLogging', (config: Record<string, unknown>) => expect(config['observability']).toMatchObject({ logs: { 'request-log': true } })],
+    [
+      'universalChatProvider.server.extraConfig',
+      'routing:\n  strategy: fill-first',
+      (config: Record<string, unknown>) => expect(config['routing']).toMatchObject({ strategy: 'fill-first' }),
+    ],
+    [
+      'universalChatProvider.debugLevel',
+      'requestLogging',
+      (config: Record<string, unknown>) => expect(config['observability']).toMatchObject({
+        logs: { 'request-log': true },
+      }),
+    ],
   ] as const)('hot-reloads the managed config without restarting after a change to %s', async (changedSetting, value, check) => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     await controller.ensureReady()
@@ -278,7 +321,9 @@ describe('server controller lifecycle', () => {
     vscodeMock.settings.set(changedSetting, value)
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    configurationListener?.({ affectsConfiguration: section => section === changedSetting })
+    configurationListener?.({
+      affectsConfiguration: section => section === changedSetting,
+    })
 
     await vi.waitFor(async () => check(parse(await readFile(managedPaths(root).configPath, 'utf8')) as Record<string, unknown>))
     expect(restart).not.toHaveBeenCalled()
@@ -308,7 +353,9 @@ describe('server controller lifecycle', () => {
     vscodeMock.settings.set('universalChatProvider.server.extraConfig', '- invalid')
     const configurationListener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
 
-    configurationListener?.({ affectsConfiguration: section => section === 'universalChatProvider.server.extraConfig' })
+    configurationListener?.({
+      affectsConfiguration: section => section === 'universalChatProvider.server.extraConfig',
+    })
 
     await vi.waitFor(() => expect(window.showErrorMessage).toHaveBeenCalled())
     await expect(readFile(managedPaths(root).configPath, 'utf8')).resolves.toBe(before)
@@ -369,7 +416,9 @@ describe('server controller lifecycle', () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setRefreshListener(refresh)
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:1')
-    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([{ name: 'antigravity.json', type: 'agy' }])
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+      { name: 'antigravity.json', type: 'agy' },
+    ])
     const models = vi.spyOn(ManagementClient.prototype, 'listAuthFileModels')
       .mockResolvedValueOnce([])
       .mockResolvedValue(['gemini-4-neon'])
@@ -381,7 +430,9 @@ describe('server controller lifecycle', () => {
     else {
       await controller.ensureReady()
     }
-    const immediateRefreshes = operation === 'restart' ? 1 : 0
+    const immediateRefreshes = operation === 'restart'
+      ? 1
+      : 0
     expect(refresh).toHaveBeenCalledTimes(immediateRefreshes)
     await vi.advanceTimersByTimeAsync(500)
     expect(refresh).toHaveBeenCalledTimes(immediateRefreshes + 1)
@@ -390,7 +441,9 @@ describe('server controller lifecycle', () => {
   })
 
   it('l', async () => {
-    vi.useFakeTimers({ now: new Date('2026-07-30T12:00:00Z') })
+    vi.useFakeTimers({
+      now: new Date('2026-07-30T12:00:00Z'),
+    })
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setQuotaListener(vi.fn())
     vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
@@ -414,14 +467,19 @@ describe('server controller lifecycle', () => {
   })
 
   it('skips quota refreshes inside minIntervalMs, including overlapping ones', async () => {
-    vi.useFakeTimers({ now: new Date('2026-07-30T12:00:00Z') })
+    vi.useFakeTimers({
+      now: new Date('2026-07-30T12:00:00Z'),
+    })
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setQuotaListener(vi.fn())
     vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
       .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
     const listAuthFilesRaw = vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
 
-    await Promise.all([controller.refreshQuotas(60_000), controller.refreshQuotas(60_000)])
+    await Promise.all([
+      controller.refreshQuotas(60_000),
+      controller.refreshQuotas(60_000),
+    ])
     expect(listAuthFilesRaw).toHaveBeenCalledTimes(1)
 
     await controller.refreshQuotas(60_000)
@@ -445,7 +503,10 @@ describe('server controller lifecycle', () => {
     ])
     const accounts = (controller as unknown as { accounts: { maybeWarnLegacyAntigravity: () => Promise<void> } }).accounts
 
-    await Promise.all([accounts.maybeWarnLegacyAntigravity(), accounts.maybeWarnLegacyAntigravity()])
+    await Promise.all([
+      accounts.maybeWarnLegacyAntigravity(),
+      accounts.maybeWarnLegacyAntigravity(),
+    ])
     await accounts.maybeWarnLegacyAntigravity()
 
     expect(listAuthFilesRaw).toHaveBeenCalledTimes(1)
@@ -477,7 +538,12 @@ describe('server controller lifecycle', () => {
       .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
       { name: 'codex.json', provider: 'codex' },
-      { name: 'claude.json', provider: 'claude', email: 'me@example.com', requires_sign_in: true },
+      {
+        name: 'claude.json',
+        provider: 'claude',
+        email: 'me@example.com',
+        requires_sign_in: true,
+      },
     ])
     const accounts = (controller as unknown as { accounts: { login: (provider?: string, name?: string) => Promise<void> } }).accounts
     const login = vi.spyOn(accounts, 'login').mockResolvedValue()
@@ -525,8 +591,15 @@ describe('server controller lifecycle', () => {
     const { window } = await import('../support/vscode')
     window.showWarningMessage.mockResolvedValueOnce('Restart')
     window.showErrorMessage.mockResolvedValueOnce('Show Server Output')
-    const providerOutput = { ...vscodeMock.output, appendLine: vi.fn(), show: vi.fn() }
-    const serverOutput = { ...vscodeMock.output, show: vi.fn() }
+    const providerOutput = {
+      ...vscodeMock.output,
+      appendLine: vi.fn(),
+      show: vi.fn(),
+    }
+    const serverOutput = {
+      ...vscodeMock.output,
+      show: vi.fn(),
+    }
     const controller = new ServerController(context(root), providerOutput as never, serverOutput as never)
 
     await controller.restartServer()
@@ -551,7 +624,11 @@ describe('server controller lifecycle', () => {
     await controller.updateBinary()
     await controller.restartServer()
     await expect(controller.listCodexResets()).resolves.toEqual([])
-    await expect(controller.claimClaudeReset({ account: { authIndex: 'a1', label: 'me' }, credit: { id: 'grant-1' }, availableCount: 1 }, 'request-1')).resolves.toBe('failed')
+    await expect(controller.claimClaudeReset({
+      account: { authIndex: 'a1', label: 'me' },
+      credit: { id: 'grant-1' },
+      availableCount: 1,
+    }, 'request-1')).resolves.toBe('failed')
     await controller.login()
     await controller.manageAccounts()
 
@@ -585,7 +662,11 @@ describe('server controller lifecycle', () => {
       provider: 'codex',
       usageUrl: 'https://chatgpt.com/backend-api/wham/usage',
       replies: {
-        'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits': { credits: [{ id: 'credit-1' }] },
+        'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits': {
+          credits: [
+            { id: 'credit-1' },
+          ],
+        },
         'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume': { code: 'reset' },
       },
       claimAll: async (controller: ServerController) => Promise.all((await controller.listCodexResets()).map(async option => controller.claimCodexReset(option, 'request-1'))),
@@ -596,8 +677,18 @@ describe('server controller lifecycle', () => {
       provider: 'claude',
       usageUrl: 'https://api.anthropic.com/api/oauth/usage',
       replies: {
-        'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1': { cedar_ember: { eligible: true, at_limit: true, grants: [{ id: 'grant-1', resets_left: 1, usable_now: true }] } },
-        'https://api.anthropic.com/api/oauth/profile': { organization: { uuid: '00000000-0000-4000-8000-000000000000' } },
+        'https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1': {
+          cedar_ember: {
+            eligible: true,
+            at_limit: true,
+            grants: [
+              { id: 'grant-1', resets_left: 1, usable_now: true },
+            ],
+          },
+        },
+        'https://api.anthropic.com/api/oauth/profile': {
+          organization: { uuid: '00000000-0000-4000-8000-000000000000' },
+        },
         'https://api.anthropic.com/api/organizations/00000000-0000-4000-8000-000000000000/reset_rate_limits': { result: 'reset' },
       },
       claimAll: async (controller: ServerController) => Promise.all((await controller.listClaudeResets()).map(async option => controller.claimClaudeReset(option, 'request-1'))),
@@ -608,7 +699,9 @@ describe('server controller lifecycle', () => {
     vscodeMock.settings.set('universalChatProvider.server.managementKey', 'mgmt-secret')
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     controller.setQuotaListener(vi.fn())
-    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([{ name: `${provider}.json`, provider, auth_index: 'a1' }])
+    vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([
+      { name: `${provider}.json`, provider, auth_index: 'a1' },
+    ])
     const callAs = vi.spyOn(ManagementClient.prototype, 'callAs')
       .mockImplementation(async (_authIndex, request) => JSON.stringify((replies as Record<string, unknown>)[request.url] ?? {}))
     await controller.refreshQuotas()
@@ -632,15 +725,34 @@ describe('server controller lifecycle', () => {
   })
 
   it.each([
-    ['Retry', ({ ensureRunning }) => expect(ensureRunning).toHaveBeenCalledTimes(2)],
-    ['Show Logs', ({ providerOutput }) => expect(providerOutput.show).toHaveBeenCalledWith(true)],
-    ['Show Server Output', ({ serverOutput }) => expect(serverOutput.show).toHaveBeenCalledWith(true)],
-    ['Use External Server', () => expect(vscodeMock.settings.get('universalChatProvider.server.mode')).toBe('external')],
+    [
+      'Retry',
+      ({ ensureRunning }) => expect(ensureRunning).toHaveBeenCalledTimes(2),
+    ],
+    [
+      'Show Logs',
+      ({ providerOutput }) => expect(providerOutput.show).toHaveBeenCalledWith(true),
+    ],
+    [
+      'Show Server Output',
+      ({ serverOutput }) => expect(serverOutput.show).toHaveBeenCalledWith(true),
+    ],
+    [
+      'Use External Server',
+      () => expect(vscodeMock.settings.get('universalChatProvider.server.mode')).toBe('external'),
+    ],
   ] as Array<[string, (mocks: { ensureRunning: unknown, providerOutput: { show: unknown }, serverOutput: { show: unknown } }) => void]>)('offers %s when the managed server cannot start', async (choice, check) => {
     const ensureRunning = vi.spyOn(ManagedServer.prototype, 'ensureRunning').mockRejectedValue(new Error('port in use'))
     window.showWarningMessage.mockResolvedValueOnce(choice)
-    const providerOutput = { ...vscodeMock.output, appendLine: vi.fn(), show: vi.fn() }
-    const serverOutput = { ...vscodeMock.output, show: vi.fn() }
+    const providerOutput = {
+      ...vscodeMock.output,
+      appendLine: vi.fn(),
+      show: vi.fn(),
+    }
+    const serverOutput = {
+      ...vscodeMock.output,
+      show: vi.fn(),
+    }
     const controller = new ServerController(context(root), providerOutput as never, serverOutput as never)
 
     await controller.ensureReady()
@@ -695,7 +807,9 @@ describe('server controller lifecycle', () => {
     Object.assign(rotatingContext.secrets, {
       onDidChange: (listener: typeof onSecretChange) => {
         onSecretChange = listener
-        return { dispose: () => {} }
+        return {
+          dispose: () => {},
+        }
       },
     })
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
@@ -722,7 +836,15 @@ describe('server controller lifecycle', () => {
     controller.setQuotaListener(vi.fn())
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue([{ name: 'claude.json', provider: 'claude', auth_index: 'a1', email: 'me@example.com', requires_sign_in: true }])
+      .mockResolvedValue([
+        {
+          name: 'claude.json',
+          provider: 'claude',
+          auth_index: 'a1',
+          email: 'me@example.com',
+          requires_sign_in: true,
+        },
+      ])
 
     await controller.refreshQuotas()
     await controller.refreshQuotas()
@@ -751,7 +873,12 @@ describe('server controller lifecycle', () => {
     const controller = new ServerController(context(root), vscodeMock.output as never, vscodeMock.output as never)
     vi.spyOn(controller as unknown as { managementForStatus: () => Promise<{ baseUrl: string, key: string }> }, 'managementForStatus')
       .mockResolvedValue({ baseUrl: 'http://127.0.0.1:1', key: 'secret' })
-    const expired = { name: 'kimi.json', type: 'kimi', requires_sign_in: true, status_message: 'Refresh token revoked.' }
+    const expired = {
+      name: 'kimi.json',
+      type: 'kimi',
+      requires_sign_in: true,
+      status_message: 'Refresh token revoked.',
+    }
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw')
       .mockResolvedValueOnce([expired])
       .mockResolvedValueOnce([])
@@ -774,7 +901,13 @@ describe('server controller lifecycle', () => {
   })
 
   it('removes an OpenAI-compatible endpoint and keeps the managed copy in sync', async () => {
-    const endpoint = { 'name': 'openrouter.ai', 'base-url': 'https://openrouter.ai/api/v1', 'models': [{ name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' }] }
+    const endpoint = {
+      'name': 'openrouter.ai',
+      'base-url': 'https://openrouter.ai/api/v1',
+      'models': [
+        { name: 'gpt-5.5', alias: 'openrouter.ai/gpt-5.5' },
+      ],
+    }
     vi.spyOn(ManagedServer.prototype, 'baseUrl').mockReturnValue('http://127.0.0.1:8317')
     vi.spyOn(ManagementClient.prototype, 'listAuthFilesRaw').mockResolvedValue([])
     vi.spyOn(ManagementClient.prototype, 'listOpenAICompatibility').mockResolvedValue([endpoint])
@@ -788,7 +921,10 @@ describe('server controller lifecycle', () => {
     await controller.manageAccounts()
 
     expect(put).toHaveBeenCalledWith([])
-    expect(refresh).toHaveBeenCalledWith({ added: [], removed: ['openrouter.ai/gpt-5.5'] })
+    expect(refresh).toHaveBeenCalledWith({
+      added: [],
+      removed: ['openrouter.ai/gpt-5.5'],
+    })
     expect(vscodeMock.output.appendLine).toHaveBeenCalledWith('Model refresh failed: offline')
     expect(vscodeMock.secrets.get(OPENAI_COMPATIBILITY_SECRET)).toBe('[]')
     expect(window.showInformationMessage).toHaveBeenCalledWith('Removed openrouter.ai.')
@@ -801,10 +937,16 @@ describe('server controller lifecycle', () => {
     workspace.createFileSystemWatcher.mockImplementationOnce((() => ({
       onDidCreate: (listener: () => void) => {
         onCredentialChange = listener
-        return { dispose: () => {} }
+        return {
+          dispose: () => {},
+        }
       },
-      onDidChange: () => ({ dispose: () => {} }),
-      onDidDelete: () => ({ dispose: () => {} }),
+      onDidChange: () => ({
+        dispose: () => {},
+      }),
+      onDidDelete: () => ({
+        dispose: () => {},
+      }),
       dispose: () => {},
     })) as never)
     const rewriteConfig = vi.spyOn(ManagedServer.prototype, 'rewriteConfig').mockRejectedValue(new Error('disk full'))

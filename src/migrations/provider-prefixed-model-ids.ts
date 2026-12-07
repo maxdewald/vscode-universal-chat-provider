@@ -22,7 +22,9 @@ export const providerPrefixedModelIds: Migration = {
       if (value === '' || !value.startsWith(prefix))
         continue
       const id = value.slice(prefix.length)
-      const suffixAt = id.includes(':') ? id.indexOf(':') : id.length
+      const suffixAt = id.includes(':')
+        ? id.indexOf(':')
+        : id.length
       const matches = byUpstream.get(id.slice(0, suffixAt))
       if (matches?.length === 1)
         await settings.update(key, `${prefix}${matches[0]}${id.slice(suffixAt)}`, ConfigurationTarget.Global)

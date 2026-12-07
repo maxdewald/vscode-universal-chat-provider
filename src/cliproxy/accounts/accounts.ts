@@ -30,7 +30,9 @@ async function relayCallback(client: ManagementClient, authUrl: string): Promise
     )
   })
   const listening = await new Promise<boolean>((resolve, reject) => server
-    .once('error', (error: NodeJS.ErrnoException) => error.code === 'EADDRINUSE' ? resolve(false) : reject(error))
+    .once('error', (error: NodeJS.ErrnoException) => error.code === 'EADDRINUSE'
+      ? resolve(false)
+      : reject(error))
     .listen(Number(redirect.port), '127.0.0.1', () => resolve(true)))
   // Devin redirects straight to CLIProxyAPI's own port, which then only needs forwarding.
   await env.asExternalUri(Uri.parse(`http://localhost:${redirect.port}`))
@@ -82,7 +84,12 @@ export class AccountsService {
       ? { account: 'oauth' as const, provider: preselectedProvider }
       : await window.showQuickPick(
           [
-            ...LOGIN_PROVIDERS.map(provider => ({ label: provider.label, detail: provider.detail, account: 'oauth' as const, provider })),
+            ...LOGIN_PROVIDERS.map(provider => ({
+              label: provider.label,
+              detail: provider.detail,
+              account: 'oauth' as const,
+              provider,
+            })),
             {
               label: 'OpenAI-compatible endpoint',
               detail: 'API key + base URL (OpenCode, OpenRouter, …)',
@@ -118,7 +125,9 @@ export class AccountsService {
     try {
       before = await client.listAuthFilesRaw()
       session = await client.requestAuthUrl(picked.provider.provider, remote, name)
-      closeRelay = remote ? await relayCallback(client, session.url) : undefined
+      closeRelay = remote
+        ? await relayCallback(client, session.url)
+        : undefined
     }
     catch (error) {
       void window.showErrorMessage(`Could not start ${picked.provider.label} login: ${errorMessage(error)}`)
@@ -167,15 +176,21 @@ export class AccountsService {
 
   private async promptForCallback(client: ManagementClient, session: AuthSession, token: CancellationToken): Promise<void> {
     const toCallback = (input: string): string | undefined =>
-      URL.parse(input.trim())?.searchParams.get('state') === session.state ? input.trim() : undefined
+      URL.parse(input.trim())?.searchParams.get('state') === session.state
+        ? input.trim()
+        : undefined
     const value = await window.showInputBox({
       title: 'Sign-in not finishing?',
       prompt: 'If the browser ends on a page that fails to load, copy the full URL from its address bar and paste it here.',
       placeHolder: 'http://localhost:…/callback?code=…&state=…',
       ignoreFocusOut: true,
-      validateInput: input => toCallback(input) === undefined ? 'Paste what this sign-in attempt showed.' : undefined,
+      validateInput: input => toCallback(input) === undefined
+        ? 'Paste what this sign-in attempt showed.'
+        : undefined,
     }, token)
-    const callback = value === undefined ? undefined : toCallback(value)
+    const callback = value === undefined
+      ? undefined
+      : toCallback(value)
     if (callback === undefined)
       return
     await client.submitAuthCallback(callback).catch((error: unknown) => {
@@ -213,7 +228,10 @@ export class AccountsService {
     deadline: number,
     token: CancellationToken,
   ): Promise<boolean> {
-    const beforeFiles = new Map(before.map(file => [file.name ?? file.auth_index, JSON.stringify(file)]))
+    const beforeFiles = new Map(before.map(file => [
+      file.name ?? file.auth_index,
+      JSON.stringify(file),
+    ]))
     while (Date.now() < deadline && !token.isCancellationRequested) {
       const after = await client.listAuthFilesRaw().catch(() => undefined)
       const added = after?.find((file) => {
@@ -289,7 +307,9 @@ export class AccountsService {
       [
         ...files.map(file => ({
           label: file.name,
-          ...(file.type !== undefined ? { description: file.type } : {}),
+          ...(file.type !== undefined
+            ? { description: file.type }
+            : {}),
           account: 'oauth' as const,
         })),
         ...endpoints.map(endpoint => ({

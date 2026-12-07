@@ -14,12 +14,20 @@ interface AssetInfo {
 }
 
 export function resolveAsset(platform: NodeJS.Platform, arch: string, version: string): AssetInfo {
-  const os = platform === 'darwin' ? 'darwin' : platform === 'win32' ? 'windows' : 'linux'
-  const cpu = arch === 'arm64' ? 'aarch64' : 'amd64'
+  const os = platform === 'darwin'
+    ? 'darwin'
+    : platform === 'win32'
+      ? 'windows'
+      : 'linux'
+  const cpu = arch === 'arm64'
+    ? 'aarch64'
+    : 'amd64'
   const isZip = os === 'windows'
   return {
     assetName: `CLIProxyAPI_${version}_${os}_${cpu}.${isZip ? 'zip' : 'tar.gz'}`,
-    binaryName: os === 'windows' ? 'cli-proxy-api.exe' : 'cli-proxy-api',
+    binaryName: os === 'windows'
+      ? 'cli-proxy-api.exe'
+      : 'cli-proxy-api',
     isZip,
   }
 }
@@ -71,7 +79,9 @@ export async function acquireBinary(options: AcquireOptions): Promise<AcquireRes
     const cachedVersion = await readInstalledVersion(options.binDir)
     if (cachedVersion === undefined)
       throw error
-    options.output.appendLine(`Could not resolve latest CLIProxyAPI release (${error instanceof Error ? error.message : String(error)}). Using cached CLIProxyAPI ${cachedVersion}.`)
+    options.output.appendLine(`Could not resolve latest CLIProxyAPI release (${error instanceof Error
+      ? error.message
+      : String(error)}). Using cached CLIProxyAPI ${cachedVersion}.`)
     version = cachedVersion
   }
   if (!isSupportedVersion(version))

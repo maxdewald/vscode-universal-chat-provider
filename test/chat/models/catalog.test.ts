@@ -6,11 +6,14 @@ const catalogUrl = 'https://raw.githubusercontent.com/router-for-me/models/refs/
 const modelsDevUrl = 'https://models.dev/catalog.json'
 
 function catalog(...ids: string[]): Map<string, CatalogModel> {
-  return new Map(ids.map(id => [id, {
+  return new Map(ids.map(id => [
     id,
-    context_length: 128_000,
-    max_completion_tokens: 8192,
-  }]))
+    {
+      id,
+      context_length: 128_000,
+      max_completion_tokens: 8192,
+    },
+  ]))
 }
 
 beforeEach(() => {
@@ -20,10 +23,14 @@ beforeEach(() => {
 describe('fetchCatalog', () => {
   it('keeps router and models.dev metadata separate', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
-      const url = input instanceof Request ? input.url : input.toString()
+      const url = input instanceof Request
+        ? input.url
+        : input.toString()
       if (url === catalogUrl) {
         return Response.json({
-          provider: [{ id: 'deepseek-v4-flash', display_name: 'Router DeepSeek', context_length: 272_000 }],
+          provider: [
+            { id: 'deepseek-v4-flash', display_name: 'Router DeepSeek', context_length: 272_000 },
+          ],
         })
       }
       if (url === modelsDevUrl) {
@@ -38,7 +45,10 @@ describe('fetchCatalog', () => {
                   name: 'DeepSeek V4 Flash (New)',
                   description: 'Provider model',
                   tool_call: true,
-                  modalities: { input: ['text'], output: ['text'] },
+                  modalities: {
+                    input: ['text'],
+                    output: ['text'],
+                  },
                   limit: { context: 1_000_000, output: 384_000 },
                 },
                 'grok-4.5': {
@@ -53,7 +63,11 @@ describe('fetchCatalog', () => {
               models: {
                 'sarvam-30b': {
                   id: 'sarvam-30b',
-                  reasoning_options: [{ values: [null, 'low', 'high'] }],
+                  reasoning_options: [
+                    {
+                      values: [null, 'low', 'high'],
+                    },
+                  ],
                 },
               },
             },
@@ -65,7 +79,11 @@ describe('fetchCatalog', () => {
                   id: 'reasoning-model',
                   name: 'Provider Reasoning Model',
                   limit: { context: 500_000, output: 100_000 },
-                  reasoning_options: [{ values: ['low', 'medium', 'high'] }],
+                  reasoning_options: [
+                    {
+                      values: ['low', 'medium', 'high'],
+                    },
+                  ],
                 },
               },
             },
@@ -76,7 +94,10 @@ describe('fetchCatalog', () => {
               name: 'Generic DeepSeek',
               description: 'Canonical model',
               tool_call: true,
-              modalities: { input: ['text'], output: ['text'] },
+              modalities: {
+                input: ['text'],
+                output: ['text'],
+              },
               limit: { context: 1_000_000, output: 384_000 },
             },
             'vendor/reasoning-model': {
@@ -117,13 +138,19 @@ describe('fetchCatalog', () => {
       display_name: 'Provider Reasoning Model',
       context_length: 400_000,
       max_completion_tokens: 100_000,
-      thinking: { levels: ['low', 'medium', 'high'] },
+      thinking: {
+        levels: ['low', 'medium', 'high'],
+      },
     })
   })
 
   it('fetches, flattens, and caches the catalog for the session', async () => {
     const fetchMock = vi.fn(async (_input: string | URL | Request) =>
-      Response.json({ provider: [{ id: 'model-a', context_length: 10 }] }))
+      Response.json({
+        provider: [
+          { id: 'model-a', context_length: 10 },
+        ],
+      }))
     vi.stubGlobal('fetch', fetchMock)
     const { fetchCatalog } = await import('@src/chat/models/catalog')
 
@@ -138,7 +165,9 @@ describe('fetchCatalog', () => {
 
   it('derives the fast mode cost multiplier from models.dev', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
-      const url = input instanceof Request ? input.url : input.toString()
+      const url = input instanceof Request
+        ? input.url
+        : input.toString()
       if (url !== modelsDevUrl)
         return Response.json({})
       return Response.json({
@@ -150,13 +179,25 @@ describe('fetchCatalog', () => {
                 id: 'claude-opus-5',
                 limit: { context: 1_000_000, output: 128_000 },
                 cost: { input: 5, output: 25 },
-                experimental: { modes: { fast: { cost: { input: 10, output: 50 } } } },
+                experimental: {
+                  modes: {
+                    fast: {
+                      cost: { input: 10, output: 50 },
+                    },
+                  },
+                },
               },
               'gpt-5.5': {
                 id: 'gpt-5.5',
                 limit: { context: 272_000, output: 128_000 },
                 cost: { input: 1.25, output: 30 },
-                experimental: { modes: { fast: { cost: { input: 3.13, output: 75 } } } },
+                experimental: {
+                  modes: {
+                    fast: {
+                      cost: { input: 3.13, output: 75 },
+                    },
+                  },
+                },
               },
               'claude-sonnet-5': {
                 id: 'claude-sonnet-5',
@@ -183,14 +224,20 @@ describe('fetchCatalog', () => {
     }))
     const { fetchCatalog } = await import('@src/chat/models/catalog')
 
-    await expect(fetchCatalog()).resolves.toEqual({ router: new Map(), modelsDev: new Map() })
+    await expect(fetchCatalog()).resolves.toEqual({
+      router: new Map(),
+      modelsDev: new Map(),
+    })
   })
 
   it('returns an empty catalog on a non-OK response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
     const { fetchCatalog } = await import('@src/chat/models/catalog')
 
-    await expect(fetchCatalog()).resolves.toEqual({ router: new Map(), modelsDev: new Map() })
+    await expect(fetchCatalog()).resolves.toEqual({
+      router: new Map(),
+      modelsDev: new Map(),
+    })
   })
 })
 
@@ -199,8 +246,18 @@ describe('flattenCatalog', () => {
     const { flattenCatalog } = await import('@src/chat/models/catalog')
 
     const catalog = flattenCatalog({
-      openai: [{ id: 'shared', context_length: 128_000 }],
-      aliases: [{ id: 'shared', context_length: 128_000, thinking: { levels: ['low', 'high'] } }],
+      openai: [
+        { id: 'shared', context_length: 128_000 },
+      ],
+      aliases: [
+        {
+          id: 'shared',
+          context_length: 128_000,
+          thinking: {
+            levels: ['low', 'high'],
+          },
+        },
+      ],
     })
 
     expect(catalog.get('shared')?.thinking?.levels).toEqual(['low', 'high'])
@@ -212,8 +269,18 @@ describe('flattenCatalog', () => {
     expect(flattenCatalog(null)).toEqual(new Map())
     expect(flattenCatalog({
       invalid: 'not an array',
-      entries: [null, {}, { id: 1 }, { id: 'valid', outputTokenLimit: 20 }],
-    })).toEqual(new Map([['valid', { id: 'valid', outputTokenLimit: 20 }]]))
+      entries: [
+        null,
+        {},
+        { id: 1 },
+        { id: 'valid', outputTokenLimit: 20 },
+      ],
+    })).toEqual(new Map([
+      [
+        'valid',
+        { id: 'valid', outputTokenLimit: 20 },
+      ],
+    ]))
   })
 })
 

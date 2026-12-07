@@ -13,10 +13,26 @@ const makeTempDirectory = useTempDirectories()
 
 describe('binary asset resolution', () => {
   it.each([
-    ['darwin', 'arm64', { assetName: 'CLIProxyAPI_7.2.5_darwin_aarch64.tar.gz', binaryName: 'cli-proxy-api', isZip: false }],
-    ['darwin', 'x64', { assetName: 'CLIProxyAPI_7.2.5_darwin_amd64.tar.gz', binaryName: 'cli-proxy-api', isZip: false }],
-    ['linux', 'arm64', { assetName: 'CLIProxyAPI_7.2.5_linux_aarch64.tar.gz', binaryName: 'cli-proxy-api', isZip: false }],
-    ['win32', 'x64', { assetName: 'CLIProxyAPI_7.2.5_windows_amd64.zip', binaryName: 'cli-proxy-api.exe', isZip: true }],
+    [
+      'darwin',
+      'arm64',
+      { assetName: 'CLIProxyAPI_7.2.5_darwin_aarch64.tar.gz', binaryName: 'cli-proxy-api', isZip: false },
+    ],
+    [
+      'darwin',
+      'x64',
+      { assetName: 'CLIProxyAPI_7.2.5_darwin_amd64.tar.gz', binaryName: 'cli-proxy-api', isZip: false },
+    ],
+    [
+      'linux',
+      'arm64',
+      { assetName: 'CLIProxyAPI_7.2.5_linux_aarch64.tar.gz', binaryName: 'cli-proxy-api', isZip: false },
+    ],
+    [
+      'win32',
+      'x64',
+      { assetName: 'CLIProxyAPI_7.2.5_windows_amd64.zip', binaryName: 'cli-proxy-api.exe', isZip: true },
+    ],
   ] as const)('maps %s/%s to the release asset', (platform, arch, expected) => {
     expect(resolveAsset(platform, arch, '7.2.5')).toEqual(expected)
   })
@@ -52,7 +68,10 @@ describe('extractArchive', () => {
   it('extracts a tar.gz, preserving nested paths', async () => {
     const archive = await createTarGzip([
       { name: 'cli-proxy-api', data: bin },
-      { name: 'docs/README.md', data: new TextEncoder().encode('readme') },
+      {
+        name: 'docs/README.md',
+        data: new TextEncoder().encode('readme'),
+      },
     ])
     await extractArchive(archive, false, dest)
     expect(new Uint8Array(await readFile(join(dest, 'cli-proxy-api')))).toEqual(bin)
@@ -98,7 +117,13 @@ describe('resolveVersion', () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(Response.json([
       { tag_name: 'v8.0.39', assets: [] },
       { tag_name: 'v8.0.39-rc1', prerelease: true, assets: [] },
-      { tag_name: 'v8.0.38', assets: [{ name: 'checksums.txt' }, { name: assetName }] },
+      {
+        tag_name: 'v8.0.38',
+        assets: [
+          { name: 'checksums.txt' },
+          { name: assetName },
+        ],
+      },
     ])))
 
     expect(await resolveVersion('latest')).toBe('8.0.38')
@@ -107,7 +132,10 @@ describe('resolveVersion', () => {
 
 describe('acquireBinary', () => {
   let binDir: string
-  const output = { appendLine: vi.fn(), append: vi.fn() } as unknown as OutputChannel
+  const output = {
+    appendLine: vi.fn(),
+    append: vi.fn(),
+  } as unknown as OutputChannel
 
   beforeEach(async () => {
     binDir = await makeTempDirectory('ucp-bin-')
@@ -115,7 +143,11 @@ describe('acquireBinary', () => {
 
   async function archiveWith(isZip: boolean, name: string): Promise<Uint8Array> {
     const data = new TextEncoder().encode('new')
-    return isZip ? zipSync({ [name]: data }) : createTarGzip([{ name, data }])
+    return isZip
+      ? zipSync({ [name]: data })
+      : createTarGzip([
+          { name, data },
+        ])
   }
 
   function stubRelease(assetName: string, archive: Uint8Array): void {
@@ -162,7 +194,10 @@ describe('acquireBinary', () => {
 
     const result = await acquireBinary({ binDir, requestedVersion: `v${version}`, output })
 
-    expect(result).toEqual({ binaryPath: join(binDir, version, asset.binaryName), version })
+    expect(result).toEqual({
+      binaryPath: join(binDir, version, asset.binaryName),
+      version,
+    })
     expect(await readFile(result.binaryPath, 'utf8')).toBe('new')
     expect(await readdir(binDir)).toEqual([version])
     if (process.platform !== 'win32')

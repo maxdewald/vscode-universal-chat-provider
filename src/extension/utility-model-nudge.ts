@@ -57,7 +57,9 @@ export async function setUtilityModel(provider: UniversalChatProvider): Promise<
       label: model.name,
       description: UCP_PREFIX + model.id,
       model,
-      ...(model.detail !== undefined ? { detail: model.detail } : {}),
+      ...(model.detail !== undefined
+        ? { detail: model.detail }
+        : {}),
     })),
     {
       title: 'Set Utility Model',
@@ -72,7 +74,9 @@ export async function setUtilityModel(provider: UniversalChatProvider): Promise<
   if (effort === undefined && selected.model.reasoningLevels.length > 0)
     return
 
-  const value = UCP_PREFIX + (effort === undefined ? selected.model.id : utilityModelId(selected.model.id, effort))
+  const value = UCP_PREFIX + (effort === undefined
+    ? selected.model.id
+    : utilityModelId(selected.model.id, effort))
   const exploreValue = `${selected.model.name} (universal-chat-provider)`
   await chat.update('utilityModel', value, ConfigurationTarget.Global)
   await chat.update('utilitySmallModel', value, ConfigurationTarget.Global)
@@ -87,7 +91,9 @@ export async function setUtilityModel(provider: UniversalChatProvider): Promise<
     'searchSubagent.useAgenticProxy': false,
   }).map(([key, setting]) => copilotChat.update(key, setting, ConfigurationTarget.Global)))
   void window.showInformationMessage(
-    `Copilot's utility tasks and Explore agent now use ${selected.model.name}${effort !== undefined ? ` (${formatEffort(effort)})` : ''}.`,
+    `Copilot's utility tasks and Explore agent now use ${selected.model.name}${effort !== undefined
+      ? ` (${formatEffort(effort)})`
+      : ''}.`,
   )
 }
 

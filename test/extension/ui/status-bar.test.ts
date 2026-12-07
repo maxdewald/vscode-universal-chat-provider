@@ -21,9 +21,24 @@ describe('status bar', () => {
   })
 
   it.each([
-    ['external', '$(universal-chat-provider-logo) Universal Chat Provider', 'using an external server', undefined],
-    ['starting', '$(loading~spin) Universal Chat Provider', 'starting the managed server', undefined],
-    ['error', '$(warning) Universal Chat Provider', 'managed server is not running', 'statusBarItem.warningBackground'],
+    [
+      'external',
+      '$(universal-chat-provider-logo) Universal Chat Provider',
+      'using an external server',
+      undefined,
+    ],
+    [
+      'starting',
+      '$(loading~spin) Universal Chat Provider',
+      'starting the managed server',
+      undefined,
+    ],
+    [
+      'error',
+      '$(warning) Universal Chat Provider',
+      'managed server is not running',
+      'statusBarItem.warningBackground',
+    ],
   ] as const)('shows %s status', (status, text, tooltip, background) => {
     updateStatusBar(statusBarItem as never, status)
 
@@ -56,7 +71,12 @@ describe('status bar', () => {
   it('never warns when showQuotaWarnings is disabled', () => {
     vscodeMock.settings.set('universalChatProvider.showQuotaWarnings', false)
     updateStatusBar(statusBarItem as never, 'running', [
-      { title: 'Codex', entries: [{ name: '7d Quota', remainingPercent: 2 }] },
+      {
+        title: 'Codex',
+        entries: [
+          { name: '7d Quota', remainingPercent: 2 },
+        ],
+      },
     ], { name: 'Gemini 3 Pro', remainingPercent: 2 })
 
     expect(statusBarItem.text).toBe('$(universal-chat-provider-logo) Universal Chat Provider')
@@ -72,17 +92,42 @@ describe('status bar', () => {
   })
 
   it('renders all quota sections in one aligned table with resets', () => {
-    vi.useFakeTimers({ now: new Date('2026-07-12T00:00:00Z') })
+    vi.useFakeTimers({
+      now: new Date('2026-07-12T00:00:00Z'),
+    })
     updateStatusBar(statusBarItem as never, 'running', [
-      { title: 'Codex', entries: [
-        { name: '5h Quota', remainingPercent: 80, resetsAt: Date.parse('2026-07-12T03:25:00Z') },
-        { name: '7d Quota', remainingPercent: 8 },
-      ] },
-      { title: 'Claude', entries: [
-        { name: 'Extra Usage', remainingPercent: undefined, balance: { amount: 7.55, currency: 'EUR', suffix: 'used' } },
-        { name: 'Extra Usage', remainingPercent: 75, balance: { amount: 15, currency: 'EUR', suffix: 'left' } },
-      ] },
-      { title: 'Antigravity', entries: [{ name: 'Gemini 3 Pro', remainingPercent: undefined }] },
+      {
+        title: 'Codex',
+        entries: [
+          {
+            name: '5h Quota',
+            remainingPercent: 80,
+            resetsAt: Date.parse('2026-07-12T03:25:00Z'),
+          },
+          { name: '7d Quota', remainingPercent: 8 },
+        ],
+      },
+      {
+        title: 'Claude',
+        entries: [
+          {
+            name: 'Extra Usage',
+            remainingPercent: undefined,
+            balance: { amount: 7.55, currency: 'EUR', suffix: 'used' },
+          },
+          {
+            name: 'Extra Usage',
+            remainingPercent: 75,
+            balance: { amount: 15, currency: 'EUR', suffix: 'left' },
+          },
+        ],
+      },
+      {
+        title: 'Antigravity',
+        entries: [
+          { name: 'Gemini 3 Pro', remainingPercent: undefined },
+        ],
+      },
     ])
 
     const value = tooltipValue()

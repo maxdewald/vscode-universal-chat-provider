@@ -40,7 +40,9 @@ describe('createInitialChatModelSwitcher', () => {
 
   it('does not switch when models already existed before login', async () => {
     const context = createExtensionContext()
-    const getModels = vi.fn().mockResolvedValue([createProviderModel()])
+    const getModels = vi.fn().mockResolvedValue([
+      createProviderModel(),
+    ])
 
     const track = createInitialChatModelSwitcher(context, { getModels })
     await expect(track()).resolves.toBeUndefined()
@@ -51,7 +53,9 @@ describe('createInitialChatModelSwitcher', () => {
     const context = createExtensionContext()
     const getModels = vi.fn()
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([createProviderModel()])
+      .mockResolvedValueOnce([
+        createProviderModel(),
+      ])
     commands.executeCommand.mockRejectedValueOnce(new Error('unavailable'))
 
     const track = createInitialChatModelSwitcher(context, { getModels })

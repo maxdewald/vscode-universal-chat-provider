@@ -34,7 +34,9 @@ describe('managed config', () => {
       'config-version': 8,
       'server': { host: '127.0.0.1', port: 8317 },
       'management': { 'allow-remote': false, 'secret-key': 'mgmt-key' },
-      'access': { 'api-keys': ['proxy-key'] },
+      'access': {
+        'api-keys': ['proxy-key'],
+      },
       'oauth': { 'auth-dir': '/tmp/store/auth' },
       'routing': {
         'strategy': 'round-robin',
@@ -62,13 +64,19 @@ describe('managed config', () => {
       extraConfig: 'requests:\n  proxy-url: http://127.0.0.1:7890',
     })
 
-    expect(parse(yaml)).toMatchObject({ requests: { 'proxy-url': 'http://127.0.0.1:7890' } })
+    expect(parse(yaml)).toMatchObject({
+      requests: { 'proxy-url': 'http://127.0.0.1:7890' },
+    })
   })
 
   it('applies session defaults to restored providers before extra config overrides', () => {
     const providers = [
       { 'name': 'zen', 'base-url': 'https://opencode.ai/zen/v1' },
-      { 'name': 'router', 'base-url': 'https://openrouter.ai/api/v1', 'headers': { 'X-Session-ID': '' } },
+      {
+        'name': 'router',
+        'base-url': 'https://openrouter.ai/api/v1',
+        'headers': { 'X-Session-ID': '' },
+      },
     ]
     const options = {
       host: '127.0.0.1',
@@ -81,7 +89,10 @@ describe('managed config', () => {
     expect(parse(buildManagedConfig(options))).toMatchObject({
       'api-keys': {
         'openai-compatibility': [
-          { ...providers[0], headers: { 'x-opencode-session': '$CPA-SESSION-ID' } },
+          {
+            ...providers[0],
+            headers: { 'x-opencode-session': '$CPA-SESSION-ID' },
+          },
           providers[1],
         ],
       },
@@ -104,8 +115,15 @@ describe('managed config', () => {
     })) as Record<string, unknown>
     expect(config).toMatchObject({
       server: { host: '127.0.0.1', port: 9000 },
-      routing: { 'strategy': 'fill-first', 'session-affinity': true, 'force-model-prefix': true, 'retry': { 'request-retry': 0, 'max-retry-interval': 30 } },
-      access: { 'api-keys': ['custom-key'] },
+      routing: {
+        'strategy': 'fill-first',
+        'session-affinity': true,
+        'force-model-prefix': true,
+        'retry': { 'request-retry': 0, 'max-retry-interval': 30 },
+      },
+      access: {
+        'api-keys': ['custom-key'],
+      },
       management: { 'allow-remote': false, 'secret-key': 'custom-secret' },
       requests: { 'proxy-url': null },
       custom: true,

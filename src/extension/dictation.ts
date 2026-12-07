@@ -31,7 +31,25 @@ const BLINK_MS = 500
 const BLINK_TICKS = 30
 const VOCABULARY_HINT = 'Software development dictation; keep code terms, file names, and identifiers as spoken.'
 
-const COMMON_LANGUAGES = ['en', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'sv', 'tr', 'ru', 'uk', 'ja', 'ko', 'zh', 'hi', 'ar']
+const COMMON_LANGUAGES = [
+  'en',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'nl',
+  'pt',
+  'pl',
+  'sv',
+  'tr',
+  'ru',
+  'uk',
+  'ja',
+  'ko',
+  'zh',
+  'hi',
+  'ar',
+]
 const BUTTON_CHOICE_KEY = 'dictation.builtInButtonChoice'
 const englishNames = new Intl.DisplayNames(['en'], { type: 'language' })
 
@@ -56,7 +74,9 @@ function languageName(code: string): string {
     return 'Automatic'
   const english = englishNames.of(code) ?? code
   const native = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
-  return english === native ? english : `${english} (${native})`
+  return english === native
+    ? english
+    : `${english} (${native})`
 }
 
 export function dictationLanguageLabel(): string {
@@ -68,17 +88,36 @@ export function dictationLanguage(): string | undefined {
   const language = resolvedLanguage()
   if (!configuredLanguage())
     void dictationSettings().update('language', language, ConfigurationTarget.Global)
-  return language === 'auto' ? undefined : language
+  return language === 'auto'
+    ? undefined
+    : language
 }
 
 export async function selectLanguage(): Promise<void> {
   const system = systemLanguage()
   const current = resolvedLanguage()
-  const mark = (code: string, note: string): string => [note, code === current ? 'current' : ''].filter(Boolean).join(' · ')
+  const mark = (code: string, note: string): string => [
+    note,
+    code === current
+      ? 'current'
+      : '',
+  ].filter(Boolean).join(' · ')
   const picked = await window.showQuickPick(
     [
-      ...[...new Set([system, ...COMMON_LANGUAGES])].map(code => ({ label: languageName(code), code, description: mark(code, code === system ? 'system' : '') })),
-      { label: 'Automatic', code: 'auto', description: mark('auto', 'no hint, the engine guesses') },
+      ...[
+        ...new Set([system, ...COMMON_LANGUAGES]),
+      ].map(code => ({
+        label: languageName(code),
+        code,
+        description: mark(code, code === system
+          ? 'system'
+          : ''),
+      })),
+      {
+        label: 'Automatic',
+        code: 'auto',
+        description: mark('auto', 'no hint, the engine guesses'),
+      },
     ],
     { title: 'Dictation Language', matchOnDescription: true },
   )
@@ -143,7 +182,9 @@ export async function* record(extensionPath: string, signal: AbortSignal, device
       const level = pcm.reduce((sum, sample) => sum + Math.abs(sample), 0) / pcm.length
       if (level > 0)
         noiseFloor = Math.min(noiseFloor, level)
-      quietFrames = level > Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE) ? 0 : quietFrames + 1
+      quietFrames = level > Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE)
+        ? 0
+        : quietFrames + 1
       yield pcm
     }
   }
@@ -203,12 +244,17 @@ const LiveEventSchema = Type.Object({
   item_id: Type.Optional(Type.String()),
   delta: Type.Optional(Type.String()),
   transcript: Type.Optional(Type.String()),
-  error: Type.Optional(Type.Object({ code: Type.Optional(Type.String()), message: Type.Optional(Type.String()) })),
+  error: Type.Optional(Type.Object({
+    code: Type.Optional(Type.String()),
+    message: Type.Optional(Type.String()),
+  })),
 })
 
 export async function transcribeLive(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array> | Iterable<Int16Array>, language?: string): Promise<string> {
   // Node's WebSocket (undici) accepts headers; the DOM typing does not know that.
-  const socket = new WebSocket(`${baseUrl.replace(/^http/, 'ws')}/v1/realtime?model=gpt-realtime`, { headers: { Authorization: `Bearer ${apiKey}` } })
+  const socket = new WebSocket(`${baseUrl.replace(/^http/, 'ws')}/v1/realtime?model=gpt-realtime`, {
+    headers: { Authorization: `Bearer ${apiKey}` },
+  })
   const order: string[] = []
   const texts = new Map<string, string>()
   const pending = new Set<string>()
@@ -284,20 +330,31 @@ export async function transcribeLive(baseUrl: string, apiKey: string, model: str
       session: {
         type: 'realtime',
         output_modalities: ['text'],
-        audio: { input: {
-          format: { type: 'audio/pcm', rate: 24000 },
-          transcription: { model, prompt: VOCABULARY_HINT, ...(language === undefined ? {} : { language }) },
-          // Benchmarked: one commit at stop beat every VAD setting, which clipped word onsets and split sentences at pauses.
-          turn_detection: null,
-          noise_reduction: null,
-        } },
+        audio: {
+          input: {
+            format: { type: 'audio/pcm', rate: 24000 },
+            transcription: {
+              model,
+              prompt: VOCABULARY_HINT,
+              ...(language === undefined
+                ? {}
+                : { language }),
+            },
+            // Benchmarked: one commit at stop beat every VAD setting, which clipped word onsets and split sentences at pauses.
+            turn_detection: null,
+            noise_reduction: null,
+          },
+        },
       },
     }))
     for await (const frame of audio) {
       if (failed || socket.readyState !== WebSocket.OPEN)
         break
       const upsampled = upsample16kTo24k(frame)
-      socket.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: Buffer.from(upsampled.buffer).toString('base64') }))
+      socket.send(JSON.stringify({
+        type: 'input_audio_buffer.append',
+        audio: Buffer.from(upsampled.buffer).toString('base64'),
+      }))
     }
     stopped = true
     socket.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
@@ -317,7 +374,9 @@ export async function selectEngine(models: readonly ModelRef[], state: Memento):
   const settings = dictationSettings()
   const current = settings.get<string>('engine', '')
   const picked = await window.showQuickPick(
-    engineChoices(models).map(choice => choice.id === current ? { ...choice, description: `${choice.description} · current` } : choice),
+    engineChoices(models).map(choice => choice.id === current
+      ? { ...choice, description: `${choice.description} · current` }
+      : choice),
     { title: 'Dictation Engine', placeHolder: 'Uses unofficial endpoints; may break' },
   )
   if (picked === undefined)
@@ -339,22 +398,35 @@ export function playRecordingSound(extensionPath: string, kind: 'Started' | 'Sto
   if (!['on', 'always', 'userGesture'].includes(sound))
     return
   const file = join(extensionPath, 'media', `voiceRecording${kind}.wav`)
-  if (process.platform === 'darwin')
+  if (process.platform === 'darwin') {
     execFile('afplay', [file], error => error && onError(error.message))
-  else if (process.platform === 'win32')
-    execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(New-Object Media.SoundPlayer '${file.replaceAll('\'', '\'\'')}').PlaySync()`], { windowsHide: true }, error => error && onError(error.message))
-  else
+  }
+  else if (process.platform === 'win32') {
+    execFile('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `(New-Object Media.SoundPlayer '${file.replaceAll('\'', '\'\'')}').PlaySync()`,
+    ], { windowsHide: true }, error => error && onError(error.message))
+  }
+  else {
     execFile('paplay', [file], error => error && execFile('aplay', ['-q', file], fallbackError => fallbackError && onError(fallbackError.message)))
+  }
 }
 
 export async function selectMicrophone(extensionPath: string): Promise<void> {
   const settings = dictationSettings()
   const current = settings.get<string>('microphone', '')
   const picked = await window.showQuickPick(
-    ['', ...listMicrophones(extensionPath)].map(name => ({
+    [
+      '',
+      ...listMicrophones(extensionPath),
+    ].map(name => ({
       label: name || 'System Default',
       name,
-      ...(name === current ? { description: 'current' } : {}),
+      ...(name === current
+        ? { description: 'current' }
+        : {}),
     })),
     { title: 'Dictation Microphone' },
   )
@@ -372,11 +444,25 @@ export function createDictateCommand(
   const button = window.createStatusBarItem(StatusBarAlignment.Right, 98)
   button.command = 'universalChatProvider.dictate'
   const render = (state: 'idle' | 'starting' | 'recording' | 'transcribing'): void => {
-    button.text = { idle: '$(mic)', starting: '$(loading~spin) Mic starting', recording: '$(debug-stop) Dictating', transcribing: '$(loading~spin) Transcribing' }[state]
-    button.tooltip = { idle: 'Dictate to Chat', starting: 'Waiting for the microphone; speak after the sound', recording: 'Stop dictation', transcribing: 'Transcribing…' }[state]
-    button.backgroundColor = state === 'recording' ? new ThemeColor('statusBarItem.errorBackground') : undefined
+    button.text = {
+      idle: '$(mic)',
+      starting: '$(loading~spin) Mic starting',
+      recording: '$(debug-stop) Dictating',
+      transcribing: '$(loading~spin) Transcribing',
+    }[state]
+    button.tooltip = {
+      idle: 'Dictate to Chat',
+      starting: 'Waiting for the microphone; speak after the sound',
+      recording: 'Stop dictation',
+      transcribing: 'Transcribing…',
+    }[state]
+    button.backgroundColor = state === 'recording'
+      ? new ThemeColor('statusBarItem.errorBackground')
+      : undefined
     // The Agents window has no status bar; its chat input button switches commands on this key.
-    void commands.executeCommand('setContext', 'universalChatProvider.dictation', state === 'starting' ? 'recording' : state)
+    void commands.executeCommand('setContext', 'universalChatProvider.dictation', state === 'starting'
+      ? 'recording'
+      : state)
   }
   const syncVisibility = (): void => {
     if (dictationEngine())
@@ -400,7 +486,9 @@ export function createDictateCommand(
         return
       }
       button.text = '$(mic-filled) Dictate'
-      button.backgroundColor = tick % 2 ? new ThemeColor('statusBarItem.warningBackground') : undefined
+      button.backgroundColor = tick % 2
+        ? new ThemeColor('statusBarItem.warningBackground')
+        : undefined
     }, BLINK_MS)
   }
   render('idle')
@@ -533,5 +621,12 @@ export function createDictateCommand(
     }
   }
 
-  return { run, disposables: [button, configListener, { dispose: stopBlinking }] }
+  return {
+    run,
+    disposables: [
+      button,
+      configListener,
+      { dispose: stopBlinking },
+    ],
+  }
 }

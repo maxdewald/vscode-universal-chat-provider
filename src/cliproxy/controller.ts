@@ -119,15 +119,25 @@ export class ServerController implements ProxyConnection {
   async statusSnapshot(): Promise<ServerStatusSnapshot> {
     const mode = this.mode()
     const version = this.server?.installedVersion()
-    const pluginVersion = mode === 'managed' && this.paths !== undefined ? await installedAgyPluginVersion(this.paths.root) : undefined
+    const pluginVersion = mode === 'managed' && this.paths !== undefined
+      ? await installedAgyPluginVersion(this.paths.root)
+      : undefined
     const accounts = await countAccounts(await this.managementForStatus())
     return {
       mode,
-      status: mode === 'external' ? 'external' : this.lastStatus,
+      status: mode === 'external'
+        ? 'external'
+        : this.lastStatus,
       baseUrl: this.baseUrl(),
-      ...(version !== undefined ? { version } : {}),
-      ...(pluginVersion !== undefined ? { pluginVersion } : {}),
-      ...(accounts !== undefined ? { accounts } : {}),
+      ...(version !== undefined
+        ? { version }
+        : {}),
+      ...(pluginVersion !== undefined
+        ? { pluginVersion }
+        : {}),
+      ...(accounts !== undefined
+        ? { accounts }
+        : {}),
     }
   }
 
@@ -266,7 +276,9 @@ export class ServerController implements ProxyConnection {
     const management = this.currentManagement()
     if (management !== undefined) {
       void waitForStartupModels(new ManagementClient(management.baseUrl, management.key))
-        .then(async loaded => loaded ? this.refreshListener?.() : undefined)
+        .then(async loaded => loaded
+          ? this.refreshListener?.()
+          : undefined)
         .catch(error => this.output.appendLine(`Model refresh failed: ${errorMessage(error)}`))
     }
   }
@@ -291,7 +303,9 @@ export class ServerController implements ProxyConnection {
       await this.applyBinaryUpdate(target)
 
     const plugin = await installedAgyPluginVersion(this.paths!.root)
-    const pluginTarget = plugin === undefined ? null : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', plugin, latestAgyPluginVersion)
+    const pluginTarget = plugin === undefined
+      ? null
+      : await this.pickConfirmedUpdate(policy, 'Antigravity plugin', plugin, latestAgyPluginVersion)
     if (pluginTarget !== null) {
       await this.applyUpdate('Updating Antigravity plugin…', async () => {
         await this.server!.downloadAgyPlugin(pluginTarget)
@@ -317,7 +331,9 @@ export class ServerController implements ProxyConnection {
       'Update',
       'Not Now',
     )
-    return choice === 'Update' ? target : null
+    return choice === 'Update'
+      ? target
+      : null
   }
 
   async restartServer(): Promise<void> {
@@ -395,11 +411,15 @@ export class ServerController implements ProxyConnection {
 
   private updatePolicy(): UpdatePolicy {
     const value = workspace.getConfiguration('universalChatProvider').get<string>('server.updatePolicy', 'automatic')
-    return value === 'manual' || value === 'suggestUpdates' ? value : 'automatic'
+    return value === 'manual' || value === 'suggestUpdates'
+      ? value
+      : 'automatic'
   }
 
   private requestedVersion(): string {
-    return this.updatePolicy() === 'manual' ? this.configuredVersion() : 'latest'
+    return this.updatePolicy() === 'manual'
+      ? this.configuredVersion()
+      : 'latest'
   }
 
   private async bootstrap(): Promise<void> {
@@ -475,7 +495,9 @@ export class ServerController implements ProxyConnection {
   }
 
   private async pinAccounts(): Promise<void> {
-    const management = this.mode() === 'managed' ? this.currentManagement() : undefined
+    const management = this.mode() === 'managed'
+      ? this.currentManagement()
+      : undefined
     if (management !== undefined) {
       await pinAccountsToProviders(new ManagementClient(management.baseUrl, management.key), message => this.output.appendLine(message))
         .catch(error => this.output.appendLine(`Could not pin accounts to their providers: ${errorMessage(error)}`))
@@ -489,7 +511,11 @@ export class ServerController implements ProxyConnection {
     const client = new ManagementClient(management.baseUrl, management.key)
     const files = await client.listAuthFilesRaw().catch(() => [])
     const results = await Promise.allSettled(files.flatMap(file =>
-      (file.provider ?? file.type)?.toLowerCase() === 'codex' && file.name !== undefined ? [client.refreshAuthFile(file.name)] : []))
+      (file.provider ?? file.type)?.toLowerCase() === 'codex' && file.name !== undefined
+        ? [
+            client.refreshAuthFile(file.name),
+          ]
+        : []))
     return results.some(result => result.status === 'fulfilled')
   }
 
@@ -508,8 +534,11 @@ export class ServerController implements ProxyConnection {
         this.quotaReports,
       )
       for (const report of reports) {
-        if (report.error !== undefined)
-          this.output.appendLine(`Quota fetch failed for ${report.provider}${report.account === undefined ? '' : ` (${report.account.label})`}: ${report.error}`)
+        if (report.error !== undefined) {
+          this.output.appendLine(`Quota fetch failed for ${report.provider}${report.account === undefined
+            ? ''
+            : ` (${report.account.label})`}: ${report.error}`)
+        }
       }
       this.quotaReports = reports
       this.quotaListener?.(reports)
@@ -585,7 +614,10 @@ export class ServerController implements ProxyConnection {
       )
       return undefined
     }
-    return { baseUrl: this.baseUrl(), key }
+    return {
+      baseUrl: this.baseUrl(),
+      key,
+    }
   }
 
   private currentManagement(): ManagementEndpoint | undefined {
@@ -607,7 +639,12 @@ export class ServerController implements ProxyConnection {
   private async managementForStatus(): Promise<ManagementEndpoint | undefined> {
     if (this.mode() === 'external') {
       const key = this.externalManagementKey()
-      return key === undefined ? undefined : { baseUrl: this.baseUrl(), key }
+      return key === undefined
+        ? undefined
+        : {
+            baseUrl: this.baseUrl(),
+            key,
+          }
     }
     return this.currentManagement()
   }

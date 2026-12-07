@@ -64,7 +64,10 @@ export async function showQuotaMenu(
     const previous = retries.get(option.account.authIndex)
     const attempt = previous?.creditId === option.credit.id
       ? previous
-      : { creditId: option.credit.id, redeemRequestId: randomUUID() }
+      : {
+          creditId: option.credit.id,
+          redeemRequestId: randomUUID(),
+        }
     retries.set(option.account.authIndex, attempt)
     const outcome = await entry.claim(attempt.redeemRequestId)
     if (outcome !== 'failed')
@@ -91,8 +94,16 @@ async function loadResets(actions: ResetActions | undefined): Promise<ResetEntry
     actions.listClaudeResets().catch(() => []),
   ])
   return [
-    ...codex.map(option => ({ title: 'Codex' as const, option, claim: async (id: string) => actions.claimCodexReset(option, id) })),
-    ...claude.map(option => ({ title: 'Claude' as const, option, claim: async (id: string) => actions.claimClaudeReset(option, id) })),
+    ...codex.map(option => ({
+      title: 'Codex' as const,
+      option,
+      claim: async (id: string) => actions.claimCodexReset(option, id),
+    })),
+    ...claude.map(option => ({
+      title: 'Claude' as const,
+      option,
+      claim: async (id: string) => actions.claimClaudeReset(option, id),
+    })),
   ]
 }
 
@@ -103,34 +114,62 @@ function buildItems(sections: QuotaSection[], resets: ResetEntry[]): QuotaPicker
     items.push(...section.entries.map((entry) => {
       const remaining = formatQuotaRemaining(entry)
       const countdown = formatResetCountdown(entry.resetsAt)
-      return { label: `${section.title} · ${entry.name} — ${remaining}`, ...(countdown === undefined ? {} : { description: `resets in ${countdown}` }) }
+      return {
+        label: `${section.title} · ${entry.name} — ${remaining}`,
+        ...(countdown === undefined
+          ? {}
+          : { description: `resets in ${countdown}` }),
+      }
     }))
     grouped.set(section.title, items)
   }
   for (const entry of resets) {
     const { title, option } = entry
-    const blocker = 'blocker' in option ? option.blocker : undefined
+    const blocker = 'blocker' in option
+      ? option.blocker
+      : undefined
     const items = grouped.get(title) ?? []
     items.push({
-      label: `${title} · ${option.account.label} — ${option.availableCount} ${option.availableCount === 1 ? 'reset' : 'resets'} available`,
+      label: `${title} · ${option.account.label} — ${option.availableCount} ${option.availableCount === 1
+        ? 'reset'
+        : 'resets'} available`,
       ...(blocker === undefined
-        ? { description: option.credit.expiresAt === undefined ? 'Next reset does not expire' : `Next reset expires ${formatExpiration(option.credit.expiresAt)}`, reset: entry }
+        ? {
+            description: option.credit.expiresAt === undefined
+              ? 'Next reset does not expire'
+              : `Next reset expires ${formatExpiration(option.credit.expiresAt)}`,
+            reset: entry,
+          }
         : { description: blocker }),
     })
     grouped.set(title, items)
   }
-  const items = [...grouped.values()].flatMap((entries, index) => [
-    ...(index === 0 ? [] : [{ label: '', kind: QuickPickItemKind.Separator }]),
+  const items = [
+    ...grouped.values(),
+  ].flatMap((entries, index) => [
+    ...(index === 0
+      ? []
+      : [
+          { label: '', kind: QuickPickItemKind.Separator },
+        ]),
     ...entries,
   ])
-  return items.length > 0 ? items : [{ label: 'No model quota information is available yet.' }]
+  return items.length > 0
+    ? items
+    : [
+        { label: 'No model quota information is available yet.' },
+      ]
 }
 
 export function formatQuotaRemaining(entry: QuotaEntry, fallback = 'loading…', percentSuffix = ' left'): string {
-  const percent = entry.remainingPercent === undefined ? undefined : `${formatPercent(entry.remainingPercent)}${percentSuffix}`
+  const percent = entry.remainingPercent === undefined
+    ? undefined
+    : `${formatPercent(entry.remainingPercent)}${percentSuffix}`
   if (entry.balance !== undefined) {
     const balance = `${formatCurrency(entry.balance)} ${entry.balance.suffix}`
-    return percent === undefined || entry.balance.suffix === 'used' ? balance : `${balance} (${percent})`
+    return percent === undefined || entry.balance.suffix === 'used'
+      ? balance
+      : `${balance} (${percent})`
   }
   return percent ?? fallback
 }

@@ -47,7 +47,10 @@ function renderCitations(text: string, emittedUtf16Length: number, annotations: 
     const link = markdownLink(citation.url, citation.title)
     if (link === undefined)
       continue
-    const replacement = replacements.get(citation.start_index) ?? { end: citation.end_index, links: new Set<string>() }
+    const replacement = replacements.get(citation.start_index) ?? {
+      end: citation.end_index,
+      links: new Set<string>(),
+    }
     replacement.links.add(link)
     replacements.set(citation.start_index, replacement)
   }
@@ -61,7 +64,9 @@ function renderCitations(text: string, emittedUtf16Length: number, annotations: 
     codePointOffset = replacement.end
   }
   const body = result + characters.slice(codePointOffset).join('')
-  return sources.size > 0 ? `${body}\n\n${[...sources].join(' ')}` : body
+  return sources.size > 0
+    ? `${body}\n\n${[...sources].join(' ')}`
+    : body
 }
 
 function markdownLink(rawUrl: string, rawTitle: string): string | undefined {

@@ -8,6 +8,11 @@ export function repairToolName(name: string, declared: readonly string[]): strin
   if (declared.includes(name))
     return name
   const withoutServer = name.replace(ALIAS_SERVER, '')
-  const matches = new Set([withoutServer, withoutServer.replace(ALIAS_TOOL_ID, '')].filter(candidate => declared.includes(candidate)))
-  return matches.size === 1 ? [...matches][0]! : name
+  const matches = new Set([
+    withoutServer,
+    withoutServer.replace(ALIAS_TOOL_ID, ''),
+  ].filter(candidate => declared.includes(candidate)))
+  return matches.size === 1
+    ? [...matches][0]!
+    : name
 }

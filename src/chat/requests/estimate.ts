@@ -19,14 +19,20 @@ export function estimateTokens(value: string | LanguageModelChatRequestMessage):
   let total = MESSAGE_BASE_TOKENS
   for (const part of value.content) {
     total += PART_BASE_TOKENS
-    if (part instanceof LanguageModelTextPart)
+    if (part instanceof LanguageModelTextPart) {
       total += estimateTokenCount(part.value)
-    else if (part instanceof LanguageModelDataPart)
-      total += part.mimeType.startsWith('image/') ? IMAGE_TOKENS : estimateTokenCount(new TextDecoder().decode(part.data))
-    else if (part instanceof LanguageModelToolCallPart)
+    }
+    else if (part instanceof LanguageModelDataPart) {
+      total += part.mimeType.startsWith('image/')
+        ? IMAGE_TOKENS
+        : estimateTokenCount(new TextDecoder().decode(part.data))
+    }
+    else if (part instanceof LanguageModelToolCallPart) {
       total += estimateTokenCount(`${part.name}(${JSON.stringify(part.input)})`)
-    else if (part instanceof LanguageModelToolResultPart)
+    }
+    else if (part instanceof LanguageModelToolResultPart) {
       total += estimateTokenCount(serializeToolResult(part)) + part.content.filter(isImagePart).length * IMAGE_TOKENS
+    }
   }
   return total
 }

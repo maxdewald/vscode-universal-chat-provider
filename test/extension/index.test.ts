@@ -17,7 +17,9 @@ import {
 
 const suggest = vi.hoisted(() => vi.fn(async () => {}))
 
-vi.mock('../../src/extension/fast-mode-nudge', () => ({ createFastModeNudge: vi.fn(() => suggest) }))
+vi.mock('../../src/extension/fast-mode-nudge', () => ({
+  createFastModeNudge: vi.fn(() => suggest),
+}))
 
 beforeEach(() => {
   resetVSCodeMock()
@@ -39,7 +41,9 @@ describe('extension activation', () => {
 
     const notifyModelInformationChange = () => {
       for (const [listener] of workspace.onDidChangeConfiguration.mock.calls) {
-        listener({ affectsConfiguration: section => section === 'chat.utilityModel' })
+        listener({
+          affectsConfiguration: section => section === 'chat.utilityModel',
+        })
       }
     }
     notifyModelInformationChange()
@@ -48,7 +52,9 @@ describe('extension activation', () => {
     expect(window.showInformationMessage).not.toHaveBeenCalled()
     expect(context.globalState.get('universalChatProvider.utilityModelNudgeShown', false)).toBe(false)
 
-    getModels.mockResolvedValue([createProviderModel()])
+    getModels.mockResolvedValue([
+      createProviderModel(),
+    ])
     notifyModelInformationChange()
 
     await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledTimes(1))

@@ -104,25 +104,41 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     if (this.lastUsedModel === undefined)
       return undefined
     const remaining = remainingForModel(this.quotaReports, this.lastUsedModel)
-    return remaining === undefined ? undefined : { name: this.lastUsedModel.name, remainingPercent: remaining }
+    return remaining === undefined
+      ? undefined
+      : { name: this.lastUsedModel.name, remainingPercent: remaining }
   }
 
   quotaSections(): Array<{ title: string, entries: Array<{ name: string, remainingPercent: number | undefined, balance?: { amount: number, currency: string, suffix: 'left' | 'used' }, resetsAt?: number }> }> {
     const sections: Array<{ title: string, entries: Array<{ name: string, remainingPercent: number | undefined, balance?: { amount: number, currency: string, suffix: 'left' | 'used' }, resetsAt?: number }> }> = []
-    for (const [provider, title] of [['codex', 'Codex'], ['claude', 'Claude'], ['antigravity', 'Antigravity'], ['grok', 'Grok'], ['kimi', 'Kimi']] as const) {
+    for (const [provider, title] of [
+      ['codex', 'Codex'],
+      ['claude', 'Claude'],
+      ['antigravity', 'Antigravity'],
+      ['grok', 'Grok'],
+      ['kimi', 'Kimi'],
+    ] as const) {
       const reports = this.quotaReports.filter(r => r.provider === provider)
       const multiple = reports.length > 1
       for (const report of reports) {
         sections.push({
-          title: multiple && report.account !== undefined ? `${title} (${report.account.label})` : title,
+          title: multiple && report.account !== undefined
+            ? `${title} (${report.account.label})`
+            : title,
           // An account whose quota has not loaded yet still gets a row, so the menu shows it as pending.
           entries: report.windows.length === 0
-            ? [{ name: 'Quota', remainingPercent: undefined }]
+            ? [
+                { name: 'Quota', remainingPercent: undefined },
+              ]
             : report.windows.map(window => ({
                 name: window.label,
                 remainingPercent: window.remainingPercent,
-                ...(window.balance === undefined ? {} : { balance: window.balance }),
-                ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+                ...(window.balance === undefined
+                  ? {}
+                  : { balance: window.balance }),
+                ...(window.resetsAt === undefined
+                  ? {}
+                  : { resetsAt: window.resetsAt }),
               })),
         })
       }
@@ -198,7 +214,9 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       omitTools: compaction !== undefined,
       webSearch,
     })
-    const repairableTools = isClaude ? options.tools?.map(tool => tool.name) ?? [] : []
+    const repairableTools = isClaude
+      ? options.tools?.map(tool => tool.name) ?? []
+      : []
     const toolName = (name: string): string => {
       const repaired = repairToolName(name, repairableTools)
       if (repaired !== name)
@@ -244,8 +262,10 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       const effort = request.reasoning?.effort
       this.output.appendLine(
         `[request] failed model=${targetModel.proxyModelId}`
-        + `${effort === undefined ? '' : ` effort=${effort}`}`
-        + ` error=${errorMessage(error)}`,
+        + `${effort === undefined
+          ? ''
+          : ` effort=${effort}`}`
+          + ` error=${errorMessage(error)}`,
       )
       if (utilityRequest || compaction !== undefined)
         void vscode.window.showErrorMessage(`Utility model request failed: ${errorMessage(error)}`)
@@ -298,7 +318,9 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       return current
     const promptTokens = messages.reduce((total, message) => total + estimateTokens(message), 0)
     const utilityContext = utility.configurationSchema?.properties.contextSize.default ?? utility.maxInputTokens
-    return promptTokens <= utilityContext ? utility : current
+    return promptTokens <= utilityContext
+      ? utility
+      : current
   }
 
   private completionDeps(): CompletionDeps {
@@ -315,7 +337,10 @@ function withUtilityAliases(models: readonly ProviderModel[]): ProviderModel[] {
   const wanted = configuredUtilityAliases()
   return models.flatMap((model) => {
     const efforts = model.reasoningLevels.filter(effort => wanted.has(utilityModelId(model.id, effort)))
-    return [model, ...efforts.map(effort => toUtilityAlias(model, effort))]
+    return [
+      model,
+      ...efforts.map(effort => toUtilityAlias(model, effort)),
+    ]
   })
 }
 
@@ -328,7 +353,11 @@ function toUtilityAlias(model: ProviderModel, effort: string): ProviderModel {
     reasoningEffort: effort,
     reasoningLevels: [effort],
     isUserSelectable: false,
-    ...(model.configurationSchema === undefined ? {} : { configurationSchema: { properties } as typeof model.configurationSchema }),
+    ...(model.configurationSchema === undefined
+      ? {}
+      : {
+          configurationSchema: { properties } as typeof model.configurationSchema,
+        }),
   }
 }
 

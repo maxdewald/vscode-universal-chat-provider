@@ -54,7 +54,9 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
     'config-version': 8,
     'server': { host: options.host, port: options.port },
     'management': { 'allow-remote': false, 'secret-key': options.managementKey },
-    'access': { 'api-keys': [options.apiKey] },
+    'access': {
+      'api-keys': [options.apiKey],
+    },
     'oauth': { 'auth-dir': options.authDir },
     'routing': {
       'strategy': 'round-robin',
@@ -74,8 +76,11 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
       },
     },
   }
-  if (options.openAICompatibility !== undefined && options.openAICompatibility.length > 0)
-    config['api-keys'] = { 'openai-compatibility': options.openAICompatibility.map(withSessionHeaderDefaults) }
+  if (options.openAICompatibility !== undefined && options.openAICompatibility.length > 0) {
+    config['api-keys'] = {
+      'openai-compatibility': options.openAICompatibility.map(withSessionHeaderDefaults),
+    }
+  }
   if (options.plugins !== undefined)
     config['plugins'] = options.plugins
   return stringify(merge(config, parseExtraConfig(options.extraConfig ?? '')))
@@ -84,7 +89,9 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
 export function configuredPort(configPath: string): number {
   try {
     const port = parseDocument(readFileSync(configPath, 'utf8')).getIn(['server', 'port'])
-    return typeof port === 'number' ? port : DEFAULT_PORT
+    return typeof port === 'number'
+      ? port
+      : DEFAULT_PORT
   }
   catch {
     return DEFAULT_PORT

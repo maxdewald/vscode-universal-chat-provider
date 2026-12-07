@@ -82,7 +82,17 @@ export function upstreamModelId(id: string): string {
 }
 
 const REASONING_NAME_SUFFIX = /\s+\((?:thinking|none|minimal|low|medium|high|extra high|xhigh|max|ultra|auto)\)$/i
-const OAUTH_OWNERS = new Set(['openai', 'anthropic', 'google', 'moonshot', 'xai', 'antigravity', 'google-antigravity-cli', 'cognition', 'meta'])
+const OAUTH_OWNERS = new Set([
+  'openai',
+  'anthropic',
+  'google',
+  'moonshot',
+  'xai',
+  'antigravity',
+  'google-antigravity-cli',
+  'cognition',
+  'meta',
+])
 // The effort picker replaces these; a suffix would also override the picked effort.
 const AGY_ALIAS = /^agy\/default$|-(?:low|medium|med|high|xhigh|max)$/
 const WEB_SEARCH_TOOL_TYPES = new Set(['text', 'text_and_image'])
@@ -127,13 +137,17 @@ export function mapProxyModels(
     if (owner === 'google-antigravity-cli' && (AGY_ALIAS.test(entry.id) || availableIds.has(`agy/${entry.id}`)))
       continue
     const oauth = owner !== undefined && OAUTH_OWNERS.has(owner)
-    const detail = oauth ? metadataById.get(entry.id) : undefined
+    const detail = oauth
+      ? metadataById.get(entry.id)
+      : undefined
     if (owner === 'openai' && isHiddenInCodexCatalog(detail)) {
       options.onSkipped?.(entry.id, 'model is hidden upstream')
       continue
     }
     const modelsDevModel = matchCatalogModel(entry.id, catalogs.modelsDev)
-    const catalogModel = oauth ? matchCatalogModel(entry.id, catalogs.router) : modelsDevModel
+    const catalogModel = oauth
+      ? matchCatalogModel(entry.id, catalogs.router)
+      : modelsDevModel
     if (!oauth && catalogModel === undefined) {
       options.onSkipped?.(entry.id, 'model is not supported: models.dev metadata is unavailable')
       continue
@@ -173,7 +187,9 @@ export function mapProxyModels(
     })
   }
 
-  const visible = options.latestOnly ? latestReleases(candidates, options) : candidates
+  const visible = options.latestOnly
+    ? latestReleases(candidates, options)
+    : candidates
   const ambiguousNames = ambiguousDisplayNames(visible, options)
   const models = visible.map(candidate => ({
     model: toProviderModel(candidate, ambiguousNames.has(displayBaseKey(candidate))),
@@ -187,13 +203,20 @@ export function mapProxyModels(
     return effortRank(a.model.reasoningEffort) - effortRank(b.model.reasoningEffort)
   })
   return models.flatMap(({ model, fastCostMultiplier }) =>
-    fastCostMultiplier === undefined ? [model] : [model, toFastModel(model, fastCostMultiplier)])
+    fastCostMultiplier === undefined
+      ? [model]
+      : [
+          model,
+          toFastModel(model, fastCostMultiplier),
+        ])
 }
 
 // CLIProxyAPI turns service_tier=priority into Anthropic's speed=fast, so one field drives both.
 function toFastModel(model: ProviderModel, costMultiplier: number): ProviderModel {
   // Claude subscriptions bill fast mode to usage credits only, never to plan quota.
-  const cost = model.proxyOwner === 'anthropic' ? `Usage credits, ${costMultiplier}x price` : `${costMultiplier}x usage`
+  const cost = model.proxyOwner === 'anthropic'
+    ? `Usage credits, ${costMultiplier}x price`
+    : `${costMultiplier}x usage`
   return {
     ...model,
     id: `${model.id}:fast`,
@@ -275,7 +298,11 @@ function toProviderModel(candidate: ModelCandidate, useFullId: boolean): Provide
     proxyModelId: entry.id,
     proxyOwner: providerName,
     family,
-    ...(statusIconId !== undefined ? { statusIcon: { id: statusIconId } } : {}),
+    ...(statusIconId !== undefined
+      ? {
+          statusIcon: { id: statusIconId },
+        }
+      : {}),
     version: catalogModel?.version ?? entry.id,
     maxInputTokens: contextSizes.at(-1)!,
     maxOutputTokens: outputTokens,
@@ -310,13 +337,30 @@ function toProviderModel(candidate: ModelCandidate, useFullId: boolean): Provide
     }
   }
 
-  return { ...baseModel, id: entry.id, name, reasoningLevels: levels }
+  return {
+    ...baseModel,
+    id: entry.id,
+    name,
+    reasoningLevels: levels,
+  }
 }
 
-const EFFORT_RANK: Record<string, number> = { none: 0, minimal: 1, low: 2, medium: 3, high: 4, xhigh: 5, max: 6, ultra: 7, auto: 8 }
+const EFFORT_RANK: Record<string, number> = {
+  none: 0,
+  minimal: 1,
+  low: 2,
+  medium: 3,
+  high: 4,
+  xhigh: 5,
+  max: 6,
+  ultra: 7,
+  auto: 8,
+}
 
 function effortRank(level: string | undefined): number {
-  return level === undefined ? -1 : EFFORT_RANK[level] ?? 99
+  return level === undefined
+    ? -1
+    : EFFORT_RANK[level] ?? 99
 }
 
 function resolveDefaultLevel(advertised: string | undefined, ordered: readonly string[]): string {
@@ -327,7 +371,9 @@ function resolveDefaultLevel(advertised: string | undefined, ordered: readonly s
 }
 
 function formatLevel(value: string): string {
-  return value === 'xhigh' ? 'Extra High' : capitalize(value)
+  return value === 'xhigh'
+    ? 'Extra High'
+    : capitalize(value)
 }
 
 function resolveReasoning(
@@ -379,7 +425,10 @@ function buildTooltip(
   if (toolCalling)
     capabilities.push('Tools')
 
-  const lines = [`${provider} via CLIProxyAPI`, capabilities.join(' · ')]
+  const lines = [
+    `${provider} via CLIProxyAPI`,
+    capabilities.join(' · '),
+  ]
   const summary = description?.trim()
   if (summary !== undefined && summary.length > 0 && !isNameEcho(summary, name))
     lines.unshift(endWithSentencePunctuation(summary))
@@ -387,7 +436,9 @@ function buildTooltip(
 }
 
 function endWithSentencePunctuation(text: string): string {
-  return /[.!?]$/.test(text) ? text : `${text}.`
+  return /[.!?]$/.test(text)
+    ? text
+    : `${text}.`
 }
 
 function isNameEcho(description: string, name: string): boolean {

@@ -10,7 +10,10 @@ const WEEKLY_WINDOW_SECONDS = 604_800
 const WindowSchema = Type.Object({
   used_percent: Nullable(Type.Number()),
   limit_window_seconds: Nullable(Type.Number()),
-  reset_at: Nullable(Type.Union([Type.String(), Type.Number()])),
+  reset_at: Nullable(Type.Union([
+    Type.String(),
+    Type.Number(),
+  ])),
   reset_after_seconds: Nullable(Type.Number()),
 })
 
@@ -26,7 +29,10 @@ const AdditionalLimitSchema = Type.Object({
 })
 
 // Spend amounts arrive as decimal strings ("3000", "28094.62"); older payloads used numbers.
-const AmountSchema = Nullable(Type.Union([Type.String(), Type.Number()]))
+const AmountSchema = Nullable(Type.Union([
+  Type.String(),
+  Type.Number(),
+]))
 
 const BodySchema = Type.Object({
   rate_limit: Nullable(RateLimitSchema),
@@ -42,7 +48,10 @@ const BodySchema = Type.Object({
 export const codexProvider: QuotaProvider = {
   source: USAGE_URL,
   // The credential identifies the account; no Chatgpt-Account-Id header needed.
-  load: async (client, authIndex, signal) => client.callAs(authIndex, { url: USAGE_URL, header: { 'Authorization': 'Bearer $TOKEN$', 'Content-Type': 'application/json' } }, signal),
+  load: async (client, authIndex, signal) => client.callAs(authIndex, {
+    url: USAGE_URL,
+    header: { 'Authorization': 'Bearer $TOKEN$', 'Content-Type': 'application/json' },
+  }, signal),
   apply: (report, data) => {
     report.windows = parseWindows(data)
   },
@@ -62,7 +71,9 @@ function signalWindow(signals: Record<string, string>, name: string): Static<typ
   const minutes = signalNumber(signals, `X-Codex-${name}-Window-Minutes`)
   return {
     used_percent: used,
-    limit_window_seconds: minutes === undefined ? null : minutes * 60,
+    limit_window_seconds: minutes === undefined
+      ? null
+      : minutes * 60,
     reset_at: signalNumber(signals, `X-Codex-${name}-Reset-At`) ?? null,
     reset_after_seconds: signalNumber(signals, `X-Codex-${name}-Reset-After-Seconds`) ?? null,
   }
@@ -83,8 +94,13 @@ function parseWindows(data: unknown): QuotaWindow[] {
   // guessing whether the amounts are cents or dollars.
   const individual = body.spend_control?.individual_limit
   const creditsUsed = percentOf(amount(individual?.used) ?? 0, amount(individual?.limit))
-  if (creditsUsed !== undefined)
-    windows.push({ key: 'credits', label: 'Credits', remainingPercent: clamp(100 - creditsUsed, 0, 100) })
+  if (creditsUsed !== undefined) {
+    windows.push({
+      key: 'credits',
+      label: 'Credits',
+      remainingPercent: clamp(100 - creditsUsed, 0, 100),
+    })
+  }
   return windows
 }
 
@@ -92,7 +108,9 @@ function amount(value: string | number | null | undefined): number | undefined {
   if (value == null)
     return undefined
   const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : undefined
+  return Number.isFinite(parsed)
+    ? parsed
+    : undefined
 }
 
 function rateWindows(rateLimit: Static<typeof RateLimitSchema> | null | undefined): QuotaWindow[] {
@@ -104,9 +122,17 @@ function rateWindows(rateLimit: Static<typeof RateLimitSchema> | null | undefine
     const resetsAt = windowReset(raw)
     // exactOptionalPropertyTypes forbids assigning explicit undefined, so omit when unknown.
     windows.push({
-      label: raw.limit_window_seconds === WEEKLY_WINDOW_SECONDS ? '7d Quota' : '5h Quota',
-      ...(used == null ? {} : { remainingPercent: clamp(100 - used, 0, 100) }),
-      ...(resetsAt === undefined ? {} : { resetsAt }),
+      label: raw.limit_window_seconds === WEEKLY_WINDOW_SECONDS
+        ? '7d Quota'
+        : '5h Quota',
+      ...(used == null
+        ? {}
+        : {
+            remainingPercent: clamp(100 - used, 0, 100),
+          }),
+      ...(resetsAt === undefined
+        ? {}
+        : { resetsAt }),
     })
   }
   return windows
@@ -118,5 +144,7 @@ function windowReset(window: Static<typeof WindowSchema>): number | undefined {
   if (absolute !== undefined)
     return absolute
   const after = window.reset_after_seconds
-  return after == null ? undefined : Date.now() + after * 1000
+  return after == null
+    ? undefined
+    : Date.now() + after * 1000
 }

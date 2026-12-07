@@ -210,14 +210,21 @@ export const window = {
   showQuickPick: vi.fn(async (_items?: unknown, _options?: unknown): Promise<unknown> =>
     undefined),
   withProgress: vi.fn(async (_options: unknown, task: (progress: unknown, token: unknown) => unknown) =>
-    task({ report: vi.fn() }, { isCancellationRequested: false, onCancellationRequested: () => new MockDisposable() })),
+    task({
+      report: vi.fn(),
+    }, {
+      isCancellationRequested: false,
+      onCancellationRequested: () => new MockDisposable(),
+    })),
 }
 
 export const workspace = {
   getConfiguration: vi.fn((section: string) => ({
     get<T>(key: string, fallback?: T): T {
       const value = settings.get(`${section}.${key}`)
-      return (value === undefined ? fallback : value) as T
+      return (value === undefined
+        ? fallback
+        : value) as T
     },
     async update(key: string, value: unknown): Promise<void> {
       settings.set(`${section}.${key}`, value)
@@ -297,7 +304,12 @@ export function resetVSCodeMock(): void {
   vscodeMock.registeredProviders.length = 0
   outputChannels.length = 0
   statusBarItems.length = 0
-  for (const mock of [vscodeMock.output.append, vscodeMock.output.appendLine, vscodeMock.output.show, vscodeMock.output.dispose])
+  for (const mock of [
+    vscodeMock.output.append,
+    vscodeMock.output.appendLine,
+    vscodeMock.output.show,
+    vscodeMock.output.dispose,
+  ])
     mock.mockReset()
   for (const value of Object.values(window))
     value.mockReset()
@@ -312,7 +324,12 @@ export function resetVSCodeMock(): void {
     return item
   })
   window.withProgress.mockImplementation(async (_options, task) =>
-    task({ report: vi.fn() }, { isCancellationRequested: false, onCancellationRequested: () => new MockDisposable() }))
+    task({
+      report: vi.fn(),
+    }, {
+      isCancellationRequested: false,
+      onCancellationRequested: () => new MockDisposable(),
+    }))
   Object.assign(statusBarItem, createStatusBarItemMock())
   workspace.fs.stat.mockReset()
   workspace.fs.readFile.mockReset()

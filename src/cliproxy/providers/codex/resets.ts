@@ -39,7 +39,10 @@ export async function listCodexResets(client: ManagementClient, signal?: AbortSi
   const accounts = (await client.listAuthFilesRaw(signal)).flatMap(toCodexAccount)
   const options = await Promise.all(accounts.map(async (account) => {
     try {
-      const body = asJsonValue(ResetCreditsBodySchema, await client.callAs(account.authIndex, { url: RESET_CREDITS_URL, header: headers(account) }, signal))
+      const body = asJsonValue(ResetCreditsBodySchema, await client.callAs(account.authIndex, {
+        url: RESET_CREDITS_URL,
+        header: headers(account),
+      }, signal))
       if (body === undefined)
         return undefined
       const credits = parseCredits(body.credits)
@@ -51,7 +54,9 @@ export async function listCodexResets(client: ManagementClient, signal?: AbortSi
         account,
         credit,
         availableCount: Math.max(body.available_count ?? credits.length, credits.length),
-        ...(remaining ? { hasRemainingUsage: remaining } : {}),
+        ...(remaining
+          ? { hasRemainingUsage: remaining }
+          : {}),
       }
       return option
     }
@@ -68,7 +73,10 @@ async function hasRemainingUsage(
   signal?: AbortSignal,
 ): Promise<boolean> {
   try {
-    const rateLimit = asJsonValue(UsageBodySchema, await client.callAs(account.authIndex, { url: USAGE_URL, header: headers(account) }, signal))?.rate_limit
+    const rateLimit = asJsonValue(UsageBodySchema, await client.callAs(account.authIndex, {
+      url: USAGE_URL,
+      header: headers(account),
+    }, signal))?.rate_limit
     return [rateLimit?.primary_window, rateLimit?.secondary_window].some(window => (window?.used_percent ?? 100) < 100)
   }
   catch {
@@ -86,7 +94,10 @@ export async function claimCodexReset(
     const body = await client.callAs(option.account.authIndex, {
       method: 'POST',
       url: CONSUME_RESET_CREDIT_URL,
-      header: { ...headers(option.account), 'Content-Type': 'application/json' },
+      header: {
+        ...headers(option.account),
+        'Content-Type': 'application/json',
+      },
       data: JSON.stringify({ redeem_request_id: redeemRequestId, credit_id: option.credit.id }),
     }, signal)
     const code = asJsonValue(ConsumeBodySchema, body)?.code
@@ -109,7 +120,12 @@ function toCodexAccount(entry: AuthFileRaw): Array<CodexResetOption['account']> 
       ?? entry.account_id?.trim()
       ?? entry.id_token?.chatgpt_account_id?.trim()
       ?? ''
-    return { ...account, ...(accountId === '' ? {} : { accountId }) }
+    return {
+      ...account,
+      ...(accountId === ''
+        ? {}
+        : { accountId }),
+    }
   })
 }
 
@@ -119,7 +135,9 @@ function headers(account: CodexResetOption['account']): Record<string, string> {
     'Accept': 'application/json',
     'OpenAI-Beta': 'codex-1',
     'originator': 'Codex Desktop',
-    ...(account.accountId === undefined ? {} : { 'ChatGPT-Account-Id': account.accountId }),
+    ...(account.accountId === undefined
+      ? {}
+      : { 'ChatGPT-Account-Id': account.accountId }),
   }
 }
 
@@ -134,7 +152,14 @@ function parseCredits(value: unknown[] | undefined): Array<CodexResetOption['cre
     if (id === '')
       return []
     const expiresAt = timestamp(raw.expires_at)
-    return [{ id, ...(expiresAt === undefined ? {} : { expiresAt }) }]
+    return [
+      {
+        id,
+        ...(expiresAt === undefined
+          ? {}
+          : { expiresAt }),
+      },
+    ]
   }).sort((left, right) => (left.expiresAt ?? Number.POSITIVE_INFINITY) - (right.expiresAt ?? Number.POSITIVE_INFINITY))
 }
 
@@ -142,5 +167,7 @@ function timestamp(value: string | undefined): number | undefined {
   if (value === undefined)
     return undefined
   const parsed = Date.parse(value)
-  return Number.isNaN(parsed) ? undefined : parsed
+  return Number.isNaN(parsed)
+    ? undefined
+    : parsed
 }
