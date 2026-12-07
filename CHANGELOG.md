@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.16.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.3...v1.16.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** forget cache diagnostics of all but the 32 most recent conversations ([#302](https://github.com/maxdewald/vscode-universal-chat-provider/issues/302)) ([58b8705](https://github.com/maxdewald/vscode-universal-chat-provider/commit/58b8705677c8cd5c8b08da98e7b1132d83d021aa))
+* **chat:** retry a failed model catalog download and fetch it alongside discovery ([#299](https://github.com/maxdewald/vscode-universal-chat-provider/issues/299)) ([896c5e1](https://github.com/maxdewald/vscode-universal-chat-provider/commit/896c5e114fe5bb61afe6243f6f5de191d93ae1bb))
+
 ## [1.16.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.2...v1.16.3) (2026-12-07)
 
 
