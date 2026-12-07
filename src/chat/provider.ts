@@ -19,7 +19,7 @@ import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
 import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { buildRequest } from '@src/chat/requests/request-builder'
+import { buildRequest, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
 import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
@@ -191,6 +191,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       && compaction === undefined
       && webSearchSetting !== undefined
       && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(webSearchSetting, true)
+    if (isHistoryCutAtMarker(messages))
+      throw new Error('VS Code sent this session without its earlier messages, so the model would lose your request. Start a new session.')
     const request = await buildRequest(targetModel, messages, options, {
       reasoningEffort: chosenEffort,
       omitTools: compaction !== undefined,
@@ -219,8 +221,12 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onText: (delta) => {
             progress.report(new LanguageModelTextPart(delta))
           },
-          onThinking: (delta, id, metadata) => {
-            progress.report(new LanguageModelThinkingPart(delta, id, metadata))
+          onThinking: (delta, id) => {
+            progress.report(new LanguageModelThinkingPart(delta, id))
+          },
+          onReasoning: (items) => {
+            progress.report(new LanguageModelThinkingPart('', String(items.at(-1)?.['id'] ?? 'reasoning'), reasoningThinkingMetadata(targetModel.proxyModelId, items)))
+            progress.report(reasoningMarkerPart(targetModel.proxyModelId, items))
           },
           onToolCall: (callId, name, input) =>
             progress.report(new LanguageModelToolCallPart(callId, toolName(name), input)),

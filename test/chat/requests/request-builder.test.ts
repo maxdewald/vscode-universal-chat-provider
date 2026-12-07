@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { buildRequest, convertMessage } from '@src/chat/requests/request-builder'
+import { buildRequest, convertMessage, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
 import { describe, expect, it } from 'vitest'
 import {
   LanguageModelChatMessageRole,
@@ -10,6 +10,7 @@ import {
   LanguageModelToolResultPart,
 } from 'vscode'
 import { createProviderModel, userTextMessage } from '../../support/chat'
+import { LanguageModelThinkingPart } from '../../support/vscode'
 
 const model = createProviderModel({
   proxyModelId: 'proxy-model',
@@ -22,8 +23,8 @@ const model = createProviderModel({
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34])
 
-async function convertAll(messages: Parameters<typeof convertMessage>[0][]) {
-  return (await Promise.all(messages.map(async message => convertMessage(message)))).flat()
+async function convertAll(messages: Parameters<typeof convertMessage>[0][], modelId?: string) {
+  return (await Promise.all(messages.map(async message => convertMessage(message, modelId)))).flat()
 }
 
 describe('response request conversion', () => {
@@ -68,22 +69,64 @@ describe('response request conversion', () => {
     ])
   })
 
-  it('replays only this model\'s reasoning, ahead of the assistant message it belongs to', async () => {
-    const thinking = (model: string, id: string) => Object.assign(new LanguageModelTextPart(''), {
-      metadata: { reasoning: { model, items: [{ type: 'reasoning', id, summary: [], encrypted_content: 'blob' }] } },
-    })
+  it('replays only this model\'s reasoning markers, ahead of the assistant message they belong to', async () => {
+    const reasoning = (id: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: 'blob' })
+    // Copilot Chat replays a marker prefixed with the current chat model's id, not the one it was reported with.
+    const replayed = (part: { data: Uint8Array }) => LanguageModelDataPart.text(`ucp-fast-model:fast\\${new TextDecoder().decode(part.data).split('\\')[1]}`, 'stateful_marker')
     const request = await buildRequest(model, [
       userTextMessage('hello'),
-      { role: LanguageModelChatMessageRole.Assistant, content: [thinking('other-model', 'rs_other'), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
-      { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelTextPart('checking'), thinking('proxy-model', 'rs_own'), new LanguageModelToolCallPart('call-2', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [replayed(reasoningMarkerPart('other-model', [reasoning('rs_other')])), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [LanguageModelDataPart.text('gpt-5\\resp_copilot', 'stateful_marker'), new LanguageModelTextPart('checking'), new LanguageModelToolCallPart('call-2', 'lookup', {}), replayed(reasoningMarkerPart('proxy-model', [reasoning('rs_own')]))], name: undefined },
     ], { toolMode: LanguageModelChatToolMode.Auto })
 
     expect(request.input.slice(1)).toEqual([
       { type: 'function_call', call_id: 'call-1', name: 'lookup', arguments: '{}' },
-      { type: 'reasoning', id: 'rs_own', summary: [], encrypted_content: 'blob' },
+      reasoning('rs_own'),
       { role: 'assistant', content: [{ type: 'output_text', text: 'checking' }] },
       { type: 'function_call', call_id: 'call-2', name: 'lookup', arguments: '{}' },
     ])
+  })
+
+  it('never prefixes the marker with a model id, which the Agent Host would read as a previous_response_id', () => {
+    const marker = new TextDecoder().decode(reasoningMarkerPart('proxy-model', []).data)
+
+    expect(marker.split('\\')[0]).toBe('universal-chat-provider')
+  })
+
+  it('replays reasoning from thinking metadata as the Agent Host hands it back, for this model only', async () => {
+    const reasoning = (id: string) => ({ type: 'reasoning', id, summary: [], encrypted_content: 'blob' })
+    const request = await buildRequest(model, [
+      userTextMessage('hello'),
+      { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelThinkingPart('summary', 'rs_other', reasoningThinkingMetadata('other-model', [reasoning('rs_other')])), new LanguageModelToolCallPart('call-1', 'lookup', {})], name: undefined },
+      { role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelThinkingPart('summary', 'rs_2', reasoningThinkingMetadata('proxy-model', [reasoning('rs_1'), reasoning('rs_2')])), new LanguageModelThinkingPart('summary', 'rs_0:0', {}), new LanguageModelToolCallPart('call-2', 'lookup', {})], name: undefined },
+    ], { toolMode: LanguageModelChatToolMode.Auto })
+
+    expect(request.input.slice(1)).toEqual([
+      { type: 'function_call', call_id: 'call-1', name: 'lookup', arguments: '{}' },
+      reasoning('rs_1'),
+      reasoning('rs_2'),
+      { type: 'function_call', call_id: 'call-2', name: 'lookup', arguments: '{}' },
+    ])
+  })
+
+  it('replays reasoning once when a round carries both its thinking metadata and its marker', async () => {
+    const items = [{ type: 'reasoning', id: 'rs_1', summary: [], encrypted_content: 'blob' }]
+    const [replayed] = await convertAll([{
+      role: LanguageModelChatMessageRole.Assistant,
+      content: [new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('proxy-model', items)), new LanguageModelToolCallPart('call-1', 'lookup', {}), reasoningMarkerPart('proxy-model', items)],
+      name: undefined,
+    }], 'proxy-model')
+
+    expect(replayed).toEqual(items[0])
+  })
+
+  it('recognises a history cut down to a leading marker', () => {
+    const marker = LanguageModelDataPart.text('proxy-model\\resp_1', 'stateful_marker')
+
+    expect(isHistoryCutAtMarker([{ role: LanguageModelChatMessageRole.Assistant, content: [marker], name: undefined }, userTextMessage('tool output')])).toBe(true)
+    expect(isHistoryCutAtMarker([userTextMessage('hello'), { role: LanguageModelChatMessageRole.Assistant, content: [marker], name: undefined }])).toBe(false)
+    expect(isHistoryCutAtMarker([{ role: LanguageModelChatMessageRole.Assistant, content: [new LanguageModelTextPart('hi'), marker], name: undefined }])).toBe(false)
+    expect(isHistoryCutAtMarker([])).toBe(false)
   })
 
   it('serializes text, image, data, tool calls, and tool results in order', async () => {

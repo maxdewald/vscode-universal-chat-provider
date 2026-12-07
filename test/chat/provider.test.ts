@@ -4,6 +4,7 @@ import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
+import { reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -83,10 +84,11 @@ describe('language model provider', () => {
   it('translates streaming callbacks into VS Code response parts and usage logs', async () => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockImplementation(async (_body: unknown, callbacks: StreamCallbacks) => {
-      callbacks.onThinking?.('thinking', 'rs_1:0', { reasoning: { model: 'model-a', items: [] } })
+      callbacks.onThinking?.('thinking', 'rs_1:0')
       callbacks.onText('text')
       callbacks.onToolCall('call', 'lookup', { q: 'x' })
       callbacks.onUsage?.({ output_tokens: 3 })
+      callbacks.onReasoning?.([{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }])
     })
     const report = vi.fn()
 
@@ -110,7 +112,9 @@ describe('language model provider', () => {
     expect(thinkingPart).toBeInstanceOf(LanguageModelThinkingPart)
     expect(thinkingPart.value).toBe('thinking')
     expect(thinkingPart.id).toBe('rs_1:0')
-    expect(thinkingPart.metadata).toEqual({ reasoning: { model: 'model-a', items: [] } })
+    const reasoning = [{ type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }]
+    expect(report.mock.calls[4]?.[0]).toEqual(new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('model-a', reasoning)))
+    expect(report.mock.calls[5]?.[0]).toEqual(reasoningMarkerPart('model-a', reasoning))
     expect(report.mock.calls[1]?.[0]).toEqual(new LanguageModelTextPart('text'))
     expect(report.mock.calls[2]?.[0]).toEqual(new LanguageModelToolCallPart('call', 'lookup', { q: 'x' }))
     const usagePart = report.mock.calls[3]?.[0] as LanguageModelDataPart
@@ -124,6 +128,19 @@ describe('language model provider', () => {
     expect(vscodeMock.output.appendLine).toHaveBeenCalledWith(
       '[usage] model-a: effort=high input=0 cached=n/a write=0 output=3 hit=n/a raw={"output_tokens":3}',
     )
+  })
+
+  it('refuses a session the Agent Host cut down to a previous_response_id instead of sending it on', async () => {
+    const provider = createProvider('secret')
+    const cut = [
+      { role: 2 as LanguageModelChatMessageRole, content: [LanguageModelDataPart.text('model-a\\resp_1', 'stateful_marker')], name: undefined },
+      userTextMessage('tool output'),
+    ]
+
+    await expect(provider.provideLanguageModelChatResponse(model(), cut, options(), { report: vi.fn() }, new CancellationTokenSource().token))
+      .rejects
+      .toThrow('Start a new session.')
+    expect(clientMocks.streamResponse).not.toHaveBeenCalled()
   })
 
   it('restores Claude tool names garbled from CLIProxyAPI aliases only when one declared tool matches', async () => {
