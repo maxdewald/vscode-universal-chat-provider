@@ -596,6 +596,54 @@ describe('cLIProxyClient', () => {
     expect(handlers.onThinking.mock.invocationCallOrder.at(-1)).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
   })
 
+  it('ends the thinking block with its encrypted reasoning before the tool call', async () => {
+    const handlers = callbacks()
+
+    await stream([
+      event({
+        type: 'response.reasoning_summary_text.delta',
+        item_id: 'rs_1',
+        summary_index: 0,
+        delta: 'plan',
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: {
+          type: 'reasoning',
+          id: 'rs_1',
+          summary: [],
+          encrypted_content: 'blob',
+        },
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: {
+          type: 'function_call',
+          id: 'fc_1',
+          call_id: 'call_1',
+          name: 'inspect',
+        },
+      }),
+      event({ type: 'response.completed' }),
+    ].join(''), handlers)
+
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['plan', 'rs_1:0'],
+    ])
+    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith(
+      [
+        {
+          type: 'reasoning',
+          id: 'rs_1',
+          summary: [],
+          encrypted_content: 'blob',
+        },
+      ],
+      'rs_1:0',
+    )
+    expect(handlers.onReasoning.mock.invocationCallOrder[0]).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
+  })
+
   it('reports every encrypted reasoning item of the response once', async () => {
     const reasoning = (id: string, encrypted_content?: string) => event({
       type: 'response.output_item.done',
@@ -638,7 +686,21 @@ describe('cLIProxyClient', () => {
       summary: [],
       encrypted_content: blob,
     })
-    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([
+    expect(handlers.onReasoning.mock.calls).toEqual([
+      [
+        [
+          item('rs_1', 'blob-1'),
+        ],
+        'rs_1',
+      ],
+      [
+        [
+          item('rs_2', 'blob-2'),
+        ],
+        'rs_2',
+      ],
+    ])
+    expect(handlers.onResponseReasoning).toHaveBeenCalledExactlyOnceWith([
       item('rs_1', 'blob-1'),
       item('rs_2', 'blob-2'),
     ])
@@ -879,6 +941,7 @@ function callbacks() {
     onToolCall: vi.fn(),
     onUsage: vi.fn(),
     onReasoning: vi.fn(),
+    onResponseReasoning: vi.fn(),
   }
 }
 

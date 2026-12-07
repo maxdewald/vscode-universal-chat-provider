@@ -34,8 +34,10 @@ export interface StreamCallbacks {
   onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
-  // Encrypted reasoning items of the whole response, reported once before it ends.
-  onReasoning?: (items: ProxyRequestItem[]) => void
+  // New encrypted reasoning items, reported as their thinking block ends: before the text or tool call that follows.
+  onReasoning?: (items: ProxyRequestItem[], thinkingId: string) => void
+  // Every encrypted reasoning item of the response, reported once before it ends.
+  onResponseReasoning?: (items: ProxyRequestItem[]) => void
 }
 
 const ErrorBodySchema = Type.Object({
@@ -129,8 +131,13 @@ export class CLIProxyClient {
     let thinkingId: string | undefined
     let lastThinkingKey: string | undefined
     const reasoningItems: ProxyRequestItem[] = []
+    let reportedReasoningCount = 0
     const endThinking = (): void => {
-      if (thinkingId !== undefined)
+      const unreported = reasoningItems.slice(reportedReasoningCount)
+      reportedReasoningCount = reasoningItems.length
+      if (unreported.length > 0)
+        callbacks.onReasoning?.(unreported, thinkingId ?? String(unreported.at(-1)?.['id']))
+      else if (thinkingId !== undefined)
         callbacks.onThinking?.('', thinkingId)
       thinkingId = undefined
       lastThinkingKey = undefined
@@ -232,7 +239,7 @@ export class CLIProxyClient {
       endThinking()
       text.flush()
       if (reasoningItems.length > 0)
-        callbacks.onReasoning?.(reasoningItems)
+        callbacks.onResponseReasoning?.(reasoningItems)
     }
   }
 }
