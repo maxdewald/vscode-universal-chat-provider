@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.0...v1.16.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** stop truncating chat history after tool calls ([#292](https://github.com/maxdewald/vscode-universal-chat-provider/issues/292)) ([d29992d](https://github.com/maxdewald/vscode-universal-chat-provider/commit/d29992dd4eb03fe35a6f5af49b61fbf1eccebee2))
+
 ## [1.16.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.15.4...v1.16.0) (2026-12-06)
 
 
