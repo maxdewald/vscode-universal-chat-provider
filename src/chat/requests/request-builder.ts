@@ -1,11 +1,12 @@
 import type { ProviderModel } from '@src/chat/models/model'
-import type { ReasoningReplay } from '@src/cliproxy/api/proxy-client'
 import type {
   LanguageModelChatRequestMessage,
   ProvideLanguageModelChatResponseOptions,
 } from 'vscode'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
+import { Type } from '@sinclair/typebox'
+import { asJsonValue } from '@src/shared/json'
 import { fileTypeFromBuffer } from 'file-type'
 import {
   LanguageModelChatMessageRole,
@@ -115,6 +116,52 @@ function isCacheControlPart(part: unknown): boolean {
   return part instanceof LanguageModelDataPart && part.mimeType === 'cache_control'
 }
 
+// Copilot Chat keeps a stateful marker on the tool round and replays it on every later request of the chat, reloads
+// included, as `<its own model id>\<marker>`; so the model rides inside the payload. The VS Code Agent Host reads a
+// marker prefixed with the model id as a previous_response_id and drops all history before it, so the prefix never is one.
+const STATEFUL_MARKER = 'stateful_marker'
+const REASONING_MARKER_PREFIX = 'universal-chat-provider'
+const ReasoningReplaySchema = Type.Object({ model: Type.String(), items: Type.Array(Type.Record(Type.String(), Type.Unknown())) })
+
+function encodeReasoning(model: string, items: ProxyRequestItem[]): string {
+  return Buffer.from(JSON.stringify({ model, items })).toString('base64url')
+}
+
+// Another model's reasoning is dropped: a compaction model may be from a different provider.
+function decodeReasoning(payload: string, model: string | undefined): ProxyRequestItem[] {
+  const replay = asJsonValue(ReasoningReplaySchema, Buffer.from(payload, 'base64url').toString())
+  return replay !== undefined && replay.model === model ? replay.items : []
+}
+
+export function reasoningMarkerPart(model: string, items: ProxyRequestItem[]): LanguageModelDataPart {
+  return LanguageModelDataPart.text(`${REASONING_MARKER_PREFIX}\\${encodeReasoning(model, items)}`, STATEFUL_MARKER)
+}
+
+// The Agent Host drops stateful markers but keeps a thinking part's encrypted_content across turns.
+export function reasoningThinkingMetadata(model: string, items: ProxyRequestItem[]): { encrypted_content: string } {
+  return { encrypted_content: encodeReasoning(model, items) }
+}
+
+function isStatefulMarker(part: unknown): part is LanguageModelDataPart {
+  return part instanceof LanguageModelDataPart && part.mimeType === STATEFUL_MARKER
+}
+
+function replayedReasoning(part: unknown, model: string | undefined): ProxyRequestItem[] {
+  if (isStatefulMarker(part))
+    return decodeReasoning(new TextDecoder().decode(part.data).split('\\')[1] ?? '', model)
+  const encrypted = (part as { metadata?: { encrypted_content?: unknown } } | undefined)?.metadata?.encrypted_content
+  return typeof encrypted === 'string' ? decodeReasoning(encrypted, model) : []
+}
+
+// The Agent Host's previous_response_id shape: an assistant message holding only a marker, then the newest input.
+export function isHistoryCutAtMarker(messages: readonly LanguageModelChatRequestMessage[]): boolean {
+  const first = messages[0]
+  return first !== undefined
+    && first.role === LanguageModelChatMessageRole.Assistant
+    && first.content.length > 0
+    && first.content.every(isStatefulMarker)
+}
+
 export async function convertMessage(message: LanguageModelChatRequestMessage, modelId?: string): Promise<ProxyRequestItem[]> {
   const messageRole: number = message.role
   const role = messageRole === LanguageModelChatMessageRole.Assistant
@@ -125,10 +172,13 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
   const items: ProxyRequestItem[] = []
 
   for (const part of message.content) {
-    // Another model's reasoning is dropped: a compaction model may be from a different provider.
-    const replay = (part as { metadata?: Partial<ReasoningReplay> } | undefined)?.metadata?.reasoning
-    if (replay !== undefined && replay.model === modelId)
-      reasoning.push(...replay.items)
+    // The marker and the thinking part carry the same items, and a round may still hold both.
+    for (const item of replayedReasoning(part, modelId)) {
+      if (!reasoning.some(seen => seen['id'] === item['id']))
+        reasoning.push(item)
+    }
+    if (isStatefulMarker(part))
+      continue
     if (isCacheControlPart(part))
       continue
     if (part instanceof LanguageModelTextPart && part.value.length > 0) {
