@@ -218,19 +218,7 @@ describe('fetchCatalog', () => {
     expect(modelsDev.get('anthropic/claude-sonnet-5')?.fastCostMultiplier).toBeUndefined()
   })
 
-  it('returns an empty catalog when the request fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      throw new Error('offline')
-    }))
-    const { fetchCatalog } = await import('@src/chat/models/catalog')
-
-    await expect(fetchCatalog()).resolves.toEqual({
-      router: new Map(),
-      modelsDev: new Map(),
-    })
-  })
-
-  it('retries a failed download on the next call', async () => {
+  it('returns an empty catalog when the request fails and retries on the next call', async () => {
     let online = false
     vi.stubGlobal('fetch', vi.fn(async () => {
       if (!online)
@@ -243,7 +231,10 @@ describe('fetchCatalog', () => {
     }))
     const { fetchCatalog } = await import('@src/chat/models/catalog')
 
-    await fetchCatalog()
+    await expect(fetchCatalog()).resolves.toEqual({
+      router: new Map(),
+      modelsDev: new Map(),
+    })
     online = true
     const second = await fetchCatalog()
 

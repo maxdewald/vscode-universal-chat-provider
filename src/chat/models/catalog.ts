@@ -96,7 +96,6 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<ModelCatalogs>
     router: flattenCatalog(routerPayload),
     modelsDev: flattenModelsDevCatalog(modelsDevPayload),
   }
-  // A failed download is retried on the next refresh instead of staying empty for the session.
   if (routerPayload !== undefined && modelsDevPayload !== undefined)
     catalogCache = catalogs
   return catalogs
