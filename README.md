@@ -68,7 +68,7 @@ Let your models handle Copilot's light background tasks and Explore searches. Ru
 <details>
 <summary>How it works</summary>
 
-The command points `chat.utilityModel`, `chat.utilitySmallModel`, and `chat.exploreAgent.defaultModel` at your selected model, sets `chat.byokUtilityModelDefault` to `mainAgent`, and routes Copilot's execution and search subagents through `copilot-utility` (with `useAgenticProxy` off). When the model supports thinking levels, it also asks for the utility Thinking Effort. No Copilot subscription required.
+The command points `chat.utilityModel`, `chat.utilitySmallModel`, and `chat.exploreAgent.defaultModel` at your selected model, sets `chat.byokUtilityModelDefault` to `mainAgent`, and routes Copilot's execution and search subagents through `copilot-utility` (with `useAgenticProxy` off). It also points the Copilot agent host's `task` and `explore` subagents (`subagents.agents` in `~/.copilot/settings.json`) at it, unless you picked another provider's model for them. When the model supports thinking levels, it also asks for the utility Thinking Effort. No Copilot subscription required.
 
 </details>
 

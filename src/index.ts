@@ -4,6 +4,7 @@ import type { ExtensionContext } from 'vscode'
 import { UniversalChatProvider } from '@src/chat/provider'
 import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
+import { syncCopilotSubagentModels } from '@src/extension/copilot-subagents'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
 import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
@@ -58,6 +59,12 @@ export function activate(context: ExtensionContext): void {
   })
   renderStatusBar()
 
+  const syncSubagentModels = (): void => {
+    void syncCopilotSubagentModels(workspace.getConfiguration('chat').get<string>('utilityModel', ''))
+      .catch(error => output.error('Copilot subagent model sync failed', error))
+  }
+  syncSubagentModels()
+
   context.subscriptions.push(
     output,
     serverOutput,
@@ -72,6 +79,8 @@ export function activate(context: ExtensionContext): void {
     workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('universalChatProvider.showQuotaWarnings') || event.affectsConfiguration('universalChatProvider.quotaWarningThreshold'))
         renderStatusBar()
+      if (event.affectsConfiguration('chat.utilityModel'))
+        syncSubagentModels()
     }),
     lm.registerLanguageModelChatProvider('universal-chat-provider', provider),
     ...registerCommands(provider, controller, output, serverOutput, context),

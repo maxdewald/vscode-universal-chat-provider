@@ -230,6 +230,9 @@ importers:
       get-port:
         specifier: ^7.2.0
         version: 7.2.0
+      jsonc-parser:
+        specifier: ^3.3.1
+        version: 3.3.1
       ky:
         specifier: ^2.0.2
         version: 2.2.0
