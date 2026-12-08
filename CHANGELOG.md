@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.4...v1.17.0) (2026-12-08)
+
+
+### Features
+
+* **extension:** ask for a new utility model when the configured one is gone ([#306](https://github.com/maxdewald/vscode-universal-chat-provider/issues/306)) ([5852373](https://github.com/maxdewald/vscode-universal-chat-provider/commit/58523735870c808198a65b20b83f9b9c50de8138))
+
+
+### Bug Fixes
+
+* **extension:** point Copilot task and explore subagents at the utility model ([#304](https://github.com/maxdewald/vscode-universal-chat-provider/issues/304)) ([4a3324e](https://github.com/maxdewald/vscode-universal-chat-provider/commit/4a3324e74e20c6d9655d930b1753c482ccfc197f))
+
 ## [1.16.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.3...v1.16.4) (2026-12-07)
 
 
