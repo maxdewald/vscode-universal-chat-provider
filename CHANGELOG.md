@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.0...v1.17.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **extension:** bundle jsonc-parser so the packaged extension activates ([0588915](https://github.com/maxdewald/vscode-universal-chat-provider/commit/058891587375f3660622f91e3f2e2feeecd08dac))
+
 ## [1.17.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.16.4...v1.17.0) (2026-12-08)
 
 
