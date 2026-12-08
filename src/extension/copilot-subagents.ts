@@ -8,20 +8,13 @@ const UCP_PREFIX = 'universal-chat-provider/'
 // Their built-in defaults (e.g. gpt-6-luna) go straight to GitHub, which rejects them on Copilot Free.
 const UTILITY_SUBAGENTS = ['task', 'explore'] as const
 
-export function copilotSettingsPath(env: NodeJS.ProcessEnv = process.env): string {
-  const copilotHome = env['COPILOT_HOME']?.trim() ?? ''
-  return join(copilotHome === ''
-    ? join(homedir(), '.copilot')
-    : copilotHome, 'settings.json')
-}
-
 export function withUtilitySubagents(text: string, model: string): string {
   const agents = (parse(text) as { subagents?: { agents?: Record<string, { model?: unknown }> } } | undefined)
     ?.subagents
     ?.agents
   return UTILITY_SUBAGENTS.reduce((current, agent) => {
     const configured = agents?.[agent]?.model
-    if (configured === model || (typeof configured === 'string' && !configured.startsWith(UCP_PREFIX)))
+    if (typeof configured === 'string' && !configured.startsWith(UCP_PREFIX))
       return current
     return applyEdits(current, modify(current, ['subagents', 'agents', agent, 'model'], model, {
       formattingOptions: { insertSpaces: true, tabSize: 2 },
@@ -29,7 +22,10 @@ export function withUtilitySubagents(text: string, model: string): string {
   }, text)
 }
 
-export async function syncCopilotSubagentModels(utilityModel: string, settingsPath = copilotSettingsPath()): Promise<void> {
+export async function syncCopilotSubagentModels(
+  utilityModel: string,
+  settingsPath = join((process.env['COPILOT_HOME'] ?? '') || join(homedir(), '.copilot'), 'settings.json'),
+): Promise<void> {
   const model = utilityModel.trim()
   if (!model.startsWith(UCP_PREFIX))
     return
