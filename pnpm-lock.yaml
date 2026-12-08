@@ -247,7 +247,7 @@ importers:
         version: 7.8.6
       tokenx:
         specifier: ^2.0.0
-        version: 2.2.2
+        version: 2.3.0
       yaml:
         specifier: ^2.9.0
         version: 2.9.1
@@ -2982,8 +2982,8 @@ packages:
     resolution: {integrity: sha512-dRXchy+C0IgK8WPC6xvCHFRIWYUbqqdEIKPaKo/AcTUNzwLTK6AH7RjdLWsEZcAN/TBdtfUw3PYEgPr5VPr6ww==}
     engines: {node: '>=14.16'}
 
-  tokenx@2.2.2:
-    resolution: {integrity: sha512-Oq0Vgd88BUj+Mey7YBdpvRx4SmV2Wv0FwWhBQ1X91L8oihNu5XR0xmK9cD4/ryml7ynVm8y9kzUk1DFABc72SQ==}
+  tokenx@2.3.0:
+    resolution: {integrity: sha512-0+P6WYAXoRWejUFJWjlTeAJF8pIokWI57rS/E04UM5iKmOqSdT/95/xZtPy72ZPOYTINF3dpmA3F1bqeTNe5fw==}
     hasBin: true
 
   toml-eslint-parser@1.0.3:
@@ -6142,7 +6142,7 @@ snapshots:
       '@tokenizer/token': 0.3.0
       ieee754: 1.2.1
 
-  tokenx@2.2.2: {}
+  tokenx@2.3.0: {}
 
   toml-eslint-parser@1.0.3:
     dependencies:
