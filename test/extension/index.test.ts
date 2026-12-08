@@ -28,8 +28,7 @@ beforeEach(() => {
 
 describe('extension activation', () => {
   it('waits for available chat models before suggesting a utility model', async () => {
-    vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockResolvedValue()
-    vi.spyOn(ServerController.prototype, 'refreshQuotas').mockResolvedValue()
+    vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockReturnValue(new Promise(() => {}))
     const getModels = vi.spyOn(UniversalChatProvider.prototype, 'getModels').mockResolvedValue([])
     extensions.getExtension.mockReturnValue({})
     const context = createExtensionContext({ globalStoragePath: '/tmp/ucp-index-test' })
