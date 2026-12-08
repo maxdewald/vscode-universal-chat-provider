@@ -1,4 +1,5 @@
 import { execSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'tsdown'
 
 export default defineConfig({
@@ -14,6 +15,10 @@ export default defineConfig({
     flatten: false,
   },
   dts: false,
+  alias: {
+    // Its UMD main hides its own submodules behind a runtime require that the bundler cannot follow.
+    'jsonc-parser': fileURLToPath(new URL('./node_modules/jsonc-parser/lib/esm/main.js', import.meta.url)),
+  },
   deps: {
     neverBundle: ['vscode'],
     alwaysBundle: id => id !== 'vscode' && !id.startsWith('node:'),
