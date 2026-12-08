@@ -28,7 +28,7 @@ beforeEach(() => {
 
 describe('extension activation', () => {
   it('waits for available chat models before suggesting a utility model', async () => {
-    vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockResolvedValue()
+    vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockReturnValue(new Promise(() => {}))
     vi.spyOn(ServerController.prototype, 'refreshQuotas').mockResolvedValue()
     const getModels = vi.spyOn(UniversalChatProvider.prototype, 'getModels').mockResolvedValue([])
     extensions.getExtension.mockReturnValue({})

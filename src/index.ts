@@ -8,7 +8,7 @@ import { syncCopilotSubagentModels } from '@src/extension/copilot-subagents'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
 import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
-import { maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
+import { checkUtilityModels, maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
 import { setJsonValidationErrorReporter } from '@src/shared/json'
 import { lm, window, workspace } from 'vscode'
 
@@ -87,7 +87,10 @@ export function activate(context: ExtensionContext): void {
   )
 
   statusBar.show()
-  void provider.initialize().then(async () => controller?.refreshQuotas())
+  void provider.initialize().then(async () => {
+    void checkUtilityModels(provider!).catch(error => output.error('Utility model check failed', error))
+    await controller?.refreshQuotas()
+  })
 }
 
 export function deactivate(): void {

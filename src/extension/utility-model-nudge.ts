@@ -1,6 +1,6 @@
 import type { UniversalChatProvider } from '@src/chat/provider'
 import type { ExtensionContext } from 'vscode'
-import { utilityModelId } from '@src/chat/provider'
+import { utilityModelId, withUtilityAliases } from '@src/chat/provider'
 import { commands, ConfigurationTarget, extensions, window, workspace } from 'vscode'
 
 const SHOWN_KEY = 'universalChatProvider.utilityModelNudgeShown'
@@ -36,6 +36,36 @@ export async function maybeSuggestUtilityModel(context: ExtensionContext, provid
   const choice = await window.showInformationMessage(
     'Copilot generates commit messages, chat titles and summaries with its own models. '
     + 'Use one of your Universal Chat Provider models for those instead?',
+    choose,
+  )
+  if (choice === choose)
+    await commands.executeCommand(SET_COMMAND)
+}
+
+export async function checkUtilityModels(provider: UniversalChatProvider): Promise<void> {
+  const models = await provider.getModels(false)
+  if (models.length === 0)
+    return
+
+  const chat = workspace.getConfiguration('chat')
+  const ids = new Set(withUtilityAliases(models).map(model => UCP_PREFIX + model.id))
+  const exploreNames = new Set(models.map(model => `${model.name} (universal-chat-provider)`))
+  const missing = new Set([
+    ...['utilityModel', 'utilitySmallModel']
+      .map(key => chat.get<string>(key, '').trim())
+      .filter(value => value.startsWith(UCP_PREFIX) && !ids.has(value)),
+    ...[
+      chat.get<string>('exploreAgent.defaultModel', '').trim(),
+    ]
+      .filter(value => value.endsWith(' (universal-chat-provider)') && !exploreNames.has(value)),
+  ])
+  if (missing.size === 0)
+    return
+
+  const choose = 'Choose Model'
+  const choice = await window.showWarningMessage(
+    `Copilot's utility model ${[...missing].join(', ')} is no longer available, `
+    + 'so commit messages, chat titles and subagents will fail. Choose another one?',
     choose,
   )
   if (choice === choose)
