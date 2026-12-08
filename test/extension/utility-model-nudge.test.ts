@@ -1,4 +1,4 @@
-import { maybeSuggestUtilityModel, setUtilityModel, shouldNudge } from '@src/extension/utility-model-nudge'
+import { checkUtilityModels, maybeSuggestUtilityModel, setUtilityModel, shouldNudge } from '@src/extension/utility-model-nudge'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands, createExtensionContext, extensions, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
 
@@ -65,6 +65,31 @@ describe('maybeSuggestUtilityModel', () => {
     await maybeSuggestUtilityModel(context, provider)
 
     expect(window.showInformationMessage).toHaveBeenCalledTimes(1)
+    expect(commands.executeCommand).toHaveBeenCalledExactlyOnceWith('universalChatProvider.setUtilityModel')
+  })
+})
+
+describe('checkUtilityModels', () => {
+  it('stays quiet while every configured utility model is available', async () => {
+    vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/model-a:utility-low')
+    vscodeMock.settings.set('chat.exploreAgent.defaultModel', 'Model A (universal-chat-provider)')
+
+    await checkUtilityModels(providerWith(model()) as never)
+
+    expect(window.showWarningMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['chat.utilityModel', 'universal-chat-provider/gone:utility-low'],
+    ['chat.utilitySmallModel', 'universal-chat-provider/model-a:utility-xhigh'],
+    ['chat.exploreAgent.defaultModel', 'Gone (universal-chat-provider)'],
+  ])('asks for a new model when %s is unavailable', async (setting, value) => {
+    vscodeMock.settings.set(setting, value)
+    window.showWarningMessage.mockResolvedValueOnce('Choose Model')
+
+    await checkUtilityModels(providerWith(model()) as never)
+
+    expect(window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(value), 'Choose Model')
     expect(commands.executeCommand).toHaveBeenCalledExactlyOnceWith('universalChatProvider.setUtilityModel')
   })
 })

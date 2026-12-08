@@ -335,7 +335,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   }
 }
 
-function withUtilityAliases(models: readonly ProviderModel[]): ProviderModel[] {
+export function withUtilityAliases(models: readonly ProviderModel[]): ProviderModel[] {
   const wanted = configuredUtilityAliases()
   return models.flatMap((model) => {
     const efforts = model.reasoningLevels.filter(effort => wanted.has(utilityModelId(model.id, effort)))

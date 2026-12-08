@@ -1,6 +1,6 @@
 import type { UniversalChatProvider } from '@src/chat/provider'
 import type { ExtensionContext } from 'vscode'
-import { utilityModelId } from '@src/chat/provider'
+import { utilityModelId, withUtilityAliases } from '@src/chat/provider'
 import { commands, ConfigurationTarget, extensions, window, workspace } from 'vscode'
 
 const SHOWN_KEY = 'universalChatProvider.utilityModelNudgeShown'
@@ -40,6 +40,30 @@ export async function maybeSuggestUtilityModel(context: ExtensionContext, provid
   )
   if (choice === choose)
     await commands.executeCommand(SET_COMMAND)
+}
+
+export async function checkUtilityModels(provider: UniversalChatProvider): Promise<void> {
+  const models = await provider.getModels(false)
+  if (models.length === 0)
+    return
+
+  const chat = workspace.getConfiguration('chat')
+  const available = new Set(withUtilityAliases(models)
+    .flatMap(model => [UCP_PREFIX + model.id, `${model.name} (universal-chat-provider)`]))
+  const missing = new Set(['utilityModel', 'utilitySmallModel', 'exploreAgent.defaultModel']
+    .map(key => chat.get<string>(key, '').trim())
+    .filter(value => (value.startsWith(UCP_PREFIX) || value.endsWith(' (universal-chat-provider)')) && !available.has(value)))
+  if (missing.size === 0)
+    return
+
+  const choose = 'Choose Model'
+  if (await window.showWarningMessage(
+    `Copilot's utility model ${[...missing].join(', ')} is no longer available, `
+    + 'so commit messages, chat titles and subagents will fail. Choose another one?',
+    choose,
+  ) === choose) {
+    await commands.executeCommand(SET_COMMAND)
+  }
 }
 
 export async function setUtilityModel(provider: UniversalChatProvider): Promise<void> {
