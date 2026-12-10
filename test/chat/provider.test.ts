@@ -407,6 +407,39 @@ describe('language model provider', () => {
     expect(requestBody()).not.toHaveProperty('tools')
   })
 
+  it('controls hosted search for Antigravity through its own setting', async () => {
+    const provider = createProvider('secret')
+    clientMocks.streamResponse.mockResolvedValue(undefined)
+    const send = async () => provider.provideLanguageModelChatResponse(
+      {
+        ...model(),
+        proxyOwner: 'google-antigravity-cli',
+        supportsWebSearch: false,
+      },
+      [
+        userTextMessage('What changed?'),
+      ],
+      options(),
+      {
+        report: vi.fn(),
+      },
+      new CancellationTokenSource().token,
+    )
+
+    vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
+    await send()
+    expect(requestBody()).toMatchObject({
+      tools: [
+        { type: 'web_search' },
+      ],
+    })
+
+    clientMocks.streamResponse.mockClear()
+    vscodeMock.settings.set('universalChatProvider.antigravity.webSearch', false)
+    await send()
+    expect(requestBody()).not.toHaveProperty('tools')
+  })
+
   it.each([
     ['unsupported model', false, 'model-a'],
     [

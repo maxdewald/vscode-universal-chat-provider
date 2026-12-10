@@ -199,10 +199,13 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       : utilityRequest
         ? model.reasoningEffort
         : requestOptions.modelConfiguration?.reasoningEffort ?? targetModel.reasoningEffort
-    const isClaude = targetModel.proxyOwner.toLowerCase() === 'anthropic'
+    const owner = targetModel.proxyOwner.toLowerCase()
+    const isClaude = owner === 'anthropic'
     const webSearchSetting = isClaude
       ? 'claude.webSearch'
-      : targetModel.supportsWebSearch ? 'codex.webSearch' : undefined
+      : owner === 'google-antigravity-cli'
+        ? 'antigravity.webSearch'
+        : targetModel.supportsWebSearch ? 'codex.webSearch' : undefined
     const webSearch = !utilityRequest
       && compaction === undefined
       && webSearchSetting !== undefined
