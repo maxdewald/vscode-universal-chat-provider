@@ -375,6 +375,11 @@
             "type": "boolean",
             "default": true,
             "description": "Let Claude search the web."
+          },
+          "universalChatProvider.antigravity.webSearch": {
+            "type": "boolean",
+            "default": true,
+            "description": "Let Antigravity search the web. Search turns take longer and use more tokens."
           }
         }
       },

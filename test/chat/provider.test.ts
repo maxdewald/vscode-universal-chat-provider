@@ -375,13 +375,16 @@ describe('language model provider', () => {
     expect(requestBody()).not.toHaveProperty('tools')
   })
 
-  it('controls hosted search for Claude through its own setting', async () => {
+  it.each([
+    ['Claude', 'anthropic', 'claude'],
+    ['Antigravity', 'google-antigravity-cli', 'antigravity'],
+  ] as const)('controls hosted search for %s through its own setting', async (_name, proxyOwner, setting) => {
     const provider = createProvider('secret')
     clientMocks.streamResponse.mockResolvedValue(undefined)
     const send = async () => provider.provideLanguageModelChatResponse(
       {
         ...model(),
-        proxyOwner: 'anthropic',
+        proxyOwner,
       },
       [
         userTextMessage('What changed?'),
@@ -402,7 +405,7 @@ describe('language model provider', () => {
     })
 
     clientMocks.streamResponse.mockClear()
-    vscodeMock.settings.set('universalChatProvider.claude.webSearch', false)
+    vscodeMock.settings.set(`universalChatProvider.${setting}.webSearch`, false)
     await send()
     expect(requestBody()).not.toHaveProperty('tools')
   })

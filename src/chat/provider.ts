@@ -1,5 +1,7 @@
 import type { ProviderModel } from '@src/chat/models/model'
 import type { CompletionDeps } from '@src/chat/requests/completion'
+import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
+import type { StreamCallbacks } from '@src/cliproxy/api/proxy-client'
 import type { ModelListChange, ProxyConnection } from '@src/cliproxy/connection'
 import type { QuotaReport } from '@src/cliproxy/quota/quota'
 import type {
@@ -34,6 +36,10 @@ import {
 const UCP_PREFIX = 'universal-chat-provider/'
 const UTILITY_SUFFIX = ':utility-'
 const UTILITY_SETTINGS = ['utilityModel', 'utilitySmallModel'] as const
+const WEB_SEARCH_SETTINGS = new Map([
+  ['anthropic', 'claude.webSearch'],
+  ['google-antigravity-cli', 'antigravity.webSearch'],
+])
 
 interface HostChatResponseOptions {
   modelConfiguration?: { contextSize?: number, reasoningEffort?: string }
@@ -185,101 +191,36 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     progress: Progress<LanguageModelResponsePart>,
     token: CancellationToken,
   ): Promise<void> {
-    // Host-only fields used by Copilot Chat; not in the public ProvideLanguageModelChatResponseOptions type.
-    const requestOptions = options as HostChatResponseOptions
-    const compaction = detectCompaction(messages)
-    const targetModel = compaction === 'separate'
-      ? this.compactionModel(model, messages)
-      : model
-    this.lastUsedModel = { proxyModelId: targetModel.proxyModelId, proxyOwner: targetModel.proxyOwner, name: targetModel.name }
-    const utilityRequest = model.id.includes(UTILITY_SUFFIX)
-    const chosenEffort = compaction !== undefined
-      // Compaction is prose over a transcript-sized prompt, so the lowest level is what makes it fast.
-      ? targetModel.reasoningLevels[0]
-      : utilityRequest
-        ? model.reasoningEffort
-        : requestOptions.modelConfiguration?.reasoningEffort ?? targetModel.reasoningEffort
-    const isClaude = targetModel.proxyOwner.toLowerCase() === 'anthropic'
-    const webSearchSetting = isClaude
-      ? 'claude.webSearch'
-      : targetModel.supportsWebSearch ? 'codex.webSearch' : undefined
-    const webSearch = !utilityRequest
-      && compaction === undefined
-      && webSearchSetting !== undefined
-      && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(webSearchSetting, true)
     if (isHistoryCutAtMarker(messages))
       throw new Error('VS Code sent this session without its earlier messages, so the model would lose your request. Start a new session.')
-    const request = await buildRequest(targetModel, messages, options, {
-      reasoningEffort: chosenEffort,
+    // Host-only fields used by Copilot Chat; not in the public ProvideLanguageModelChatResponseOptions type.
+    const hostOptions = options as HostChatResponseOptions
+    const compaction = detectCompaction(messages)
+    const utilityRequest = model.id.includes(UTILITY_SUFFIX)
+    const background = utilityRequest || compaction !== undefined
+    const target = compaction === 'separate'
+      ? this.compactionModel(model, messages)
+      : model
+    this.lastUsedModel = { proxyModelId: target.proxyModelId, proxyOwner: target.proxyOwner, name: target.name }
+
+    const request = await buildRequest(target, messages, options, {
+      reasoningEffort: compaction !== undefined
+        // Compaction is prose over a transcript-sized prompt, so the lowest level is what makes it fast.
+        ? target.reasoningLevels[0]
+        : utilityRequest
+          ? model.reasoningEffort
+          : hostOptions.modelConfiguration?.reasoningEffort ?? target.reasoningEffort,
       omitTools: compaction !== undefined,
-      webSearch,
-    })
-    const repairableTools = isClaude
-      ? options.tools?.map(tool => tool.name) ?? []
-      : []
-    const toolName = (name: string): string => {
-      const repaired = repairToolName(name, repairableTools)
-      if (repaired !== name)
-        this.output.appendLine(`[tools] repaired model=${targetModel.proxyModelId} from=${name} to=${repaired}`)
-      else if (repairableTools.length > 0 && !repairableTools.includes(name))
-        this.output.appendLine(`[tools] undeclared model=${targetModel.proxyModelId} name=${name}`)
-      return repaired
-    }
-    const recordUsage = this.cacheMetrics.start({
-      model: targetModel.proxyModelId,
-      promptCacheKey: request.prompt_cache_key,
-      reasoningEffort: request.reasoning?.effort,
-      inputItems: request.input,
+      webSearch: !background && webSearchEnabled(target),
     })
     try {
-      await streamCompletion(
-        this.completionDeps(),
-        request,
-        {
-          onText: (delta) => {
-            progress.report(new LanguageModelTextPart(delta))
-          },
-          onThinking: (delta, id) => {
-            progress.report(new LanguageModelThinkingPart(delta, id))
-          },
-          onReasoning: (items, thinkingId) => {
-            progress.report(new LanguageModelThinkingPart('', thinkingId, reasoningThinkingMetadata(targetModel.proxyModelId, items)))
-          },
-          onResponseReasoning: (items) => {
-            progress.report(reasoningMarkerPart(targetModel.proxyModelId, items))
-          },
-          onToolCall: (callId, name, input) =>
-            progress.report(new LanguageModelToolCallPart(callId, toolName(name), input)),
-          onUsage: (usage) => {
-            recordUsage(usage)
-            const part = createContextUsagePart(usage)
-            if (part !== undefined)
-              progress.report(part)
-          },
-        },
-        token,
-      )
+      await streamCompletion(this.completionDeps(), request, this.streamCallbacks(target, request, options, progress), token)
     }
     catch (error) {
-      const effort = request.reasoning?.effort
-      this.output.appendLine(
-        `[request] failed model=${targetModel.proxyModelId}`
-        + `${effort === undefined
-          ? ''
-          : ` effort=${effort}`}`
-          + ` error=${errorMessage(error)}`,
-      )
-      if (utilityRequest || compaction !== undefined)
-        void vscode.window.showErrorMessage(`Utility model request failed: ${errorMessage(error)}`)
-      // Copilot Chat renders `message: stack` and a LanguageModelError gets a fresh stack after IPC; others keep its code.
-      if (requestOptions.requestInitiator !== 'github.copilot-chat')
-        throw error
-      const plain = new Error(errorMessage(error))
-      plain.stack = ''
-      throw plain
+      throw this.requestFailure(error, target, request, background, hostOptions)
     }
     finally {
-      this.onActivity?.(targetModel, !utilityRequest && compaction === undefined)
+      this.onActivity?.(target, !background)
     }
   }
 
@@ -325,6 +266,60 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       : current
   }
 
+  private streamCallbacks(
+    model: ProviderModel,
+    request: ProxyRequestBody,
+    options: ProvideLanguageModelChatResponseOptions,
+    progress: Progress<LanguageModelResponsePart>,
+  ): StreamCallbacks {
+    const repairableTools = isClaude(model)
+      ? options.tools?.map(tool => tool.name) ?? []
+      : []
+    const toolName = (name: string): string => {
+      const repaired = repairToolName(name, repairableTools)
+      if (repaired !== name)
+        this.output.appendLine(`[tools] repaired model=${model.proxyModelId} from=${name} to=${repaired}`)
+      else if (repairableTools.length > 0 && !repairableTools.includes(name))
+        this.output.appendLine(`[tools] undeclared model=${model.proxyModelId} name=${name}`)
+      return repaired
+    }
+    const recordUsage = this.cacheMetrics.start({
+      model: model.proxyModelId,
+      promptCacheKey: request.prompt_cache_key,
+      reasoningEffort: request.reasoning?.effort,
+      inputItems: request.input,
+    })
+    return {
+      onText: delta => progress.report(new LanguageModelTextPart(delta)),
+      onThinking: (delta, id) => progress.report(new LanguageModelThinkingPart(delta, id)),
+      onReasoning: (items, thinkingId) => progress.report(new LanguageModelThinkingPart('', thinkingId, reasoningThinkingMetadata(model.proxyModelId, items))),
+      onResponseReasoning: items => progress.report(reasoningMarkerPart(model.proxyModelId, items)),
+      onToolCall: (callId, name, input) => progress.report(new LanguageModelToolCallPart(callId, toolName(name), input)),
+      onUsage: (usage) => {
+        recordUsage(usage)
+        const part = createContextUsagePart(usage)
+        if (part !== undefined)
+          progress.report(part)
+      },
+    }
+  }
+
+  private requestFailure(error: unknown, model: ProviderModel, request: ProxyRequestBody, background: boolean, hostOptions: HostChatResponseOptions): unknown {
+    const effort = request.reasoning?.effort
+    const effortLog = effort === undefined
+      ? ''
+      : ` effort=${effort}`
+    this.output.appendLine(`[request] failed model=${model.proxyModelId}${effortLog} error=${errorMessage(error)}`)
+    if (background)
+      void vscode.window.showErrorMessage(`Utility model request failed: ${errorMessage(error)}`)
+    // Copilot Chat renders `message: stack` and a LanguageModelError gets a fresh stack after IPC; others keep its code.
+    if (hostOptions.requestInitiator !== 'github.copilot-chat')
+      return error
+    const plain = new Error(errorMessage(error))
+    plain.stack = ''
+    return plain
+  }
+
   private completionDeps(): CompletionDeps {
     return {
       connection: this.connection,
@@ -333,6 +328,17 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       onSignInRequired: () => this.onSignInRequired?.(),
     }
   }
+}
+
+function isClaude(model: ProviderModel): boolean {
+  return model.proxyOwner.toLowerCase() === 'anthropic'
+}
+
+function webSearchEnabled(model: ProviderModel): boolean {
+  const setting = WEB_SEARCH_SETTINGS.get(model.proxyOwner.toLowerCase())
+    ?? (model.supportsWebSearch ? 'codex.webSearch' : undefined)
+  return setting !== undefined
+    && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(setting, true)
 }
 
 export function withUtilityAliases(models: readonly ProviderModel[]): ProviderModel[] {
