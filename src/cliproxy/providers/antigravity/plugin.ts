@@ -7,8 +7,7 @@ import { normalizeVersion } from '@src/cliproxy/managed/binary'
 import { githubFetch, installReleaseAsset } from '@src/cliproxy/managed/github-release'
 import { asJsonValue } from '@src/shared/json'
 
-// Temporarily use fork until adeebahmad01/cliproxy-antigravity#50 and #54 are released.
-const REPO = 'maxdewald/cliproxy-antigravity'
+const REPO = 'adeebahmad01/cliproxy-antigravity'
 
 const AuthFileSchema = Type.Object({
   type: Type.Optional(Type.String()),
