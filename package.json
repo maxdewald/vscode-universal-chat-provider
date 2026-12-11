@@ -6,7 +6,7 @@
   "version": "1.17.1",
   "packageManager": "pnpm@12.26.0",
   "volta": {
-    "node": "24.23.0",
+    "node": "26.15.0",
     "pnpm": "12.26.0"
   },
   "description": "Claude, Codex, Antigravity & more in GitHub Copilot Chat. No API key, just OAuth.",
@@ -444,7 +444,7 @@
     "@antfu/eslint-config": "^10.0.0",
     "@dword-design/eslint-plugin-import-alias": "^8.1.8",
     "@tsconfig/strictest": "^2.0.8",
-    "@types/node": "^24.13.2",
+    "@types/node": "^26.0.0",
     "@types/semver": "^7.7.1",
     "@types/vscode": "^1.125.0",
     "@vitest/coverage-v8": "^5.0.0",
