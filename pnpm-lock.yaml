@@ -269,7 +269,7 @@ importers:
         version: 7.8.0
       '@types/vscode':
         specifier: ^1.125.0
-        version: 1.146.0
+        version: 1.150.0
       '@vitest/coverage-v8':
         specifier: ^5.0.0
         version: 5.1.2(vitest@5.1.2)
@@ -281,7 +281,7 @@ importers:
         version: 10.16.0
       jest-mock-vscode:
         specifier: ^4.12.0
-        version: 4.14.0(@types/vscode@1.146.0)
+        version: 4.14.0(@types/vscode@1.150.0)
       tsdown:
         specifier: ^0.23.0
         version: 0.23.8(tsrs@0.20.0-ts7.1.0-beta)(typescript@6.0.3)
@@ -1154,8 +1154,8 @@ packages:
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
-  '@types/vscode@1.146.0':
-    resolution: {integrity: sha512-OtU25faeM997QQsW+D07FN9cX06j+EEI4aQaPw/UO3HWlCM39N1W7fG8ewhdZKluut31KffyMsmDzJzgMu6t8Q==}
+  '@types/vscode@1.150.0':
+    resolution: {integrity: sha512-1o/yKUmMS2GUkF7dJbALShRsZT95RmYYhHgv5SVwQOO4k9owlrYprooxuzMd5KqWiUkm4lTZd7URkVu5SbFFOQ==}
 
   '@typescript-eslint/eslint-plugin@8.74.0':
     resolution: {integrity: sha512-z3KXk1+Vm+d82ZRplOoC89ho4Rf1da5ju6sx8//92GnN532U62DGPjECXkkVqtYzIv0zoJlpO39SX2Z9tk6LVw==}
@@ -1658,6 +1658,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -4094,7 +4095,7 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
-  '@types/vscode@1.146.0': {}
+  '@types/vscode@1.150.0': {}
 
   '@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.16.0)(typescript@6.0.3))(eslint@10.16.0)(typescript@6.0.3)':
     dependencies:
@@ -5182,9 +5183,9 @@ snapshots:
       editions: 6.22.0
       textextensions: 6.11.0
 
-  jest-mock-vscode@4.14.0(@types/vscode@1.146.0):
+  jest-mock-vscode@4.14.0(@types/vscode@1.150.0):
     dependencies:
-      '@types/vscode': 1.146.0
+      '@types/vscode': 1.150.0
       vscode-uri: 3.2.0
 
   js-tokens@10.0.0: {}
