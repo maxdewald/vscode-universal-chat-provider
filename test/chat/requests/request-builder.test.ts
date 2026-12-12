@@ -222,30 +222,6 @@ describe('response request conversion', () => {
     ])
   })
 
-  it('replays reasoning once when a round carries both its thinking metadata and its marker', async () => {
-    const items = [
-      {
-        type: 'reasoning',
-        id: 'rs_1',
-        summary: [],
-        encrypted_content: 'blob',
-      },
-    ]
-    const [replayed] = await convertAll([
-      {
-        role: LanguageModelChatMessageRole.Assistant,
-        content: [
-          new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('proxy-model', items)),
-          new LanguageModelToolCallPart('call-1', 'lookup', {}),
-          reasoningMarkerPart('proxy-model', items),
-        ],
-        name: undefined,
-      },
-    ], 'proxy-model')
-
-    expect(replayed).toEqual(items[0])
-  })
-
   it('recognises a history cut down to a leading marker', () => {
     const marker = LanguageModelDataPart.text('proxy-model\\resp_1', 'stateful_marker')
 
@@ -570,6 +546,58 @@ describe('response request conversion', () => {
     ])
     expect(request.tool_choice).toBe('auto')
     expect(request.parallel_tool_calls).toBe(true)
+  })
+
+  it('replays reasoning and searches once, skipping searches when the tool is unavailable', async () => {
+    const reasoning = { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }
+    const search = {
+      id: 'ws_1',
+      type: 'web_search_call',
+      status: 'completed',
+      action: { type: 'search', query: 'HTTP Semantics' },
+      results: [
+        { url: 'https://example.com', encrypted_content: 'opaque' },
+      ],
+    }
+    const items = [reasoning, search]
+    const messages = [
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        name: undefined,
+        content: [
+          new LanguageModelThinkingPart('', search.id, reasoningThinkingMetadata(model.proxyModelId, items)),
+          new LanguageModelToolCallPart('call-1', 'lookup', {}),
+          reasoningMarkerPart(model.proxyModelId, items),
+        ],
+      },
+    ]
+    const options = {
+      toolMode: LanguageModelChatToolMode.Auto,
+      tools: [
+        { name: 'lookup', description: 'Look up a value' },
+      ],
+    }
+    const enabled = { webSearch: true }
+    const call = {
+      type: 'function_call',
+      call_id: 'call-1',
+      name: 'lookup',
+      arguments: '{}',
+    }
+    for (const proxyOwner of ['openai', 'anthropic', 'google']) {
+      const request = await buildRequest({ ...model, proxyOwner }, messages, options, enabled)
+      expect(request.input).toEqual([reasoning, search, call])
+    }
+    const switched = await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled)
+    expect(switched.input).toEqual([call])
+    for (const other of [
+      await buildRequest(model, messages, options, { webSearch: false }),
+      await buildRequest(model, messages, options, { ...enabled, omitTools: true }),
+      await buildRequest(model, messages, { ...options, toolMode: LanguageModelChatToolMode.Required }, enabled),
+      await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, { webSearch: false }),
+    ]) {
+      expect(other.input).toEqual([reasoning, call])
+    }
   })
 
   it('keeps Required mode scoped to caller-provided function tools', async () => {
