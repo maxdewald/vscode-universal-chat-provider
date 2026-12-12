@@ -222,30 +222,6 @@ describe('response request conversion', () => {
     ])
   })
 
-  it('replays reasoning once when a round carries both its thinking metadata and its marker', async () => {
-    const items = [
-      {
-        type: 'reasoning',
-        id: 'rs_1',
-        summary: [],
-        encrypted_content: 'blob',
-      },
-    ]
-    const [replayed] = await convertAll([
-      {
-        role: LanguageModelChatMessageRole.Assistant,
-        content: [
-          new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('proxy-model', items)),
-          new LanguageModelToolCallPart('call-1', 'lookup', {}),
-          reasoningMarkerPart('proxy-model', items),
-        ],
-        name: undefined,
-      },
-    ], 'proxy-model')
-
-    expect(replayed).toEqual(items[0])
-  })
-
   it('recognises a history cut down to a leading marker', () => {
     const marker = LanguageModelDataPart.text('proxy-model\\resp_1', 'stateful_marker')
 
@@ -572,22 +548,23 @@ describe('response request conversion', () => {
     expect(request.parallel_tool_calls).toBe(true)
   })
 
-  it('replays a hosted search once before the local call only when the same Codex model still offers search', async () => {
+  it('replays reasoning and searches once, skipping searches when the tool is unavailable', async () => {
+    const reasoning = { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }
     const search = {
       id: 'ws_1',
       type: 'web_search_call',
       status: 'completed',
       action: { type: 'search', query: 'HTTP Semantics' },
     }
+    const items = [reasoning, search]
     const messages = [
-      userTextMessage('look up the RFC'),
       {
         role: LanguageModelChatMessageRole.Assistant,
         name: undefined,
         content: [
-          new LanguageModelThinkingPart('', search.id, reasoningThinkingMetadata(model.proxyModelId, [search])),
+          new LanguageModelThinkingPart('', search.id, reasoningThinkingMetadata(model.proxyModelId, items)),
           new LanguageModelToolCallPart('call-1', 'lookup', {}),
-          reasoningMarkerPart(model.proxyModelId, [search]),
+          reasoningMarkerPart(model.proxyModelId, items),
         ],
       },
     ]
@@ -598,22 +575,23 @@ describe('response request conversion', () => {
       ],
     }
     const enabled = { webSearch: true }
+    const call = {
+      type: 'function_call',
+      call_id: 'call-1',
+      name: 'lookup',
+      arguments: '{}',
+    }
     const request = await buildRequest(model, messages, options, enabled)
-    expect(request.input.slice(1)).toEqual([
-      search,
-      expect.objectContaining({ type: 'function_call' }),
-    ])
-
+    expect(request.input).toEqual([reasoning, search, call])
+    const switched = await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled)
+    expect(switched.input).toEqual([call])
     for (const other of [
       await buildRequest(model, messages, options, { webSearch: false }),
       await buildRequest(model, messages, options, { ...enabled, omitTools: true }),
       await buildRequest(model, messages, { ...options, toolMode: LanguageModelChatToolMode.Required }, enabled),
-      await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled),
       await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, enabled),
     ]) {
-      expect(other.input.slice(1)).toEqual([
-        expect.objectContaining({ type: 'function_call' }),
-      ])
+      expect(other.input).toEqual([reasoning, call])
     }
   })
 

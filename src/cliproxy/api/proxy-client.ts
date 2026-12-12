@@ -211,16 +211,10 @@ export class CLIProxyClient {
           else if (item?.type === 'web_search_call') {
             endThinking()
             thinkingId = streamKey(payload, item)
-            callbacks.onThinking?.(webSearchStepLabel(item.action), thinkingId)
-            if (callbacks.replayWebSearch && item.status === 'completed'
-              && item.id !== undefined && item.id.trim().length > 0 && asValue(SearchActionSchema, item.action)) {
-              replayItems.push({
-                type: item.type,
-                id: item.id,
-                status: item.status,
-                action: item.action,
-              })
-            }
+            const { type, id, status, action } = item
+            callbacks.onThinking?.(webSearchStepLabel(action), thinkingId)
+            if (callbacks.replayWebSearch && status === 'completed' && id !== undefined && id.trim().length > 0 && asValue(SearchActionSchema, action))
+              replayItems.push({ type, id, status, action })
             endThinking()
           }
           else if (item?.type === 'message') {
