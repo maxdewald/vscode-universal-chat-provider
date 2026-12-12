@@ -1,8 +1,10 @@
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
+import { ContextOverflowError, isContextOverflow } from '@src/cliproxy/api/errors'
 import { asJsonValue, asValue } from '@src/shared/json'
 
 const ErrorObjectSchema = Type.Object({
+  code: Type.Optional(Type.Unknown()),
   message: Type.Optional(Type.String()),
 })
 
@@ -39,6 +41,7 @@ export const StreamResponseSchema = Type.Object({
 
 export const StreamEventSchema = Type.Object({
   type: Type.Optional(Type.String()),
+  code: Type.Optional(Type.Unknown()),
   delta: Type.Optional(Type.String()),
   arguments: Type.Optional(Type.String()),
   item: Type.Optional(Type.Unknown()),
@@ -83,7 +86,7 @@ export function streamKey(payload: StreamEvent, item?: StreamItem, contentIndex?
     : `${key}:${String(contentIndex)}`
 }
 
-export function streamErrorMessage(payload: StreamEvent): string {
+export function streamError(payload: StreamEvent, outputStarted: boolean): Error {
   const nested = asValue(StreamResponseSchema, payload.response)
   const error = typeof payload.error === 'string'
     ? undefined
@@ -95,7 +98,10 @@ export function streamErrorMessage(payload: StreamEvent): string {
     : typeof nested?.error === 'string'
       ? nested.error
       : undefined
-  return error?.message ?? stringError ?? payload.message ?? 'CLIProxyAPI response failed.'
+  const message = error?.message ?? stringError ?? payload.message ?? 'CLIProxyAPI response failed.'
+  return !outputStarted && isContextOverflow(error?.code ?? payload.code, message)
+    ? new ContextOverflowError(message)
+    : new Error(message)
 }
 
 interface PendingToolCall {

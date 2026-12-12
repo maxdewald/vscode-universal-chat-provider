@@ -9,6 +9,12 @@ export class ProxyHttpError extends Error {
   }
 }
 
+export class ContextOverflowError extends Error {}
+
+export function isContextOverflow(code: unknown, message: string): boolean {
+  return code === 'context_length_exceeded' || code === 'context_too_large' || /^prompt is too long\b/i.test(message)
+}
+
 export function isUpstreamSignInRequired(error: unknown): error is ProxyHttpError {
   return error instanceof ProxyHttpError && error.code === 'upstream_authentication_required'
 }

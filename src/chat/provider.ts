@@ -204,8 +204,8 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     const webSearchSetting = isClaude
       ? 'claude.webSearch'
       : targetModel.supportsWebSearch ? 'codex.webSearch' : undefined
-    const webSearch = !utilityRequest
-      && compaction === undefined
+    const foreground = !utilityRequest && compaction === undefined
+    const webSearch = foreground
       && webSearchSetting !== undefined
       && vscode.workspace.getConfiguration('universalChatProvider').get<boolean>(webSearchSetting, true)
     if (isHistoryCutAtMarker(messages))
@@ -259,6 +259,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           },
         },
         token,
+        foreground ? targetModel.proxyOwner : undefined,
       )
     }
     catch (error) {
@@ -280,7 +281,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       throw plain
     }
     finally {
-      this.onActivity?.(targetModel, !utilityRequest && compaction === undefined)
+      this.onActivity?.(targetModel, foreground)
     }
   }
 

@@ -10,7 +10,7 @@ import { canReplayWebSearch } from '@src/chat/requests/request-builder'
 import { citations } from '@src/cliproxy/api/citations'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import {
-  streamErrorMessage,
+  streamError,
   StreamEventSchema,
   StreamItemSchema,
   streamKey,
@@ -51,12 +51,18 @@ const SearchReplaySchema = Type.Object({
   ])),
 })
 
+const CompactResponseSchema = Type.Object({
+  status: Type.Optional(Type.Literal('completed')),
+  output: Type.Array(Type.Record(Type.String(), Type.Unknown())),
+})
+
 const ErrorBodySchema = Type.Object({
+  code: Type.Optional(Type.Unknown()),
   error: Type.Optional(Type.Union([
     Type.String(),
     Type.Object({
       message: Type.Optional(Type.String()),
-      code: Type.Optional(Type.String()),
+      code: Type.Optional(Type.Unknown()),
     }),
   ])),
   message: Type.Optional(Type.String()),
@@ -82,12 +88,15 @@ const toProxyHttpError: BeforeErrorHook = ({ error }) => {
   || (typeof body === 'string'
     ? body.trim()
     : '')
+  const code = typeof objectBody?.error === 'object'
+    ? objectBody.error.code ?? objectBody.code
+    : objectBody?.code
   return new ProxyHttpError(
     message || `CLIProxyAPI request failed with HTTP ${error.response.status}.`,
     error.response.status,
     retryAfterMs(error.response.headers.get('retry-after')),
-    typeof objectBody?.error === 'object'
-      ? objectBody.error.code
+    typeof code === 'string'
+      ? code
       : undefined,
   )
 }
@@ -125,6 +134,18 @@ export class CLIProxyClient {
       this.http.get('/v1/models?client_version=0.156.1', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
     ])
     return { available, metadata }
+  }
+
+  async compact(model: string, input: ProxyRequestItem[], signal: AbortSignal): Promise<ProxyRequestItem[] | undefined> {
+    const response = await this.http.post('/v1/responses/compact', {
+      json: { model, input },
+      signal,
+    }).json()
+    const output = asValue(CompactResponseSchema, response)?.output
+    return output?.some(item => item['type'] === 'compaction'
+      && typeof item['encrypted_content'] === 'string' && item['encrypted_content'].trim() !== '')
+      ? output
+      : undefined
   }
 
   async streamResponse(
@@ -165,6 +186,7 @@ export class CLIProxyClient {
     const events = response.body
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(new EventSourceParserStream())
+    let outputStarted = false
     try {
       for await (const event of events) {
         if (event.data === '[DONE]')
@@ -253,8 +275,12 @@ export class CLIProxyClient {
             : 'CLIProxyAPI returned an incomplete response without a reason.')
         }
         else if (type === 'response.failed' || type === 'error') {
-          throw new Error(streamErrorMessage(payload))
+          throw streamError(payload, outputStarted)
         }
+        else {
+          continue
+        }
+        outputStarted = true
       }
       if (!signal.aborted && tools.hasPending())
         throw new Error('CLIProxyAPI stream ended with an unfinished tool call.')
