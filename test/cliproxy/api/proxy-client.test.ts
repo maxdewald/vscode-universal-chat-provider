@@ -644,7 +644,7 @@ describe('cLIProxyClient', () => {
     expect(handlers.onReasoning.mock.invocationCallOrder[0]).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
   })
 
-  it('reports every encrypted reasoning item of the response once', async () => {
+  it('keeps completed searches between reasoning items in both history channels', async () => {
     const reasoning = (id: string, encrypted_content?: string) => event({
       type: 'response.output_item.done',
       item: {
@@ -654,17 +654,27 @@ describe('cLIProxyClient', () => {
         encrypted_content,
       },
     })
-    const handlers = callbacks()
+    const handlers = {
+      ...callbacks(),
+      replayWebSearch: true,
+    }
+    const search = {
+      type: 'web_search_call',
+      id: 'ws_1',
+      status: 'completed',
+      action: { type: 'search', query: 'x' },
+    }
 
     await stream([
       reasoning('rs_1', 'blob-1'),
+      event({ type: 'response.output_item.done', item: search }),
       event({
         type: 'response.output_item.done',
-        item: {
-          type: 'web_search_call',
-          id: 'ws_1',
-          action: { type: 'search', query: 'x' },
-        },
+        item: { ...search, id: 'ws_2', status: 'failed' },
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: { ...search, id: 'ws_3', action: null },
       }),
       reasoning('rs_2', 'blob-2'),
       reasoning('rs_3'),
@@ -694,6 +704,10 @@ describe('cLIProxyClient', () => {
         'rs_1',
       ],
       [
+        [search],
+        'ws_1',
+      ],
+      [
         [
           item('rs_2', 'blob-2'),
         ],
@@ -702,6 +716,7 @@ describe('cLIProxyClient', () => {
     ])
     expect(handlers.onResponseReasoning).toHaveBeenCalledExactlyOnceWith([
       item('rs_1', 'blob-1'),
+      search,
       item('rs_2', 'blob-2'),
     ])
   })

@@ -365,6 +365,7 @@ describe('language model provider', () => {
       ],
       tool_choice: 'auto',
     })
+    expect(clientMocks.streamResponse.mock.calls[0]?.[1]).toMatchObject({ replayWebSearch: true })
     expect(report).toHaveBeenCalledExactlyOnceWith(new LanguageModelTextPart('Current answer'))
 
     clientMocks.streamResponse.mockClear()
@@ -395,6 +396,7 @@ describe('language model provider', () => {
 
     vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
     await send()
+    expect(clientMocks.streamResponse.mock.calls[0]?.[1]).toMatchObject({ replayWebSearch: false })
     expect(requestBody()).toMatchObject({
       tools: [
         { type: 'web_search' },

@@ -572,6 +572,51 @@ describe('response request conversion', () => {
     expect(request.parallel_tool_calls).toBe(true)
   })
 
+  it('replays a hosted search once before the local call only when the same Codex model still offers search', async () => {
+    const search = {
+      id: 'ws_1',
+      type: 'web_search_call',
+      status: 'completed',
+      action: { type: 'search', query: 'HTTP Semantics' },
+    }
+    const messages = [
+      userTextMessage('look up the RFC'),
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        name: undefined,
+        content: [
+          new LanguageModelThinkingPart('', search.id, reasoningThinkingMetadata(model.proxyModelId, [search])),
+          new LanguageModelToolCallPart('call-1', 'lookup', {}),
+          reasoningMarkerPart(model.proxyModelId, [search]),
+        ],
+      },
+    ]
+    const options = {
+      toolMode: LanguageModelChatToolMode.Auto,
+      tools: [
+        { name: 'lookup', description: 'Look up a value' },
+      ],
+    }
+    const enabled = { webSearch: true }
+    const request = await buildRequest(model, messages, options, enabled)
+    expect(request.input.slice(1)).toEqual([
+      search,
+      expect.objectContaining({ type: 'function_call' }),
+    ])
+
+    for (const other of [
+      await buildRequest(model, messages, options, { webSearch: false }),
+      await buildRequest(model, messages, options, { ...enabled, omitTools: true }),
+      await buildRequest(model, messages, { ...options, toolMode: LanguageModelChatToolMode.Required }, enabled),
+      await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled),
+      await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, enabled),
+    ]) {
+      expect(other.input.slice(1)).toEqual([
+        expect.objectContaining({ type: 'function_call' }),
+      ])
+    }
+  })
+
   it('keeps Required mode scoped to caller-provided function tools', async () => {
     const request = await buildRequest(model, [
       userTextMessage('look up this value'),

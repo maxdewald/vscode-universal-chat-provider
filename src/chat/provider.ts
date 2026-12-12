@@ -19,7 +19,7 @@ import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
 import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { buildRequest, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { buildRequest, canReplayWebSearch, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
 import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
@@ -242,6 +242,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onThinking: (delta, id) => {
             progress.report(new LanguageModelThinkingPart(delta, id))
           },
+          replayWebSearch: canReplayWebSearch(targetModel, request),
           onReasoning: (items, thinkingId) => {
             progress.report(new LanguageModelThinkingPart('', thinkingId, reasoningThinkingMetadata(targetModel.proxyModelId, items)))
           },

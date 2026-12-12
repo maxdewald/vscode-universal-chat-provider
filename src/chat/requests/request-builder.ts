@@ -107,7 +107,14 @@ export async function buildRequest(
     }
   }
 
+  // CLIProxyAPI can re-enable hosted search when it sees a search in history.
+  if (!canReplayWebSearch(model, request))
+    request.input = request.input.filter(item => item['type'] !== 'web_search_call')
   return request
+}
+
+export function canReplayWebSearch(model: ProviderModel, request: ProxyRequestBody): boolean {
+  return model.proxyOwner.toLowerCase() === 'openai' && request.tools?.some(tool => tool.type === 'web_search') === true
 }
 
 function createPromptCacheKey(identity: string | undefined, modelId: string): string | undefined {
@@ -140,7 +147,7 @@ function encodeReasoning(model: string, items: ProxyRequestItem[]): string {
   return Buffer.from(JSON.stringify({ model, items })).toString('base64url')
 }
 
-// Another model's reasoning is dropped: a compaction model may be from a different provider.
+// Replay stays model-specific: compaction may use a different provider.
 function decodeReasoning(payload: string, model: string | undefined): ProxyRequestItem[] {
   const replay = asJsonValue(ReasoningReplaySchema, Buffer.from(payload, 'base64url').toString())
   return replay !== undefined && replay.model === model
@@ -188,15 +195,15 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
     : messageRole === 3
       ? 'system'
       : 'user'
-  const reasoning: ProxyRequestItem[] = []
+  const replay: ProxyRequestItem[] = []
   const content: ProxyRequestItem[] = []
   const items: ProxyRequestItem[] = []
 
   for (const part of message.content) {
     // The marker and the thinking part carry the same items, and a round may still hold both.
     for (const item of replayedReasoning(part, modelId)) {
-      if (!reasoning.some(seen => seen['id'] === item['id']))
-        reasoning.push(item)
+      if (!replay.some(seen => seen['id'] === item['id']))
+        replay.push(item)
     }
     if (isStatefulMarker(part))
       continue
@@ -235,7 +242,7 @@ export async function convertMessage(message: LanguageModelChatRequestMessage, m
   if (content.length)
     items.unshift({ role, content })
   return [
-    ...reasoning,
+    ...replay,
     ...items,
   ]
 }

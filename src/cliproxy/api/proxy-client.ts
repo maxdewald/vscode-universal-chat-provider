@@ -34,11 +34,15 @@ export interface StreamCallbacks {
   onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
-  // New encrypted reasoning items, reported as their thinking block ends: before the text or tool call that follows.
+  replayWebSearch?: boolean
+  // Agent Host keeps per-block metadata; Copilot Chat keeps the full response marker.
   onReasoning?: (items: ProxyRequestItem[], thinkingId: string) => void
-  // Every encrypted reasoning item of the response, reported once before it ends.
   onResponseReasoning?: (items: ProxyRequestItem[]) => void
 }
+
+const SearchActionSchema = Type.Object({
+  type: Type.String({ minLength: 1 }),
+})
 
 const ErrorBodySchema = Type.Object({
   error: Type.Optional(Type.Union([
@@ -130,11 +134,11 @@ export class CLIProxyClient {
 
     let thinkingId: string | undefined
     let lastThinkingKey: string | undefined
-    const reasoningItems: ProxyRequestItem[] = []
-    let reportedReasoningCount = 0
+    const replayItems: ProxyRequestItem[] = []
+    let reportedCount = 0
     const endThinking = (): void => {
-      const unreported = reasoningItems.slice(reportedReasoningCount)
-      reportedReasoningCount = reasoningItems.length
+      const unreported = replayItems.slice(reportedCount)
+      reportedCount = replayItems.length
       if (unreported.length > 0)
         callbacks.onReasoning?.(unreported, thinkingId ?? String(unreported.at(-1)?.['id']))
       else if (thinkingId !== undefined)
@@ -197,7 +201,7 @@ export class CLIProxyClient {
             tools.end(streamKey(payload, item), item)
           }
           else if (item?.type === 'reasoning' && typeof item.encrypted_content === 'string' && item.encrypted_content.length > 0) {
-            reasoningItems.push({
+            replayItems.push({
               type: 'reasoning',
               id: item.id,
               summary: item.summary ?? [],
@@ -208,6 +212,15 @@ export class CLIProxyClient {
             endThinking()
             thinkingId = streamKey(payload, item)
             callbacks.onThinking?.(webSearchStepLabel(item.action), thinkingId)
+            if (callbacks.replayWebSearch && item.status === 'completed'
+              && item.id !== undefined && item.id.trim().length > 0 && asValue(SearchActionSchema, item.action)) {
+              replayItems.push({
+                type: item.type,
+                id: item.id,
+                status: item.status,
+                action: item.action,
+              })
+            }
             endThinking()
           }
           else if (item?.type === 'message') {
@@ -243,8 +256,8 @@ export class CLIProxyClient {
     finally {
       endThinking()
       text.flush()
-      if (reasoningItems.length > 0)
-        callbacks.onResponseReasoning?.(reasoningItems)
+      if (replayItems.length > 0)
+        callbacks.onResponseReasoning?.(replayItems)
     }
   }
 }
