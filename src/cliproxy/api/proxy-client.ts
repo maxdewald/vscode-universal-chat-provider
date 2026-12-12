@@ -52,21 +52,10 @@ const SearchReplaySchema = Type.Object({
 })
 
 const CompactResponseSchema = Type.Object({
-  status: Type.Optional(Type.Literal('completed')),
   output: Type.Array(Type.Record(Type.String(), Type.Unknown())),
 })
 
-const ErrorBodySchema = Type.Object({
-  code: Type.Optional(Type.Unknown()),
-  error: Type.Optional(Type.Union([
-    Type.String(),
-    Type.Object({
-      message: Type.Optional(Type.String()),
-      code: Type.Optional(Type.Unknown()),
-    }),
-  ])),
-  message: Type.Optional(Type.String()),
-})
+const ErrorBodySchema = Type.Pick(StreamEventSchema, ['error', 'message'])
 
 const ModelsListSchema = Type.Object({
   data: Type.Optional(Type.Array(ProxyModelListEntrySchema)),
@@ -88,15 +77,12 @@ const toProxyHttpError: BeforeErrorHook = ({ error }) => {
   || (typeof body === 'string'
     ? body.trim()
     : '')
-  const code = typeof objectBody?.error === 'object'
-    ? objectBody.error.code ?? objectBody.code
-    : objectBody?.code
   return new ProxyHttpError(
     message || `CLIProxyAPI request failed with HTTP ${error.response.status}.`,
     error.response.status,
     retryAfterMs(error.response.headers.get('retry-after')),
-    typeof code === 'string'
-      ? code
+    typeof objectBody?.error === 'object' && typeof objectBody.error.code === 'string'
+      ? objectBody.error.code
       : undefined,
   )
 }

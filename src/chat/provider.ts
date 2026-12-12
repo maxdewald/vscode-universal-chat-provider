@@ -271,7 +271,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           : ` effort=${effort}`}`
           + ` error=${errorMessage(error)}`,
       )
-      if (utilityRequest || compaction !== undefined)
+      if (!foreground)
         void vscode.window.showErrorMessage(`Utility model request failed: ${errorMessage(error)}`)
       // Copilot Chat renders `message: stack` and a LanguageModelError gets a fresh stack after IPC; others keep its code.
       if (requestOptions.requestInitiator !== 'github.copilot-chat')

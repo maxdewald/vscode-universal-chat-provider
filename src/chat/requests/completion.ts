@@ -44,7 +44,7 @@ export async function streamCompletion(
       await client.streamResponse(body, callbacks, signal)
     }
     catch (error) {
-      if (signal.aborted || !canCompact(foregroundOwner, error))
+      if (!canCompact(foregroundOwner, error))
         throw error
       const input = await compactHistory(client, body, signal)
       if (!input || signal.aborted)
@@ -70,7 +70,7 @@ function canCompact(owner: string | undefined, error: unknown): boolean {
   if (owner === undefined || !COMPACT_OWNERS.has(owner.toLowerCase()))
     return false
   return error instanceof ContextOverflowError
-    || (error instanceof ProxyHttpError && [400, 413, 422].includes(error.status) && isContextOverflow(error.code, error.message))
+    || (error instanceof ProxyHttpError && isContextOverflow(error.code, error.message))
 }
 
 async function compactHistory(client: CLIProxyClient, { model, input }: ProxyRequestBody, signal: AbortSignal): Promise<ProxyRequestBody['input'] | undefined> {
@@ -80,19 +80,13 @@ async function compactHistory(client: CLIProxyClient, { model, input }: ProxyReq
   if (end <= start)
     return undefined
   const history = input.slice(start, end)
-  if (!history.some(item => item['role'] === 'assistant' || item['type'] === 'function_call'))
-    return undefined
   const turn = input.slice(end)
   const calls = new Set(history.filter(item => item['type'] === 'function_call').map(item => item['call_id']))
   if (turn.some(item => item['type'] === 'function_call_output' && calls.has(item['call_id'])))
     return undefined
 
   const compacted = await client.compact(model, history, signal).catch(() => undefined)
-  return compacted && [
-    ...input.slice(0, start),
-    ...compacted,
-    ...turn,
-  ]
+  return compacted && input.slice(0, start).concat(compacted, turn)
 }
 
 function mapProviderError(error: unknown): Error {

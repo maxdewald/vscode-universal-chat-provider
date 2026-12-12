@@ -41,7 +41,6 @@ export const StreamResponseSchema = Type.Object({
 
 export const StreamEventSchema = Type.Object({
   type: Type.Optional(Type.String()),
-  code: Type.Optional(Type.Unknown()),
   delta: Type.Optional(Type.String()),
   arguments: Type.Optional(Type.String()),
   item: Type.Optional(Type.Unknown()),
@@ -99,7 +98,7 @@ export function streamError(payload: StreamEvent, outputStarted: boolean): Error
       ? nested.error
       : undefined
   const message = error?.message ?? stringError ?? payload.message ?? 'CLIProxyAPI response failed.'
-  return !outputStarted && isContextOverflow(error?.code ?? payload.code, message)
+  return !outputStarted && isContextOverflow(error?.code, message)
     ? new ContextOverflowError(message)
     : new Error(message)
 }

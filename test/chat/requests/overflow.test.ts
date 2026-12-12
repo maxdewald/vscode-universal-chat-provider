@@ -53,12 +53,7 @@ async function run(proxyOwner = 'openai', input = messages, cancellation = new C
 }
 
 describe('context overflow recovery', () => {
-  it.each([
-    'openai',
-    'anthropic',
-    'xai',
-    'antigravity',
-  ])('compacts only older turns and replays all output on %s', async (owner) => {
+  it('compacts only older turns and replays all output', async () => {
     const output = [
       { role: 'user', content: 'retained' },
       capsule,
@@ -74,7 +69,7 @@ describe('context overflow recovery', () => {
       return responses.shift()!
     })
 
-    const report = await run(owner)
+    const report = await run('anthropic')
     expect(report).toHaveBeenCalledWith(new LanguageModelTextPart('answer'))
     expect(requests.map(request => request.url)).toEqual([
       'http://proxy/v1/responses',

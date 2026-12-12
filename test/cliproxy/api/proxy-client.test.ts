@@ -101,7 +101,7 @@ describe('cLIProxyClient', () => {
     await expect(new CLIProxyClient('http://proxy', 'key')
       .streamResponse(emptyBody, callbacks(), new AbortController().signal))
       .rejects
-      .toEqual(new ProxyHttpError('actual proxy reason', 400, undefined, 'invalid_request_error'))
+      .toEqual(new ProxyHttpError('actual proxy reason', 400))
   })
 
   it('ignores an empty top-level JSON HTTP error message', async () => {
