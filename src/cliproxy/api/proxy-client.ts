@@ -188,6 +188,9 @@ export class CLIProxyClient {
         else if (type === 'response.function_call_arguments.delta') {
           tools.push(streamKey(payload), payload.delta ?? '')
         }
+        else if (type === 'response.function_call_arguments.done' && payload.arguments !== undefined && payload.arguments.length > 0) {
+          tools.setArguments(streamKey(payload), payload.arguments)
+        }
         else if (type === 'response.output_item.done') {
           const item = asValue(StreamItemSchema, payload.item)
           if (item?.type === 'function_call') {
@@ -234,6 +237,8 @@ export class CLIProxyClient {
           throw new Error(streamErrorMessage(payload))
         }
       }
+      if (!signal.aborted && tools.hasPending())
+        throw new Error('CLIProxyAPI stream ended with an unfinished tool call.')
     }
     finally {
       endThinking()
