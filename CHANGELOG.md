@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.17.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.1...v1.17.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **antigravity:** use the upstream plugin repository ([c3ee8be](https://github.com/maxdewald/vscode-universal-chat-provider/commit/c3ee8be58609490819d402bd4347fac412fa093a))
+* **chat:** replay hosted web searches after local tool calls ([#319](https://github.com/maxdewald/vscode-universal-chat-provider/issues/319)) ([779161f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/779161f190295b225fed5c1f00726ad025eb12b4))
+* **cliproxy:** reject malformed and interrupted streamed tool calls ([#317](https://github.com/maxdewald/vscode-universal-chat-provider/issues/317)) ([0b70769](https://github.com/maxdewald/vscode-universal-chat-provider/commit/0b707695c357563e8afc2eeaa3ed6788deec314a))
+
+
+### Performance Improvements
+
+* **chat:** skip redundant work in response streaming and cache diagnostics ([#316](https://github.com/maxdewald/vscode-universal-chat-provider/issues/316)) ([1133649](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1133649b375fa5ec8d99c6e7f420bf8146377ada))
+
+
+### Refactoring
+
+* **chat:** split the request builder by responsibility ([#320](https://github.com/maxdewald/vscode-universal-chat-provider/issues/320)) ([3acb06c](https://github.com/maxdewald/vscode-universal-chat-provider/commit/3acb06c0c127c301686453377b77273d4fb51650))
+
 ## [1.17.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.0...v1.17.1) (2026-12-08)
 
 
