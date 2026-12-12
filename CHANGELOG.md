@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.17.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.2...v1.17.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **cliproxy:** request the latest Codex model metadata ([aac0ffb](https://github.com/maxdewald/vscode-universal-chat-provider/commit/aac0ffb281184b0333c5d0f7546bc0d295f60ce9))
+
+
+### Performance Improvements
+
+* **chat:** keep the prompt cache when Copilot discovers tools ([#321](https://github.com/maxdewald/vscode-universal-chat-provider/issues/321)) ([ed1fbce](https://github.com/maxdewald/vscode-universal-chat-provider/commit/ed1fbce30353ec7785326a54d51639ea8ab3b959))
+
 ## [1.17.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.1...v1.17.2) (2026-12-12)
 
 
