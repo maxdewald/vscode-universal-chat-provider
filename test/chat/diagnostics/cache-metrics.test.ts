@@ -2,7 +2,7 @@ import type { OutputChannel } from 'vscode'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CacheMetricsTracker, createContextUsagePart, formatUsageLine, normalizeUsage } from '@src/chat/diagnostics/cache-metrics'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LanguageModelDataPart } from 'vscode'
 import { decodeJsonDataPart } from '../../support/chat'
 import { useTempDirectories } from '../../support/temp'
@@ -488,6 +488,9 @@ describe('cacheMetricsTracker', () => {
       prompt_tokens_details: { cached_tokens: 0 },
     }
     const parent = { role: 'system', content: 'parent' }
+    const parentResult = {
+      toJSON: vi.fn(() => 'large tool result'),
+    }
     const subagent = { role: 'system', content: 'subagent' }
 
     record(metrics, usage, {
@@ -503,10 +506,7 @@ describe('cacheMetricsTracker', () => {
     record(metrics, usage, {
       model: 'm',
       promptCacheKey: 'a',
-      inputItems: [
-        parent,
-        { role: 'user', content: 'p' },
-      ],
+      inputItems: [parent, parentResult],
     })
     record(metrics, usage, {
       model: 'm',
@@ -522,6 +522,7 @@ describe('cacheMetricsTracker', () => {
     expect(logged[1]!.crossTurn).toMatchObject({ stablePrefixLen: 0 })
     expect(logged[2]!.crossTurn).toMatchObject({ stablePrefixLen: 1, totalItems: 2, diverged: [] })
     expect(logged[3]!.crossTurn).toMatchObject({ stablePrefixLen: 1, totalItems: 2, diverged: [] })
+    expect(parentResult.toJSON).not.toHaveBeenCalled()
   })
 
   it('keeps every thread when one continues at the per-key thread cap', async () => {
