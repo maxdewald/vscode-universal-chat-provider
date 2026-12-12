@@ -1,6 +1,6 @@
 import type { Static } from '@sinclair/typebox'
 import { Type } from '@sinclair/typebox'
-import { asValue } from '@src/shared/json'
+import { asJsonValue, asValue } from '@src/shared/json'
 
 const ErrorObjectSchema = Type.Object({
   message: Type.Optional(Type.String()),
@@ -40,6 +40,7 @@ export const StreamResponseSchema = Type.Object({
 export const StreamEventSchema = Type.Object({
   type: Type.Optional(Type.String()),
   delta: Type.Optional(Type.String()),
+  arguments: Type.Optional(Type.String()),
   item: Type.Optional(Type.Unknown()),
   item_id: Type.Optional(Type.String()),
   output_index: Type.Optional(Type.Unknown()),
@@ -106,8 +107,10 @@ interface PendingToolCall {
 export function toolCallAssembler(emit: (callId: string, name: string, input: object) => void): {
   add: (key: string, item: StreamItem) => void
   push: (key: string, delta: string) => void
+  setArguments: (key: string, value: string) => void
   end: (key: string, item: StreamItem) => void
   flush: () => void
+  hasPending: () => boolean
 } {
   const pending = new Map<string, PendingToolCall>()
   const emitted = new Set<string>()
@@ -119,8 +122,11 @@ export function toolCallAssembler(emit: (callId: string, name: string, input: ob
   const complete = (call: PendingToolCall): void => {
     if (emitted.has(call.callId))
       return
+    const input = asJsonValue(PlainObjectSchema, call.arguments.trim() || '{}')
+    if (input === undefined)
+      throw new Error(`Invalid tool arguments for ${call.name}: expected a JSON object.`)
     emitted.add(call.callId)
-    emit(call.callId, call.name, parseToolInput(call.arguments))
+    emit(call.callId, call.name, input)
   }
   return {
     add(key, item) {
@@ -131,31 +137,25 @@ export function toolCallAssembler(emit: (callId: string, name: string, input: ob
       if (current)
         current.arguments += delta
     },
+    setArguments(key, value) {
+      const current = pending.get(key)
+      if (current)
+        current.arguments = value
+    },
     end(key, item) {
       const current = pending.get(key) ?? create(key, item)
       pending.delete(key)
       if (item.status === 'incomplete')
         return
-      current.arguments = item.arguments ?? current.arguments
+      current.arguments = (item.arguments ?? '').trim() || current.arguments
       complete(current)
     },
+    hasPending: () => pending.size > 0,
     flush() {
       for (const call of pending.values())
         complete(call)
       pending.clear()
     },
-  }
-}
-
-function parseToolInput(raw: string): object {
-  if (!raw.trim())
-    return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return asValue(PlainObjectSchema, parsed) ?? { value: parsed }
-  }
-  catch {
-    return { raw }
   }
 }
 

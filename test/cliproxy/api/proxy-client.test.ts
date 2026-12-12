@@ -745,39 +745,68 @@ describe('cLIProxyClient', () => {
     })
   })
 
-  it('emits completed pending calls and preserves invalid or scalar arguments', async () => {
+  it.each([
+    ['response.output_item.added', '{"q":"private'],
+    ['response.output_item.done', '{bad'],
+    ['response.output_item.done', '42'],
+    ['response.output_item.done', '[]'],
+  ])('rejects invalid tool arguments on %s without forwarding them', async (type, raw) => {
+    const handlers = callbacks()
+    const body = event({
+      type,
+      item: { type: 'function_call', name: 'lookup', arguments: raw },
+    })
+    + event({ type: 'response.completed' })
+
+    await expect(stream(body, handlers)).rejects.toThrow(/^Invalid tool arguments for lookup: expected a JSON object\.$/)
+    expect(handlers.onToolCall).not.toHaveBeenCalled()
+  })
+
+  it('uses the final argument snapshot rather than a partial delta when flushing a pending call', async () => {
+    const handlers = callbacks()
     const body = [
       event({
         type: 'response.output_item.added',
-        output_index: 0,
-        item: {
-          type: 'function_call',
-          call_id: 'raw',
-          name: 'raw_tool',
-          arguments: '{bad',
-        },
+        item_id: 'id',
+        item: { type: 'function_call', name: 'lookup', call_id: 'call' },
       }),
-      event({
-        type: 'response.output_item.done',
-        output_index: 1,
-        item: {
-          type: 'function_call',
-          call_id: 'scalar',
-          name: 'scalar_tool',
-          arguments: '42',
-        },
-      }),
-      event({ type: 'response.completed', response: {} }),
+      event({ type: 'response.function_call_arguments.delta', item_id: 'id', delta: '{"q":' }),
+      event({ type: 'response.function_call_arguments.done', item_id: 'id', arguments: '{"q":"x"}' }),
+      event({ type: 'response.completed' }),
     ].join('')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
-    const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')
+
+    await stream(body, handlers)
+    expect(handlers.onToolCall).toHaveBeenCalledExactlyOnceWith('call', 'lookup', { q: 'x' })
+  })
+
+  it('keeps calls without arguments when the response completes', async () => {
     const handlers = callbacks()
+    const body = [
+      event({
+        type: 'response.output_item.added',
+        item: {
+          type: 'function_call',
+          name: 'inspect',
+          call_id: 'call',
+          arguments: '',
+        },
+      }),
+      event({ type: 'response.completed' }),
+    ].join('')
 
-    await new CLIProxyClient('http://proxy', 'key')
-      .streamResponse(emptyBody, handlers, new AbortController().signal)
+    await stream(body, handlers)
+    expect(handlers.onToolCall).toHaveBeenCalledExactlyOnceWith('call', 'inspect', {})
+  })
 
-    expect(handlers.onToolCall).toHaveBeenCalledWith('scalar', 'scalar_tool', { value: 42 })
-    expect(handlers.onToolCall).toHaveBeenCalledWith('raw', 'raw_tool', { raw: '{bad' })
+  it.each(['', 'data: [DONE]\n\n'])('rejects a stream cut off during a tool call', async (ending) => {
+    const handlers = callbacks()
+    const body = event({
+      type: 'response.output_item.added',
+      item: { type: 'function_call', name: 'lookup', arguments: '{' },
+    }) + ending
+
+    await expect(stream(body, handlers)).rejects.toThrow('unfinished tool call')
+    expect(handlers.onToolCall).not.toHaveBeenCalled()
   })
 
   it('preserves partial output and usage when the maximum output token limit is reached', async () => {
