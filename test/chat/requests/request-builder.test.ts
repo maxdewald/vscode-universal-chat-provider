@@ -830,14 +830,15 @@ describe('tools discovered mid-conversation', () => {
     tool('lookup'),
     tool('tool_search'),
   ]
+  const withSearch = [
+    ...base,
+    tool('semantic_search'),
+  ]
 
   it('adds them after the result that loaded them and keeps them there', async () => {
     const layouts = new ToolLayouts()
     await send(layouts, conversation(), base)
-    const discovered = await send(layouts, conversation('call-1'), [
-      ...base,
-      tool('semantic_search'),
-    ])
+    const discovered = await send(layouts, conversation('call-1'), withSearch)
     const subagent = await send(layouts, [
       userTextMessage('subtask'),
     ], base)
@@ -861,6 +862,30 @@ describe('tools discovered mid-conversation', () => {
     expect(inputShape(later).slice(discovered.input.length)).toEqual(['function_call', 'function_call_output', 'additional_tools:usages'])
   })
 
+  it('adds them after the newest of two identical messages', async () => {
+    const layouts = new ToolLayouts()
+    const history = [
+      userTextMessage('continue'),
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        content: [
+          new LanguageModelTextPart('done'),
+        ],
+        name: undefined,
+      },
+      userTextMessage('continue'),
+    ]
+    await send(layouts, history.slice(0, 1), base)
+    const discovered = await send(layouts, history, withSearch)
+
+    expect(inputShape(discovered)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'additional_tools:semantic_search',
+    ])
+  })
+
   it('sends the full tool list when the earlier tools changed or the route may drop added tools', async () => {
     const variants = [
       {
@@ -877,17 +902,11 @@ describe('tools discovered mid-conversation', () => {
         ],
       },
       {
-        tools: [
-          ...base,
-          tool('semantic_search'),
-        ],
+        tools: withSearch,
         options: { proxyOwner: 'google' },
       },
       {
-        tools: [
-          ...base,
-          tool('semantic_search'),
-        ],
+        tools: withSearch,
         options: { toolMode: LanguageModelChatToolMode.Required },
       },
     ]

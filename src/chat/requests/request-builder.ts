@@ -1,5 +1,5 @@
 import type { ProviderModel } from '@src/chat/models/model'
-import type { FunctionTool, ToolLayouts } from '@src/chat/requests/tool-layout'
+import type { ToolLayouts } from '@src/chat/requests/tool-layout'
 import type {
   LanguageModelChatRequestMessage,
   ProvideLanguageModelChatResponseOptions,
@@ -8,7 +8,7 @@ import { convertMessages } from '@src/chat/requests/message-converter'
 import { promptCacheKey } from '@src/chat/requests/prompt-cache'
 import { LanguageModelChatToolMode } from 'vscode'
 
-type ProxyTool = FunctionTool | { type: 'web_search' }
+type ProxyTool = { type: 'function', name: string, description: string, parameters: object, strict: boolean } | { type: 'web_search' }
 
 // CLIProxyAPI is only known to keep `additional_tools` callable on these routes.
 const ADDITIONAL_TOOLS_OWNERS = new Set(['openai', 'anthropic'])
@@ -68,20 +68,8 @@ export async function buildRequest(
   if (!canReplayWebSearch(request))
     request.input = request.input.filter(item => item['type'] !== 'web_search_call')
   if (settings.toolLayouts !== undefined && cacheKey !== undefined && ADDITIONAL_TOOLS_OWNERS.has(model.proxyOwner.toLowerCase()))
-    arrangeTools(request, settings.toolLayouts, cacheKey)
+    settings.toolLayouts.arrange(request, cacheKey)
   return request
-}
-
-function arrangeTools(request: ProxyRequestBody, layouts: ToolLayouts, cacheKey: string): void {
-  const functions = request.tools?.filter(tool => tool.type === 'function') ?? []
-  if (functions.length === 0 || request.tool_choice === 'required')
-    return
-  const arranged = layouts.arrange(cacheKey, functions, request.input)
-  request.tools = [
-    ...arranged.tools,
-    ...request.tools!.filter(tool => tool.type !== 'function'),
-  ]
-  request.input = arranged.input
 }
 
 function applyTools(

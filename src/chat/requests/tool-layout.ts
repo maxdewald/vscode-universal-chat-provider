@@ -1,23 +1,13 @@
-import type { ProxyRequestItem } from '@src/chat/requests/request-builder'
+import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/request-builder'
 import { hash } from 'node:crypto'
 import { memoize } from 'moderndash'
 
-export interface FunctionTool {
-  type: 'function'
-  name: string
-  description: string
-  parameters: object
-  strict: boolean
-}
-
-interface ToolAddition {
-  after: string
-  tools: FunctionTool[]
-}
+type FunctionTool = Extract<NonNullable<ProxyRequestBody['tools']>[number], { type: 'function' }>
 
 interface ToolLayout {
   base: FunctionTool[]
-  additions: ToolAddition[]
+  known: Set<string>
+  additions: { index: number, after: string, tools: FunctionTool[] }[]
 }
 
 const MAX_TRACKED_CACHE_KEYS = 200
@@ -29,71 +19,48 @@ export class ToolLayouts {
   // Subagents share their parent's cache key, so a key keeps one layout per thread.
   private readonly layoutsFor = memoize((_cacheKey: string): ToolLayout[] => [], { maxSize: MAX_TRACKED_CACHE_KEYS })
 
-  arrange(
-    cacheKey: string,
-    tools: FunctionTool[],
-    input: ProxyRequestItem[],
-  ): { tools: FunctionTool[], input: ProxyRequestItem[] } {
-    if (input.length === 0)
-      return { tools, input }
+  arrange(request: ProxyRequestBody, cacheKey: string): void {
+    const tools = request.tools?.filter(tool => tool.type === 'function') ?? []
+    const { input } = request
+    if (tools.length === 0 || input.length === 0 || request.tool_choice === 'required')
+      return
     const layouts = this.layoutsFor(cacheKey)
-    const current = new Map(tools.map(tool => [
-      tool.name,
-      JSON.stringify(tool),
-    ]))
-    let inputPrints: string[] | undefined
-    const printsOf = (): string[] => inputPrints ??= input.map(fingerprint)
+    const current = tools.map(tool => JSON.stringify(tool))
+    const currentSet = new Set(current)
     const layout = layouts.reduce<ToolLayout | undefined>((best, candidate) =>
-      fits(candidate, current, printsOf) && candidate.additions.length >= (best?.additions.length ?? 0)
+      [...candidate.known].every(tool => currentSet.has(tool))
+      && candidate.additions.every(({ index, after }) => index < input.length && fingerprint(input[index]!) === after)
+      && candidate.additions.length >= (best?.additions.length ?? 0)
         ? candidate
-        : best, undefined)
+        : best, undefined) ?? { base: tools, known: currentSet, additions: [] }
 
-    if (layout === undefined) {
-      layouts.push({ base: tools, additions: [] })
-      if (layouts.length > MAX_LAYOUTS_PER_KEY)
-        layouts.shift()
-      return { tools, input }
-    }
-
-    const known = new Set(knownTools(layout).map(tool => tool.name))
-    const added = tools.filter(tool => !known.has(tool.name))
+    const added = tools.filter((_, index) => !layout.known.has(current[index]!))
     if (added.length > 0) {
       layout.additions.push({
-        after: printsOf().at(-1)!,
+        index: input.length - 1,
+        after: fingerprint(input.at(-1)!),
         tools: added,
       })
     }
-    layouts.splice(layouts.indexOf(layout), 1)
+    layout.known = currentSet
+    const position = layouts.indexOf(layout)
+    if (position >= 0)
+      layouts.splice(position, 1)
     layouts.push(layout)
-    return {
-      tools: layout.base,
-      input: layout.additions.length === 0
-        ? input
-        : withAdditions(input, printsOf(), layout.additions),
-    }
+    if (layouts.length > MAX_LAYOUTS_PER_KEY)
+      layouts.shift()
+
+    request.tools = [
+      ...layout.base,
+      ...request.tools!.filter(tool => tool.type !== 'function'),
+    ]
+    request.input = input.flatMap((item, index) => [
+      item,
+      ...layout.additions
+        .filter(addition => addition.index === index)
+        .map(addition => ({ type: 'additional_tools', role: 'developer', tools: addition.tools })),
+    ])
   }
-}
-
-function fits(layout: ToolLayout, current: Map<string, string>, printsOf: () => string[]): boolean {
-  return knownTools(layout).every(tool => current.get(tool.name) === JSON.stringify(tool))
-    && layout.additions.every(addition => printsOf().includes(addition.after))
-}
-
-function knownTools(layout: ToolLayout): FunctionTool[] {
-  return [
-    ...layout.base,
-    ...layout.additions.flatMap(addition => addition.tools),
-  ]
-}
-
-function withAdditions(input: ProxyRequestItem[], prints: string[], additions: ToolAddition[]): ProxyRequestItem[] {
-  const positions = additions.map(addition => prints.indexOf(addition.after))
-  return input.flatMap((item, index) => [
-    item,
-    ...additions
-      .filter((_, addition) => positions[addition] === index)
-      .map(addition => ({ type: 'additional_tools', role: 'developer', tools: addition.tools })),
-  ])
 }
 
 function fingerprint(item: ProxyRequestItem): string {
