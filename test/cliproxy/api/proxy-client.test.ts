@@ -430,6 +430,7 @@ describe('cLIProxyClient', () => {
 
     await stream(body, handlers)
 
+    expect(handlers.onResponseReasoning).not.toHaveBeenCalled()
     expect(handlers.onText).toHaveBeenCalledExactlyOnceWith('Version 2 shipped.')
     expect(handlers.onThinking.mock.calls).toEqual([
       ['Search: current release', 'ws_1'],
@@ -645,6 +646,7 @@ describe('cLIProxyClient', () => {
   })
 
   it.each([
+    { results: undefined },
     {
       results: [
         { title: 'Reference', url: 'https://example.com', encrypted_content: 'opaque' },
@@ -654,24 +656,7 @@ describe('cLIProxyClient', () => {
     {
       results: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
     },
-  ])('preserves hosted search results in both history channels: $results', async ({ results }) => {
-    const handlers = {
-      ...callbacks(),
-      replayWebSearch: true,
-    }
-    const item = {
-      type: 'web_search_call',
-      id: 'ws_srvtoolu_1',
-      status: 'completed',
-      action: { type: 'search', query: 'reference' },
-      results,
-    }
-    await stream(event({ type: 'response.output_item.done', item }), handlers)
-    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([item], item.id)
-    expect(handlers.onResponseReasoning).toHaveBeenCalledExactlyOnceWith([item])
-  })
-
-  it('keeps completed searches between reasoning items in both history channels', async () => {
+  ])('keeps completed searches between reasoning items in both history channels: $results', async ({ results }) => {
     const reasoning = (id: string, encrypted_content?: string) => event({
       type: 'response.output_item.done',
       item: {
@@ -681,15 +666,13 @@ describe('cLIProxyClient', () => {
         encrypted_content,
       },
     })
-    const handlers = {
-      ...callbacks(),
-      replayWebSearch: true,
-    }
+    const handlers = callbacks()
     const search = {
       type: 'web_search_call',
       id: 'ws_1',
       status: 'completed',
       action: { type: 'search', query: 'x' },
+      results,
     }
 
     await stream([
@@ -719,7 +702,12 @@ describe('cLIProxyClient', () => {
         },
       }),
       event({ type: 'response.completed' }),
-    ].join(''), handlers)
+    ].join(''), handlers, {
+      ...emptyBody,
+      tools: [
+        { type: 'web_search' },
+      ],
+    })
 
     const item = (id: string, blob: string) => ({
       type: 'reasoning',

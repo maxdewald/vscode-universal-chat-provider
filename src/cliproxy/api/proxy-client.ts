@@ -6,6 +6,7 @@ import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/requ
 import type { BeforeErrorHook, KyInstance } from 'ky'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
+import { canReplayWebSearch } from '@src/chat/requests/request-builder'
 import { citations } from '@src/cliproxy/api/citations'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import {
@@ -34,7 +35,6 @@ export interface StreamCallbacks {
   onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
-  replayWebSearch?: boolean
   // Agent Host keeps per-block metadata; Copilot Chat keeps the full response marker.
   onReasoning?: (items: ProxyRequestItem[], thinkingId: string) => void
   onResponseReasoning?: (items: ProxyRequestItem[]) => void
@@ -220,7 +220,7 @@ export class CLIProxyClient {
             thinkingId = streamKey(payload, item)
             const { type, status, action } = item
             callbacks.onThinking?.(webSearchStepLabel(action), thinkingId)
-            if (callbacks.replayWebSearch && status === 'completed') {
+            if (status === 'completed' && canReplayWebSearch(body)) {
               const search = asValue(SearchReplaySchema, item)
               if (search !== undefined) {
                 const { id, results } = search
