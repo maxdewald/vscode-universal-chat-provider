@@ -168,15 +168,18 @@ export function textPartBuffer(emit: (delta: string) => void, renderer: TextRend
   return {
     push(key: string, delta: string) {
       const current = pending.get(key) ?? { text: '', emittedUtf16Length: 0 }
+      const buffering = current.emittedUtf16Length < current.text.length
       current.text += delta
       pending.set(key, current)
-      const marker = current.text.indexOf(renderer.marker, current.emittedUtf16Length)
-      const end = marker < 0
-        ? current.text.length
-        : marker
-      if (end > current.emittedUtf16Length) {
-        emit(current.text.slice(current.emittedUtf16Length, end))
-        current.emittedUtf16Length = end
+      if (buffering)
+        return
+      const marker = delta.indexOf(renderer.marker)
+      const visible = marker < 0
+        ? delta
+        : delta.slice(0, marker)
+      if (visible.length > 0) {
+        emit(visible)
+        current.emittedUtf16Length += visible.length
       }
     },
     end(key: string, value: unknown) {
@@ -185,8 +188,9 @@ export function textPartBuffer(emit: (delta: string) => void, renderer: TextRend
         return
       pending.delete(key)
       const content = asValue(TextContentSchema, value)
-      const tail = content?.text === current.text
-        ? renderer.render(current.text, current.emittedUtf16Length, content.annotations ?? [])
+      const annotations = content?.annotations ?? []
+      const tail = annotations.length > 0 && content?.text === current.text
+        ? renderer.render(current.text, current.emittedUtf16Length, annotations)
         : current.text.slice(current.emittedUtf16Length)
       if (tail.length > 0)
         emit(tail)
