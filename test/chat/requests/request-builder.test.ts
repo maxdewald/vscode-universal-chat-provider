@@ -814,8 +814,8 @@ describe('tools discovered mid-conversation', () => {
     layouts: ToolLayouts,
     messages: LanguageModelChatRequestMessage[],
     tools: { name: string, description: string }[],
-    { proxyOwner = 'openai', toolMode = LanguageModelChatToolMode.Auto } = {},
-  ) => buildRequest({ ...model, proxyOwner }, messages, {
+    { toolMode = LanguageModelChatToolMode.Auto } = {},
+  ) => buildRequest(model, messages, {
     toolMode,
     tools,
     modelOptions: { _conversationId: 'chat' },
@@ -886,7 +886,7 @@ describe('tools discovered mid-conversation', () => {
     ])
   })
 
-  it('sends the full tool list when the earlier tools changed or the route may drop added tools', async () => {
+  it('sends the full tool list when the earlier tools changed or a tool call is required', async () => {
     const variants = [
       {
         tools: [
@@ -900,10 +900,6 @@ describe('tools discovered mid-conversation', () => {
           tool('lookup'),
           tool('semantic_search'),
         ],
-      },
-      {
-        tools: withSearch,
-        options: { proxyOwner: 'google' },
       },
       {
         tools: withSearch,

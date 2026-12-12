@@ -10,9 +10,6 @@ import { LanguageModelChatToolMode } from 'vscode'
 
 type ProxyTool = { type: 'function', name: string, description: string, parameters: object, strict: boolean } | { type: 'web_search' }
 
-// CLIProxyAPI is only known to keep `additional_tools` callable on these routes.
-const ADDITIONAL_TOOLS_OWNERS = new Set(['openai', 'anthropic'])
-
 export interface ProxyRequestBody {
   model: string
   input: ProxyRequestItem[]
@@ -67,7 +64,7 @@ export async function buildRequest(
   // CLIProxyAPI can re-enable hosted search when it sees a search in history.
   if (!canReplayWebSearch(request))
     request.input = request.input.filter(item => item['type'] !== 'web_search_call')
-  if (settings.toolLayouts !== undefined && cacheKey !== undefined && ADDITIONAL_TOOLS_OWNERS.has(model.proxyOwner.toLowerCase()))
+  if (settings.toolLayouts !== undefined && cacheKey !== undefined)
     settings.toolLayouts.arrange(request, cacheKey)
   return request
 }
