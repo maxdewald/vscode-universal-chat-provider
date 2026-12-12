@@ -31,6 +31,7 @@ describe('cLIProxyClient', () => {
       { id: 'model-a' },
     ])
     expect(result.metadata).toEqual([])
+    expect(fetchMock.mock.calls.map(([request]) => request.url)).toContain('http://proxy/v1/models?client_version=latest')
     const modelsRequest = fetchMock.mock.calls.find(([request]) => request.url === 'http://proxy/v1/models')?.[0]
     expect(modelsRequest?.method).toBe('GET')
     expect(modelsRequest?.headers.get('authorization')).toBe('Bearer secret')
