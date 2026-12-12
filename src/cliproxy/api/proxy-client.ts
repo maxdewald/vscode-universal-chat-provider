@@ -40,8 +40,15 @@ export interface StreamCallbacks {
   onResponseReasoning?: (items: ProxyRequestItem[]) => void
 }
 
-const SearchActionSchema = Type.Object({
-  type: Type.String({ minLength: 1 }),
+const SearchReplaySchema = Type.Object({
+  id: Type.String({ pattern: '\\S' }),
+  action: Type.Object({
+    type: Type.String({ minLength: 1 }),
+  }),
+  results: Type.Optional(Type.Union([
+    Type.Array(Type.Object({})),
+    Type.Object({}),
+  ])),
 })
 
 const ErrorBodySchema = Type.Object({
@@ -211,10 +218,15 @@ export class CLIProxyClient {
           else if (item?.type === 'web_search_call') {
             endThinking()
             thinkingId = streamKey(payload, item)
-            const { type, id, status, action } = item
+            const { type, status, action } = item
             callbacks.onThinking?.(webSearchStepLabel(action), thinkingId)
-            if (callbacks.replayWebSearch && status === 'completed' && id !== undefined && id.trim().length > 0 && asValue(SearchActionSchema, action))
-              replayItems.push({ type, id, status, action })
+            if (callbacks.replayWebSearch && status === 'completed') {
+              const search = asValue(SearchReplaySchema, item)
+              if (search !== undefined) {
+                const { id, results } = search
+                replayItems.push({ type, id, status, action, results })
+              }
+            }
             endThinking()
           }
           else if (item?.type === 'message') {

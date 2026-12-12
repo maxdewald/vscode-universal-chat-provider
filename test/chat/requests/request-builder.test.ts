@@ -555,6 +555,9 @@ describe('response request conversion', () => {
       type: 'web_search_call',
       status: 'completed',
       action: { type: 'search', query: 'HTTP Semantics' },
+      results: [
+        { url: 'https://example.com', encrypted_content: 'opaque' },
+      ],
     }
     const items = [reasoning, search]
     const messages = [
@@ -581,15 +584,17 @@ describe('response request conversion', () => {
       name: 'lookup',
       arguments: '{}',
     }
-    const request = await buildRequest(model, messages, options, enabled)
-    expect(request.input).toEqual([reasoning, search, call])
+    for (const proxyOwner of ['openai', 'anthropic', 'google']) {
+      const request = await buildRequest({ ...model, proxyOwner }, messages, options, enabled)
+      expect(request.input).toEqual([reasoning, search, call])
+    }
     const switched = await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled)
     expect(switched.input).toEqual([call])
     for (const other of [
       await buildRequest(model, messages, options, { webSearch: false }),
       await buildRequest(model, messages, options, { ...enabled, omitTools: true }),
       await buildRequest(model, messages, { ...options, toolMode: LanguageModelChatToolMode.Required }, enabled),
-      await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, enabled),
+      await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, { webSearch: false }),
     ]) {
       expect(other.input).toEqual([reasoning, call])
     }

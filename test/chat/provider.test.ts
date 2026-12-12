@@ -396,7 +396,7 @@ describe('language model provider', () => {
 
     vscodeMock.settings.set('universalChatProvider.codex.webSearch', false)
     await send()
-    expect(clientMocks.streamResponse.mock.calls[0]?.[1]).toMatchObject({ replayWebSearch: false })
+    expect(clientMocks.streamResponse.mock.calls[0]?.[1]).toMatchObject({ replayWebSearch: true })
     expect(requestBody()).toMatchObject({
       tools: [
         { type: 'web_search' },

@@ -644,6 +644,33 @@ describe('cLIProxyClient', () => {
     expect(handlers.onReasoning.mock.invocationCallOrder[0]).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
   })
 
+  it.each([
+    {
+      results: [
+        { title: 'Reference', url: 'https://example.com', encrypted_content: 'opaque' },
+      ],
+    },
+    { results: [] },
+    {
+      results: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
+    },
+  ])('preserves hosted search results in both history channels: $results', async ({ results }) => {
+    const handlers = {
+      ...callbacks(),
+      replayWebSearch: true,
+    }
+    const item = {
+      type: 'web_search_call',
+      id: 'ws_srvtoolu_1',
+      status: 'completed',
+      action: { type: 'search', query: 'reference' },
+      results,
+    }
+    await stream(event({ type: 'response.output_item.done', item }), handlers)
+    expect(handlers.onReasoning).toHaveBeenCalledExactlyOnceWith([item], item.id)
+    expect(handlers.onResponseReasoning).toHaveBeenCalledExactlyOnceWith([item])
+  })
+
   it('keeps completed searches between reasoning items in both history channels', async () => {
     const reasoning = (id: string, encrypted_content?: string) => event({
       type: 'response.output_item.done',
@@ -675,6 +702,10 @@ describe('cLIProxyClient', () => {
       event({
         type: 'response.output_item.done',
         item: { ...search, id: 'ws_3', action: null },
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: { ...search, id: 'ws_4', results: 'invalid' },
       }),
       reasoning('rs_2', 'blob-2'),
       reasoning('rs_3'),

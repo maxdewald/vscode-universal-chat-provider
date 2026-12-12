@@ -108,13 +108,13 @@ export async function buildRequest(
   }
 
   // CLIProxyAPI can re-enable hosted search when it sees a search in history.
-  if (!canReplayWebSearch(model, request))
+  if (!canReplayWebSearch(request))
     request.input = request.input.filter(item => item['type'] !== 'web_search_call')
   return request
 }
 
-export function canReplayWebSearch(model: ProviderModel, request: ProxyRequestBody): boolean {
-  return model.proxyOwner.toLowerCase() === 'openai' && request.tools?.some(tool => tool.type === 'web_search') === true
+export function canReplayWebSearch(request: ProxyRequestBody): boolean {
+  return request.tools?.some(tool => tool.type === 'web_search') ?? false
 }
 
 function createPromptCacheKey(identity: string | undefined, modelId: string): string | undefined {

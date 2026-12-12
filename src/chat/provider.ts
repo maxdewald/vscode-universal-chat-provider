@@ -242,7 +242,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           onThinking: (delta, id) => {
             progress.report(new LanguageModelThinkingPart(delta, id))
           },
-          replayWebSearch: canReplayWebSearch(targetModel, request),
+          replayWebSearch: canReplayWebSearch(request),
           onReasoning: (items, thinkingId) => {
             progress.report(new LanguageModelThinkingPart('', thinkingId, reasoningThinkingMetadata(targetModel.proxyModelId, items)))
           },
