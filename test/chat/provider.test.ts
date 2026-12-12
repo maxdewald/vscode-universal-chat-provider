@@ -4,7 +4,7 @@ import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {

@@ -11,7 +11,7 @@ const INLINE_REQUEST_MARKER = 'The conversation has grown too large for the cont
 const CLI_SEPARATE_REQUEST_MARKER = 'The history is being compacted so moving forward, all conversation history will be removed'
 
 // The published enum does not name Copilot's system role.
-const SYSTEM_ROLE = 3 as LanguageModelChatMessageRole
+export const SYSTEM_ROLE = 3 as LanguageModelChatMessageRole
 const USER_ROLE: number = LanguageModelChatMessageRole.User
 
 // `separate` is a standalone call whose reply is only stored as a summary, so it may run on

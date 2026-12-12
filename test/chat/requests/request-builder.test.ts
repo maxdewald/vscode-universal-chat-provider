@@ -1,5 +1,8 @@
+import type { LanguageModelChatRequestMessage } from 'vscode'
 import { Buffer } from 'node:buffer'
-import { buildRequest, convertMessage, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { convertMessages } from '@src/chat/requests/message-converter'
+import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
+import { buildRequest } from '@src/chat/requests/request-builder'
 import { describe, expect, it } from 'vitest'
 import {
   LanguageModelChatMessageRole,
@@ -49,10 +52,6 @@ const PDF_BYTES = new Uint8Array([
   0x34,
 ])
 
-async function convertAll(messages: Parameters<typeof convertMessage>[0][], modelId?: string) {
-  return (await Promise.all(messages.map(async message => convertMessage(message, modelId)))).flat()
-}
-
 describe('response request conversion', () => {
   it('preserves Copilot system messages as Responses API system input', async () => {
     const systemRole = 3 as LanguageModelChatMessageRole
@@ -66,7 +65,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'system',
         content: [
@@ -91,7 +90,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'assistant',
         content: [
@@ -281,7 +280,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'assistant',
         content: [
@@ -319,11 +318,13 @@ describe('response request conversion', () => {
       image,
       { value: 1 },
     ])
-    const input = await convertMessage({
-      role: LanguageModelChatMessageRole.User,
-      content: [result],
-      name: undefined,
-    })
+    const input = await convertMessages([
+      {
+        role: LanguageModelChatMessageRole.User,
+        content: [result],
+        name: undefined,
+      },
+    ], model.proxyModelId)
     const expectedImage = { type: 'input_image', image_url: `data:image/png;base64,${Buffer.from(PNG_BYTES).toString('base64')}` }
     expect(input).toEqual([
       {
@@ -351,7 +352,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -372,7 +373,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -398,7 +399,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -424,7 +425,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -641,7 +642,7 @@ describe('response request conversion', () => {
 
   it('keys the prompt cache on every non-marker part of the opening messages', async () => {
     const options = { toolMode: LanguageModelChatToolMode.Auto }
-    const keyFor = async (...content: Parameters<typeof convertMessage>[0]['content']) =>
+    const keyFor = async (...content: LanguageModelChatRequestMessage['content']) =>
       (await buildRequest(model, [
         { role: LanguageModelChatMessageRole.User, content, name: undefined },
       ], options)).prompt_cache_key

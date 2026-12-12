@@ -1,5 +1,5 @@
 import type { LanguageModelChatRequestMessage } from 'vscode'
-import { isImagePart, serializeToolResult } from '@src/chat/requests/request-builder'
+import { isImagePart, serializeToolResult } from '@src/chat/requests/message-converter'
 import { estimateTokenCount } from 'tokenx'
 import {
   LanguageModelDataPart,
