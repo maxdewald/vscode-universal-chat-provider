@@ -1,4 +1,5 @@
 import type { ProviderModel } from '@src/chat/models/model'
+import type { ToolLayouts } from '@src/chat/requests/tool-layout'
 import type {
   LanguageModelChatRequestMessage,
   ProvideLanguageModelChatResponseOptions,
@@ -28,6 +29,7 @@ interface BuildRequestOptions {
   reasoningEffort?: string | undefined
   omitTools?: boolean
   webSearch?: boolean
+  toolLayouts?: ToolLayouts
 }
 
 export async function buildRequest(
@@ -62,6 +64,8 @@ export async function buildRequest(
   // CLIProxyAPI can re-enable hosted search when it sees a search in history.
   if (!canReplayWebSearch(request))
     request.input = request.input.filter(item => item['type'] !== 'web_search_call')
+  if (settings.toolLayouts !== undefined && cacheKey !== undefined)
+    settings.toolLayouts.arrange(request, cacheKey)
   return request
 }
 

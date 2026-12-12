@@ -21,6 +21,7 @@ import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { buildRequest } from '@src/chat/requests/request-builder'
+import { ToolLayouts } from '@src/chat/requests/tool-layout'
 import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
@@ -53,6 +54,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   private readonly registry: ModelRegistry
   private readonly credentialFlows: CredentialFlows
   private readonly cacheMetrics: CacheMetricsTracker
+  private readonly toolLayouts = new ToolLayouts()
   private readonly modelsChanged = new vscode.EventEmitter<void>()
   private readonly disposables: vscode.Disposable[] = []
   private quotaReports: QuotaReport[] = []
@@ -214,6 +216,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       reasoningEffort: chosenEffort,
       omitTools: compaction !== undefined,
       webSearch,
+      toolLayouts: this.toolLayouts,
     })
     const repairableTools = isClaude
       ? options.tools?.map(tool => tool.name) ?? []
