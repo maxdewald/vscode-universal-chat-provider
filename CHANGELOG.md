@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.3...v1.17.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ui:** align chat status actions with navigation ([e083d6c](https://github.com/maxdewald/vscode-universal-chat-provider/commit/e083d6c4fab20285896d4fc8ebb2b9fc07bc7c97))
+
 ## [1.17.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.2...v1.17.3) (2026-12-12)
 
 
