@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.5](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.4...v1.17.5) (2026-12-14)
+
+
+### Performance Improvements
+
+* **claude:** enable upstream request compression on the managed server ([1a98439](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1a984391b9d1d8279579e175ef8beddf28bab460))
+
 ## [1.17.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.3...v1.17.4) (2026-12-12)
 
 
