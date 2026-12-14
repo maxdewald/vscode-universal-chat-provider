@@ -67,6 +67,7 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
     },
     'upstream': {
       codex: { 'upstream-request-compression': true },
+      claude: { 'upstream-request-compression': true },
     },
     'observability': {
       logs: {
