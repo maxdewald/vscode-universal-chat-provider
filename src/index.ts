@@ -73,9 +73,7 @@ export function activate(context: ExtensionContext): void {
     statusBar,
     provider,
     provider.onDidChangeLanguageModelChatInformation(() => {
-      void commands.executeCommand('setContext', 'universalChatProvider.imageModels', [
-        ...provider!.imageModels.keys(),
-      ])
+      void commands.executeCommand('setContext', 'universalChatProvider.imageModels', Array.from(provider!.imageModels.keys()))
       void maybeSuggestUtilityModel(context, provider!)
         .catch(error => output.error('Utility model suggestion failed', error))
     }),

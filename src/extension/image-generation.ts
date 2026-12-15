@@ -14,12 +14,10 @@ export async function selectImageModel(provider: UniversalChatProvider): Promise
   await provider.getModels(true)
   const models = provider.imageModels
   const current = imageModel()
+  const items = Array.from(models)
+  items.unshift(['', 'Off'])
   const selected = await window.showQuickPick(
-    [
-      '',
-      ...models.keys(),
-    ].map((id) => {
-      const label = models.get(id) ?? 'Off'
+    items.map(([id, label]) => {
       const description = [label !== id && id, id === current && 'Current'].filter(Boolean).join(' · ')
       return { id, label, description }
     }),
