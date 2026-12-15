@@ -1,6 +1,6 @@
 import type { UniversalChatProvider } from '@src/chat/provider'
 import type { ExtensionContext } from 'vscode'
-import { utilityModelId, withUtilityAliases } from '@src/chat/provider'
+import { UTILITY_SUFFIX, utilityModelId, withUtilityAliases } from '@src/chat/provider'
 import { commands, ConfigurationTarget, extensions, window, workspace } from 'vscode'
 
 const SHOWN_KEY = 'universalChatProvider.utilityModelNudgeShown'
@@ -64,6 +64,17 @@ export async function checkUtilityModels(provider: UniversalChatProvider): Promi
   ) === choose) {
     await commands.executeCommand(SET_COMMAND)
   }
+}
+
+export function utilityModelLabel(provider: UniversalChatProvider): string {
+  const value = workspace.getConfiguration('chat').get<string>('utilityModel', '').trim()
+  if (!value.startsWith(UCP_PREFIX))
+    return value || 'Default'
+  const [id = '', effort] = value.slice(UCP_PREFIX.length).split(UTILITY_SUFFIX)
+  const name = provider.cachedModel(id)?.name ?? id
+  return effort === undefined
+    ? name
+    : `${name} · ${formatEffort(effort)}`
 }
 
 export async function setUtilityModel(provider: UniversalChatProvider): Promise<void> {

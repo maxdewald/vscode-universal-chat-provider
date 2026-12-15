@@ -3,9 +3,10 @@ import type { ServerController } from '@src/cliproxy/controller'
 import type { ManageAction } from '@src/extension/ui/manage-menu'
 import type { Disposable, ExtensionContext, LogOutputChannel, OutputChannel } from 'vscode'
 import { createDictateCommand, dictationEngine, dictationLanguageLabel, dictationMicrophone, selectEngine, selectLanguage, selectMicrophone } from '@src/extension/dictation'
+import { imageModel, selectImageModel } from '@src/extension/image-generation'
 import { manageProvider } from '@src/extension/ui/manage-menu'
 import { showQuotaMenu } from '@src/extension/ui/quota-menu'
-import { setUtilityModel } from '@src/extension/utility-model-nudge'
+import { setUtilityModel, utilityModelLabel } from '@src/extension/utility-model-nudge'
 import { extensionId } from '@src/generated/meta'
 import { commands, window } from 'vscode'
 
@@ -61,8 +62,24 @@ export function registerCommands(
       command: 'universalChatProvider.setUtilityModel',
       run: async () => setUtilityModel(provider),
       group: 1,
-      label: '$(sparkle) Set Utility Model',
-      description: 'Run Copilot\'s commit messages, titles & summaries on your models',
+      get label() {
+        return `$(sparkle) Utility Model: ${utilityModelLabel(provider)}`
+      },
+      description: 'Commit messages, titles & summaries',
+    },
+    {
+      command: 'universalChatProvider.selectImageModel',
+      run: async () => selectImageModel(provider),
+      group: 1,
+      get label() {
+        return `$(file-media) Image Model: ${imageModel() || 'Off'}`
+      },
+      get description() {
+        const model = imageModel()
+        return model && !provider.imageModels.includes(model)
+          ? 'Unavailable — change model or turn off'
+          : 'Generate and edit images via CLIProxyAPI'
+      },
     },
     {
       command: 'universalChatProvider.selectDictationEngine',

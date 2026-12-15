@@ -19,7 +19,7 @@ import { CredentialFlows } from '@src/chat/credentials/credential-flows'
 import { CacheMetricsTracker, createContextUsagePart } from '@src/chat/diagnostics/cache-metrics'
 import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
-import { streamCompletion } from '@src/chat/requests/completion'
+import { streamCompletion, withProxyClient } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { buildRequest } from '@src/chat/requests/request-builder'
@@ -36,7 +36,7 @@ import {
 } from 'vscode'
 
 const UCP_PREFIX = 'universal-chat-provider/'
-const UTILITY_SUFFIX = ':utility-'
+export const UTILITY_SUFFIX = ':utility-'
 const UTILITY_SETTINGS = ['utilityModel', 'utilitySmallModel'] as const
 const WEB_SEARCH_SETTINGS = new Map([
   ['anthropic', 'claude.webSearch'],
@@ -105,8 +105,12 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     this.quotaReports = reports
   }
 
+  cachedModel(id: string): ProviderModel | undefined {
+    return this.registry.snapshot().find(candidate => candidate.id === id)
+  }
+
   fastModel(model: ProviderModel): ProviderModel | undefined {
-    return this.registry.snapshot().find(candidate => candidate.id === `${model.id}:fast`)
+    return this.cachedModel(`${model.id}:fast`)
   }
 
   currentModelQuota(): { name: string, remainingPercent: number } | undefined {
@@ -242,6 +246,14 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     return this.registry.refresh(interactive, token)
   }
 
+  get imageModels(): readonly string[] {
+    return this.registry.imageModels
+  }
+
+  async generateImage(model: string, prompt: string, source: string | undefined, token: CancellationToken): Promise<Uint8Array | undefined> {
+    return withProxyClient(this.completionDeps(), token, async (client, signal) => client.generateImage(model, prompt, source, signal))
+  }
+
   async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
     return this.registry.forceRefresh(interactive, change)
   }
@@ -260,7 +272,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     if (!configured.startsWith(UCP_PREFIX))
       return current
     const configuredId = configured.slice(UCP_PREFIX.length).split(UTILITY_SUFFIX)[0]!
-    const utility = this.registry.snapshot().find(candidate => candidate.id === configuredId)
+    const utility = this.cachedModel(configuredId)
     if (utility === undefined)
       return current
     const promptTokens = messages.reduce((total, message) => total + estimateTokens(message), 0)

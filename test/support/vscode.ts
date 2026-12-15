@@ -192,6 +192,7 @@ function createWatcher(): { onDidCreate: () => MockDisposable, onDidChange: () =
 }
 
 export const window = {
+  showOpenDialog: vi.fn(async (): Promise<vscode.Uri[] | undefined> => undefined),
   createOutputChannel: vi.fn((name: string = 'Test Output', _options?: unknown) => {
     const channel = createOutputChannelMock(name)
     outputChannels.push(channel)
@@ -260,6 +261,7 @@ export const commands = {
 }
 
 export const lm = {
+  registerTool: vi.fn((_name: string, _tool: vscode.LanguageModelTool<unknown>) => new MockDisposable()),
   registerLanguageModelChatProvider: vi.fn((vendor: string, provider: unknown) => {
     vscodeMock.registeredProviders.push({ vendor, provider })
     return new MockDisposable()

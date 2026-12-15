@@ -38,6 +38,7 @@ describe('managed config', () => {
         'api-keys': ['proxy-key'],
       },
       'oauth': { 'auth-dir': '/tmp/store/auth' },
+      'multimedia': { 'disable-image-generation': 'passthrough' },
       'routing': {
         'strategy': 'round-robin',
         'session-affinity': true,
