@@ -36,7 +36,7 @@ import {
 } from 'vscode'
 
 const UCP_PREFIX = 'universal-chat-provider/'
-const UTILITY_SUFFIX = ':utility-'
+export const UTILITY_SUFFIX = ':utility-'
 const UTILITY_SETTINGS = ['utilityModel', 'utilitySmallModel'] as const
 const WEB_SEARCH_SETTINGS = new Map([
   ['anthropic', 'claude.webSearch'],
@@ -105,8 +105,12 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     this.quotaReports = reports
   }
 
+  cachedModel(id: string): ProviderModel | undefined {
+    return this.registry.snapshot().find(candidate => candidate.id === id)
+  }
+
   fastModel(model: ProviderModel): ProviderModel | undefined {
-    return this.registry.snapshot().find(candidate => candidate.id === `${model.id}:fast`)
+    return this.cachedModel(`${model.id}:fast`)
   }
 
   currentModelQuota(): { name: string, remainingPercent: number } | undefined {
@@ -268,7 +272,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     if (!configured.startsWith(UCP_PREFIX))
       return current
     const configuredId = configured.slice(UCP_PREFIX.length).split(UTILITY_SUFFIX)[0]!
-    const utility = this.registry.snapshot().find(candidate => candidate.id === configuredId)
+    const utility = this.cachedModel(configuredId)
     if (utility === undefined)
       return current
     const promptTokens = messages.reduce((total, message) => total + estimateTokens(message), 0)

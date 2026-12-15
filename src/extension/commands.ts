@@ -63,7 +63,7 @@ export function registerCommands(
       run: async () => setUtilityModel(provider),
       group: 1,
       get label() {
-        return `$(sparkle) Utility Model: ${utilityModelLabel()}`
+        return `$(sparkle) Utility Model: ${utilityModelLabel(provider)}`
       },
       description: 'Commit messages, titles & summaries',
     },

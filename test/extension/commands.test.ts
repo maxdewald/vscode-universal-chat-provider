@@ -181,10 +181,13 @@ describe('manageProvider', () => {
     provider.imageModels = [id]
     window.showQuickPick.mockImplementationOnce(async items => (items as QuickPickItem[])[1])
     await commands.executeCommand('universalChatProvider.selectImageModel')
-    vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/codex/gpt-5:utility-xhigh')
+    provider.cachedModel.mockImplementation(modelId => modelId === 'codex/gpt-6-luna:fast'
+      ? { name: 'GPT 6.0 Luna (Fast Mode)' }
+      : undefined)
+    vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/codex/gpt-6-luna:fast:utility-low')
     window.showQuickPick.mockClear()
     await commands.executeCommand('universalChatProvider.manage')
-    expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: codex/gpt-5 (Extra High)', `$(file-media) Image Model: ${id}`]))
+    expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: GPT 6.0 Luna (Fast Mode) · Low', `$(file-media) Image Model: ${id}`]))
 
     provider.imageModels = []
     window.showQuickPick.mockClear()
@@ -199,6 +202,19 @@ describe('manageProvider', () => {
     await commands.executeCommand('universalChatProvider.selectImageModel')
     expect(vscodeMock.settings.get('universalChatProvider.imageGeneration.model')).toBe('')
     expect(vscodeMock.settings.has('chat.copilot.imageGeneration.model')).toBe(false)
+  })
+
+  it('uses the utility picker name without a default effort and falls back to the ID before discovery', async () => {
+    const { provider } = createCommandHarness()
+    vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/codex/gpt-6-luna')
+    await commands.executeCommand('universalChatProvider.manage')
+    expect(quickPickLabels()).toContain('$(sparkle) Utility Model: codex/gpt-6-luna')
+
+    provider.cachedModel.mockReturnValue({ name: 'GPT 6.0 Luna' })
+    window.showQuickPick.mockClear()
+    await commands.executeCommand('universalChatProvider.manage')
+    expect(quickPickLabels()).toContain('$(sparkle) Utility Model: GPT 6.0 Luna')
+    expect(provider.getModels).not.toHaveBeenCalled()
   })
 
   it('shows dictation settings only while an engine is on', async () => {
@@ -260,6 +276,7 @@ function createCommandHarness() {
     forceRefresh: vi.fn(async () => [] as Array<{ id: string }>),
     configure: vi.fn(async () => {}),
     getModels: vi.fn(async () => []),
+    cachedModel: vi.fn<(id: string) => { name: string } | undefined>(),
     imageModels: [] as string[],
     getUtilityEffort: vi.fn(() => undefined),
     updateUtilityEffort: vi.fn(async () => {}),
