@@ -1,5 +1,10 @@
+import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
+import type { LanguageModelChatRequestMessage } from 'vscode'
 import { Buffer } from 'node:buffer'
-import { buildRequest, convertMessage, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { convertMessages } from '@src/chat/requests/message-converter'
+import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
+import { buildRequest } from '@src/chat/requests/request-builder'
+import { ToolLayouts } from '@src/chat/requests/tool-layout'
 import { describe, expect, it } from 'vitest'
 import {
   LanguageModelChatMessageRole,
@@ -49,10 +54,6 @@ const PDF_BYTES = new Uint8Array([
   0x34,
 ])
 
-async function convertAll(messages: Parameters<typeof convertMessage>[0][], modelId?: string) {
-  return (await Promise.all(messages.map(async message => convertMessage(message, modelId)))).flat()
-}
-
 describe('response request conversion', () => {
   it('preserves Copilot system messages as Responses API system input', async () => {
     const systemRole = 3 as LanguageModelChatMessageRole
@@ -66,7 +67,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'system',
         content: [
@@ -91,7 +92,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'assistant',
         content: [
@@ -222,30 +223,6 @@ describe('response request conversion', () => {
     ])
   })
 
-  it('replays reasoning once when a round carries both its thinking metadata and its marker', async () => {
-    const items = [
-      {
-        type: 'reasoning',
-        id: 'rs_1',
-        summary: [],
-        encrypted_content: 'blob',
-      },
-    ]
-    const [replayed] = await convertAll([
-      {
-        role: LanguageModelChatMessageRole.Assistant,
-        content: [
-          new LanguageModelThinkingPart('', 'rs_1', reasoningThinkingMetadata('proxy-model', items)),
-          new LanguageModelToolCallPart('call-1', 'lookup', {}),
-          reasoningMarkerPart('proxy-model', items),
-        ],
-        name: undefined,
-      },
-    ], 'proxy-model')
-
-    expect(replayed).toEqual(items[0])
-  })
-
   it('recognises a history cut down to a leading marker', () => {
     const marker = LanguageModelDataPart.text('proxy-model\\resp_1', 'stateful_marker')
 
@@ -305,7 +282,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'assistant',
         content: [
@@ -343,11 +320,13 @@ describe('response request conversion', () => {
       image,
       { value: 1 },
     ])
-    const input = await convertMessage({
-      role: LanguageModelChatMessageRole.User,
-      content: [result],
-      name: undefined,
-    })
+    const input = await convertMessages([
+      {
+        role: LanguageModelChatMessageRole.User,
+        content: [result],
+        name: undefined,
+      },
+    ], model.proxyModelId)
     const expectedImage = { type: 'input_image', image_url: `data:image/png;base64,${Buffer.from(PNG_BYTES).toString('base64')}` }
     expect(input).toEqual([
       {
@@ -375,7 +354,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -396,7 +375,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -422,7 +401,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -448,7 +427,7 @@ describe('response request conversion', () => {
       },
     ]
 
-    expect(await convertAll(messages)).toEqual([
+    expect(await convertMessages(messages, model.proxyModelId)).toEqual([
       {
         role: 'user',
         content: [
@@ -572,6 +551,58 @@ describe('response request conversion', () => {
     expect(request.parallel_tool_calls).toBe(true)
   })
 
+  it('replays reasoning and searches once, skipping searches when the tool is unavailable', async () => {
+    const reasoning = { type: 'reasoning', id: 'rs_1', encrypted_content: 'blob' }
+    const search = {
+      id: 'ws_1',
+      type: 'web_search_call',
+      status: 'completed',
+      action: { type: 'search', query: 'HTTP Semantics' },
+      results: [
+        { url: 'https://example.com', encrypted_content: 'opaque' },
+      ],
+    }
+    const items = [reasoning, search]
+    const messages = [
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        name: undefined,
+        content: [
+          new LanguageModelThinkingPart('', search.id, reasoningThinkingMetadata(model.proxyModelId, items)),
+          new LanguageModelToolCallPart('call-1', 'lookup', {}),
+          reasoningMarkerPart(model.proxyModelId, items),
+        ],
+      },
+    ]
+    const options = {
+      toolMode: LanguageModelChatToolMode.Auto,
+      tools: [
+        { name: 'lookup', description: 'Look up a value' },
+      ],
+    }
+    const enabled = { webSearch: true }
+    const call = {
+      type: 'function_call',
+      call_id: 'call-1',
+      name: 'lookup',
+      arguments: '{}',
+    }
+    for (const proxyOwner of ['openai', 'anthropic', 'google']) {
+      const request = await buildRequest({ ...model, proxyOwner }, messages, options, enabled)
+      expect(request.input).toEqual([reasoning, search, call])
+    }
+    const switched = await buildRequest({ ...model, proxyModelId: 'other' }, messages, options, enabled)
+    expect(switched.input).toEqual([call])
+    for (const other of [
+      await buildRequest(model, messages, options, { webSearch: false }),
+      await buildRequest(model, messages, options, { ...enabled, omitTools: true }),
+      await buildRequest(model, messages, { ...options, toolMode: LanguageModelChatToolMode.Required }, enabled),
+      await buildRequest({ ...model, proxyOwner: 'anthropic' }, messages, options, { webSearch: false }),
+    ]) {
+      expect(other.input).toEqual([reasoning, call])
+    }
+  })
+
   it('keeps Required mode scoped to caller-provided function tools', async () => {
     const request = await buildRequest(model, [
       userTextMessage('look up this value'),
@@ -613,7 +644,7 @@ describe('response request conversion', () => {
 
   it('keys the prompt cache on every non-marker part of the opening messages', async () => {
     const options = { toolMode: LanguageModelChatToolMode.Auto }
-    const keyFor = async (...content: Parameters<typeof convertMessage>[0]['content']) =>
+    const keyFor = async (...content: LanguageModelChatRequestMessage['content']) =>
       (await buildRequest(model, [
         { role: LanguageModelChatMessageRole.User, content, name: undefined },
       ], options)).prompt_cache_key
@@ -753,5 +784,135 @@ describe('response request conversion', () => {
     expect(request).not.toHaveProperty('tool_choice')
     expect(request).not.toHaveProperty('parallel_tool_calls')
     expect(request).toHaveProperty('reasoning', { effort: 'low', summary: 'concise' })
+  })
+})
+
+describe('tools discovered mid-conversation', () => {
+  const tool = (name: string, description = `Use ${name}`) => ({ name, description })
+  const conversation = (...callIds: string[]): LanguageModelChatRequestMessage[] => [
+    userTextMessage('task'),
+    ...callIds.flatMap(callId => [
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        content: [
+          new LanguageModelToolCallPart(callId, 'tool_search', {}),
+        ],
+        name: undefined,
+      },
+      {
+        role: LanguageModelChatMessageRole.User,
+        content: [
+          new LanguageModelToolResultPart(callId, [
+            new LanguageModelTextPart(`loaded by ${callId}`),
+          ]),
+        ],
+        name: undefined,
+      },
+    ]),
+  ]
+  const send = async (
+    layouts: ToolLayouts,
+    messages: LanguageModelChatRequestMessage[],
+    tools: { name: string, description: string }[],
+    { toolMode = LanguageModelChatToolMode.Auto } = {},
+  ) => buildRequest(model, messages, {
+    toolMode,
+    tools,
+    modelOptions: { _conversationId: 'chat' },
+  }, { toolLayouts: layouts })
+  const toolNames = (request: ProxyRequestBody) => request.tools?.map(item => item.type === 'function'
+    ? item.name
+    : item.type)
+  const inputShape = (request: ProxyRequestBody) => request.input.map(item => item['type'] === 'additional_tools'
+    ? `additional_tools:${(item['tools'] as { name: string }[]).map(added => added.name).join(',')}`
+    : item['type'] ?? item['role'])
+  const base = [
+    tool('lookup'),
+    tool('tool_search'),
+  ]
+  const withSearch = [
+    ...base,
+    tool('semantic_search'),
+  ]
+
+  it('adds them after the result that loaded them and keeps them there', async () => {
+    const layouts = new ToolLayouts()
+    await send(layouts, conversation(), base)
+    const discovered = await send(layouts, conversation('call-1'), withSearch)
+    const subagent = await send(layouts, [
+      userTextMessage('subtask'),
+    ], base)
+    const later = await send(layouts, conversation('call-1', 'call-2'), [
+      tool('semantic_search'),
+      ...base,
+      tool('usages'),
+    ])
+
+    expect(toolNames(discovered)).toEqual(['lookup', 'tool_search'])
+    expect(inputShape(discovered)).toEqual([
+      'user',
+      'function_call',
+      'function_call_output',
+      'additional_tools:semantic_search',
+    ])
+    expect(toolNames(subagent)).toEqual(['lookup', 'tool_search'])
+    expect(inputShape(subagent)).toEqual(['user'])
+    expect(toolNames(later)).toEqual(['lookup', 'tool_search'])
+    expect(later.input.slice(0, discovered.input.length)).toEqual(discovered.input)
+    expect(inputShape(later).slice(discovered.input.length)).toEqual(['function_call', 'function_call_output', 'additional_tools:usages'])
+  })
+
+  it('adds them after the newest of two identical messages', async () => {
+    const layouts = new ToolLayouts()
+    const history = [
+      userTextMessage('continue'),
+      {
+        role: LanguageModelChatMessageRole.Assistant,
+        content: [
+          new LanguageModelTextPart('done'),
+        ],
+        name: undefined,
+      },
+      userTextMessage('continue'),
+    ]
+    await send(layouts, history.slice(0, 1), base)
+    const discovered = await send(layouts, history, withSearch)
+
+    expect(inputShape(discovered)).toEqual([
+      'user',
+      'assistant',
+      'user',
+      'additional_tools:semantic_search',
+    ])
+  })
+
+  it('sends the full tool list when the earlier tools changed or a tool call is required', async () => {
+    const variants = [
+      {
+        tools: [
+          tool('lookup', 'changed'),
+          tool('tool_search'),
+          tool('semantic_search'),
+        ],
+      },
+      {
+        tools: [
+          tool('lookup'),
+          tool('semantic_search'),
+        ],
+      },
+      {
+        tools: withSearch,
+        options: { toolMode: LanguageModelChatToolMode.Required },
+      },
+    ]
+    for (const variant of variants) {
+      const layouts = new ToolLayouts()
+      await send(layouts, conversation(), base)
+      const request = await send(layouts, conversation('call-1'), variant.tools, variant.options)
+
+      expect(toolNames(request)).toEqual(variant.tools.map(item => item.name))
+      expect(inputShape(request)).toEqual(['user', 'function_call', 'function_call_output'])
+    }
   })
 })

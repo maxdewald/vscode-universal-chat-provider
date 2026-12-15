@@ -38,15 +38,18 @@ interface CrossTurnDiff {
   diverged: { index: number, before: string, after: string }[]
 }
 
-function crossTurnDiff(prev: readonly unknown[], cur: readonly unknown[]): CrossTurnDiff {
-  const json = (items: readonly unknown[], i: number): string => JSON.stringify(items[i]) ?? ''
+function stablePrefixLength(prev: readonly unknown[], cur: readonly unknown[]): number {
   let stable = 0
-  while (stable < prev.length && stable < cur.length && json(prev, stable) === json(cur, stable))
+  while (stable < prev.length && stable < cur.length && JSON.stringify(prev[stable]) === JSON.stringify(cur[stable]))
     stable++
+  return stable
+}
+
+function crossTurnDiff(prev: readonly unknown[], cur: readonly unknown[], stable: number): CrossTurnDiff {
   const diverged: CrossTurnDiff['diverged'] = []
   for (let i = stable; i < Math.min(prev.length, cur.length); i++) {
-    const before = json(prev, i)
-    const after = json(cur, i)
+    const before = JSON.stringify(prev[i]) ?? ''
+    const after = JSON.stringify(cur[i]) ?? ''
     if (before !== after) {
       diverged.push({
         index: i,
@@ -250,20 +253,25 @@ export class CacheMetricsTracker {
       threads.shift()
     threads.push(items)
     return (usage) => {
-      let best: { diff: CrossTurnDiff, thread: readonly unknown[] } | undefined
+      let best: readonly unknown[] | undefined
+      let stable = 0
       for (const thread of candidates) {
-        const diff = crossTurnDiff(thread, items)
-        if (best === undefined || diff.stablePrefixLen >= best.diff.stablePrefixLen)
-          best = { diff, thread }
+        const prefix = stablePrefixLength(thread, items)
+        if (prefix >= stable) {
+          best = thread
+          stable = prefix
+        }
       }
-      const matched = best !== undefined && best.diff.stablePrefixLen > 0
-        ? threads.indexOf(best.thread)
+      const matched = best !== undefined && stable > 0
+        ? threads.indexOf(best)
         : -1
       if (matched >= 0)
         threads.splice(matched, 1)
       else if (threads.length > MAX_THREADS_PER_CACHE_KEY)
         threads.shift()
-      this.record(usage, context, best?.diff)
+      this.record(usage, context, best === undefined
+        ? undefined
+        : crossTurnDiff(best, items, stable))
     }
   }
 

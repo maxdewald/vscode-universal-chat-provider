@@ -21,7 +21,9 @@ import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
 import { streamCompletion } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { buildRequest, isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
+import { buildRequest } from '@src/chat/requests/request-builder'
+import { ToolLayouts } from '@src/chat/requests/tool-layout'
 import { repairToolName } from '@src/chat/requests/tool-names'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
@@ -58,6 +60,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   private readonly registry: ModelRegistry
   private readonly credentialFlows: CredentialFlows
   private readonly cacheMetrics: CacheMetricsTracker
+  private readonly toolLayouts = new ToolLayouts()
   private readonly modelsChanged = new vscode.EventEmitter<void>()
   private readonly disposables: vscode.Disposable[] = []
   private quotaReports: QuotaReport[] = []
@@ -212,6 +215,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
           : hostOptions.modelConfiguration?.reasoningEffort ?? target.reasoningEffort,
       omitTools: compaction !== undefined,
       webSearch: !background && webSearchEnabled(target),
+      toolLayouts: this.toolLayouts,
     })
     try {
       await streamCompletion(this.completionDeps(), request, this.streamCallbacks(target, request, options, progress), token)

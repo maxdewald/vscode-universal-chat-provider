@@ -164,7 +164,6 @@ export function registerCommands(
   const manage = async (): Promise<void> => manageProvider(controller, actions)
   return [
     commands.registerCommand('universalChatProvider.manage', manage),
-    // Agents window toolbar entries render as icon or text, never both, so the label is a second command.
     commands.registerCommand('universalChatProvider.manage.label', manage),
     commands.registerCommand('universalChatProvider.showServerLogs', () => serverOutput.show(true)),
     ...dictate.disposables,

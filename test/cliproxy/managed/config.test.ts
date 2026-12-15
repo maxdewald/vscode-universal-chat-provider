@@ -47,6 +47,7 @@ describe('managed config', () => {
       },
       'upstream': {
         codex: { 'upstream-request-compression': true },
+        claude: { 'upstream-request-compression': true },
       },
       'observability': {
         logs: { 'debug': false, 'logging-to-file': false, 'request-log': false },

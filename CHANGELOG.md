@@ -1,5 +1,50 @@
 # Changelog
 
+## [1.17.5](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.4...v1.17.5) (2026-12-14)
+
+
+### Performance Improvements
+
+* **claude:** enable upstream request compression on the managed server ([1a98439](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1a984391b9d1d8279579e175ef8beddf28bab460))
+
+## [1.17.4](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.3...v1.17.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ui:** align chat status actions with navigation ([e083d6c](https://github.com/maxdewald/vscode-universal-chat-provider/commit/e083d6c4fab20285896d4fc8ebb2b9fc07bc7c97))
+
+## [1.17.3](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.2...v1.17.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **cliproxy:** request the latest Codex model metadata ([aac0ffb](https://github.com/maxdewald/vscode-universal-chat-provider/commit/aac0ffb281184b0333c5d0f7546bc0d295f60ce9))
+
+
+### Performance Improvements
+
+* **chat:** keep the prompt cache when Copilot discovers tools ([#321](https://github.com/maxdewald/vscode-universal-chat-provider/issues/321)) ([ed1fbce](https://github.com/maxdewald/vscode-universal-chat-provider/commit/ed1fbce30353ec7785326a54d51639ea8ab3b959))
+
+## [1.17.2](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.1...v1.17.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **antigravity:** use the upstream plugin repository ([c3ee8be](https://github.com/maxdewald/vscode-universal-chat-provider/commit/c3ee8be58609490819d402bd4347fac412fa093a))
+* **chat:** replay hosted web searches after local tool calls ([#319](https://github.com/maxdewald/vscode-universal-chat-provider/issues/319)) ([779161f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/779161f190295b225fed5c1f00726ad025eb12b4))
+* **cliproxy:** reject malformed and interrupted streamed tool calls ([#317](https://github.com/maxdewald/vscode-universal-chat-provider/issues/317)) ([0b70769](https://github.com/maxdewald/vscode-universal-chat-provider/commit/0b707695c357563e8afc2eeaa3ed6788deec314a))
+
+
+### Performance Improvements
+
+* **chat:** skip redundant work in response streaming and cache diagnostics ([#316](https://github.com/maxdewald/vscode-universal-chat-provider/issues/316)) ([1133649](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1133649b375fa5ec8d99c6e7f420bf8146377ada))
+
+
+### Refactoring
+
+* **chat:** split the request builder by responsibility ([#320](https://github.com/maxdewald/vscode-universal-chat-provider/issues/320)) ([3acb06c](https://github.com/maxdewald/vscode-universal-chat-provider/commit/3acb06c0c127c301686453377b77273d4fb51650))
+
 ## [1.17.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.0...v1.17.1) (2026-12-08)
 
 

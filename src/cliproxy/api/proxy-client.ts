@@ -6,6 +6,7 @@ import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/requ
 import type { BeforeErrorHook, KyInstance } from 'ky'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
+import { canReplayWebSearch } from '@src/chat/requests/request-builder'
 import { citations } from '@src/cliproxy/api/citations'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import {
@@ -34,11 +35,21 @@ export interface StreamCallbacks {
   onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
   onUsage?: (usage: unknown) => void
-  // New encrypted reasoning items, reported as their thinking block ends: before the text or tool call that follows.
+  // Agent Host keeps per-block metadata; Copilot Chat keeps the full response marker.
   onReasoning?: (items: ProxyRequestItem[], thinkingId: string) => void
-  // Every encrypted reasoning item of the response, reported once before it ends.
   onResponseReasoning?: (items: ProxyRequestItem[]) => void
 }
+
+const SearchReplaySchema = Type.Object({
+  id: Type.String({ pattern: '\\S' }),
+  action: Type.Object({
+    type: Type.String({ minLength: 1 }),
+  }),
+  results: Type.Optional(Type.Union([
+    Type.Array(Type.Object({})),
+    Type.Object({}),
+  ])),
+})
 
 const ErrorBodySchema = Type.Object({
   error: Type.Optional(Type.Union([
@@ -111,7 +122,7 @@ export class CLIProxyClient {
   async discover(signal?: AbortSignal): Promise<DiscoveryResult> {
     const [available, metadata] = await Promise.all([
       this.http.get('/v1/models', { signal: signal ?? null }).json().then(payload => asValue(ModelsListSchema, payload)?.data ?? []),
-      this.http.get('/v1/models?client_version=0.156.1', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
+      this.http.get('/v1/models?client_version=latest', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
     ])
     return { available, metadata }
   }
@@ -130,11 +141,11 @@ export class CLIProxyClient {
 
     let thinkingId: string | undefined
     let lastThinkingKey: string | undefined
-    const reasoningItems: ProxyRequestItem[] = []
-    let reportedReasoningCount = 0
+    const replayItems: ProxyRequestItem[] = []
+    let reportedCount = 0
     const endThinking = (): void => {
-      const unreported = reasoningItems.slice(reportedReasoningCount)
-      reportedReasoningCount = reasoningItems.length
+      const unreported = replayItems.slice(reportedCount)
+      reportedCount = replayItems.length
       if (unreported.length > 0)
         callbacks.onReasoning?.(unreported, thinkingId ?? String(unreported.at(-1)?.['id']))
       else if (thinkingId !== undefined)
@@ -188,13 +199,16 @@ export class CLIProxyClient {
         else if (type === 'response.function_call_arguments.delta') {
           tools.push(streamKey(payload), payload.delta ?? '')
         }
+        else if (type === 'response.function_call_arguments.done' && payload.arguments !== undefined && payload.arguments.length > 0) {
+          tools.setArguments(streamKey(payload), payload.arguments)
+        }
         else if (type === 'response.output_item.done') {
           const item = asValue(StreamItemSchema, payload.item)
           if (item?.type === 'function_call') {
             tools.end(streamKey(payload, item), item)
           }
           else if (item?.type === 'reasoning' && typeof item.encrypted_content === 'string' && item.encrypted_content.length > 0) {
-            reasoningItems.push({
+            replayItems.push({
               type: 'reasoning',
               id: item.id,
               summary: item.summary ?? [],
@@ -204,7 +218,15 @@ export class CLIProxyClient {
           else if (item?.type === 'web_search_call') {
             endThinking()
             thinkingId = streamKey(payload, item)
-            callbacks.onThinking?.(webSearchStepLabel(item.action), thinkingId)
+            const { type, status, action } = item
+            callbacks.onThinking?.(webSearchStepLabel(action), thinkingId)
+            if (status === 'completed' && canReplayWebSearch(body)) {
+              const search = asValue(SearchReplaySchema, item)
+              if (search !== undefined) {
+                const { id, results } = search
+                replayItems.push({ type, id, status, action, results })
+              }
+            }
             endThinking()
           }
           else if (item?.type === 'message') {
@@ -234,12 +256,14 @@ export class CLIProxyClient {
           throw new Error(streamErrorMessage(payload))
         }
       }
+      if (!signal.aborted && tools.hasPending())
+        throw new Error('CLIProxyAPI stream ended with an unfinished tool call.')
     }
     finally {
       endThinking()
       text.flush()
-      if (reasoningItems.length > 0)
-        callbacks.onResponseReasoning?.(reasoningItems)
+      if (replayItems.length > 0)
+        callbacks.onResponseReasoning?.(replayItems)
     }
   }
 }

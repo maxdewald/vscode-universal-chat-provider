@@ -31,6 +31,7 @@ describe('cLIProxyClient', () => {
       { id: 'model-a' },
     ])
     expect(result.metadata).toEqual([])
+    expect(fetchMock.mock.calls.map(([request]) => request.url)).toContain('http://proxy/v1/models?client_version=latest')
     const modelsRequest = fetchMock.mock.calls.find(([request]) => request.url === 'http://proxy/v1/models')?.[0]
     expect(modelsRequest?.method).toBe('GET')
     expect(modelsRequest?.headers.get('authorization')).toBe('Bearer secret')
@@ -430,6 +431,7 @@ describe('cLIProxyClient', () => {
 
     await stream(body, handlers)
 
+    expect(handlers.onResponseReasoning).not.toHaveBeenCalled()
     expect(handlers.onText).toHaveBeenCalledExactlyOnceWith('Version 2 shipped.')
     expect(handlers.onThinking.mock.calls).toEqual([
       ['Search: current release', 'ws_1'],
@@ -644,7 +646,18 @@ describe('cLIProxyClient', () => {
     expect(handlers.onReasoning.mock.invocationCallOrder[0]).toBeLessThan(handlers.onToolCall.mock.invocationCallOrder[0]!)
   })
 
-  it('reports every encrypted reasoning item of the response once', async () => {
+  it.each([
+    { results: undefined },
+    {
+      results: [
+        { title: 'Reference', url: 'https://example.com', encrypted_content: 'opaque' },
+      ],
+    },
+    { results: [] },
+    {
+      results: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
+    },
+  ])('keeps completed searches between reasoning items in both history channels: $results', async ({ results }) => {
     const reasoning = (id: string, encrypted_content?: string) => event({
       type: 'response.output_item.done',
       item: {
@@ -655,16 +668,28 @@ describe('cLIProxyClient', () => {
       },
     })
     const handlers = callbacks()
+    const search = {
+      type: 'web_search_call',
+      id: 'ws_1',
+      status: 'completed',
+      action: { type: 'search', query: 'x' },
+      results,
+    }
 
     await stream([
       reasoning('rs_1', 'blob-1'),
+      event({ type: 'response.output_item.done', item: search }),
       event({
         type: 'response.output_item.done',
-        item: {
-          type: 'web_search_call',
-          id: 'ws_1',
-          action: { type: 'search', query: 'x' },
-        },
+        item: { ...search, id: 'ws_2', status: 'failed' },
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: { ...search, id: 'ws_3', action: null },
+      }),
+      event({
+        type: 'response.output_item.done',
+        item: { ...search, id: 'ws_4', results: 'invalid' },
       }),
       reasoning('rs_2', 'blob-2'),
       reasoning('rs_3'),
@@ -678,7 +703,12 @@ describe('cLIProxyClient', () => {
         },
       }),
       event({ type: 'response.completed' }),
-    ].join(''), handlers)
+    ].join(''), handlers, {
+      ...emptyBody,
+      tools: [
+        { type: 'web_search' },
+      ],
+    })
 
     const item = (id: string, blob: string) => ({
       type: 'reasoning',
@@ -694,6 +724,10 @@ describe('cLIProxyClient', () => {
         'rs_1',
       ],
       [
+        [search],
+        'ws_1',
+      ],
+      [
         [
           item('rs_2', 'blob-2'),
         ],
@@ -702,6 +736,7 @@ describe('cLIProxyClient', () => {
     ])
     expect(handlers.onResponseReasoning).toHaveBeenCalledExactlyOnceWith([
       item('rs_1', 'blob-1'),
+      search,
       item('rs_2', 'blob-2'),
     ])
   })
@@ -745,39 +780,68 @@ describe('cLIProxyClient', () => {
     })
   })
 
-  it('emits completed pending calls and preserves invalid or scalar arguments', async () => {
+  it.each([
+    ['response.output_item.added', '{"q":"private'],
+    ['response.output_item.done', '{bad'],
+    ['response.output_item.done', '42'],
+    ['response.output_item.done', '[]'],
+  ])('rejects invalid tool arguments on %s without forwarding them', async (type, raw) => {
+    const handlers = callbacks()
+    const body = event({
+      type,
+      item: { type: 'function_call', name: 'lookup', arguments: raw },
+    })
+    + event({ type: 'response.completed' })
+
+    await expect(stream(body, handlers)).rejects.toThrow(/^Invalid tool arguments for lookup: expected a JSON object\.$/)
+    expect(handlers.onToolCall).not.toHaveBeenCalled()
+  })
+
+  it('uses the final argument snapshot rather than a partial delta when flushing a pending call', async () => {
+    const handlers = callbacks()
     const body = [
       event({
         type: 'response.output_item.added',
-        output_index: 0,
-        item: {
-          type: 'function_call',
-          call_id: 'raw',
-          name: 'raw_tool',
-          arguments: '{bad',
-        },
+        item_id: 'id',
+        item: { type: 'function_call', name: 'lookup', call_id: 'call' },
       }),
-      event({
-        type: 'response.output_item.done',
-        output_index: 1,
-        item: {
-          type: 'function_call',
-          call_id: 'scalar',
-          name: 'scalar_tool',
-          arguments: '42',
-        },
-      }),
-      event({ type: 'response.completed', response: {} }),
+      event({ type: 'response.function_call_arguments.delta', item_id: 'id', delta: '{"q":' }),
+      event({ type: 'response.function_call_arguments.done', item_id: 'id', arguments: '{"q":"x"}' }),
+      event({ type: 'response.completed' }),
     ].join('')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body)))
-    const { CLIProxyClient } = await import('@src/cliproxy/api/proxy-client')
+
+    await stream(body, handlers)
+    expect(handlers.onToolCall).toHaveBeenCalledExactlyOnceWith('call', 'lookup', { q: 'x' })
+  })
+
+  it('keeps calls without arguments when the response completes', async () => {
     const handlers = callbacks()
+    const body = [
+      event({
+        type: 'response.output_item.added',
+        item: {
+          type: 'function_call',
+          name: 'inspect',
+          call_id: 'call',
+          arguments: '',
+        },
+      }),
+      event({ type: 'response.completed' }),
+    ].join('')
 
-    await new CLIProxyClient('http://proxy', 'key')
-      .streamResponse(emptyBody, handlers, new AbortController().signal)
+    await stream(body, handlers)
+    expect(handlers.onToolCall).toHaveBeenCalledExactlyOnceWith('call', 'inspect', {})
+  })
 
-    expect(handlers.onToolCall).toHaveBeenCalledWith('scalar', 'scalar_tool', { value: 42 })
-    expect(handlers.onToolCall).toHaveBeenCalledWith('raw', 'raw_tool', { raw: '{bad' })
+  it.each(['', 'data: [DONE]\n\n'])('rejects a stream cut off during a tool call', async (ending) => {
+    const handlers = callbacks()
+    const body = event({
+      type: 'response.output_item.added',
+      item: { type: 'function_call', name: 'lookup', arguments: '{' },
+    }) + ending
+
+    await expect(stream(body, handlers)).rejects.toThrow('unfinished tool call')
+    expect(handlers.onToolCall).not.toHaveBeenCalled()
   })
 
   it('preserves partial output and usage when the maximum output token limit is reached', async () => {

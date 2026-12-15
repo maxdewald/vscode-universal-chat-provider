@@ -4,7 +4,7 @@ import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
-import { reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/request-builder'
+import { reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { ProxyHttpError } from '@src/cliproxy/api/errors'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -440,6 +440,44 @@ describe('language model provider', () => {
 
     expect(requestBody()).not.toHaveProperty('tools')
     expect(requestBody()).not.toHaveProperty('tool_choice')
+  })
+
+  it('keeps the tool list stable when Copilot adds tools mid-conversation', async () => {
+    const provider = createProvider('secret')
+    clientMocks.streamResponse.mockResolvedValue(undefined)
+    const send = async (messages: ReturnType<typeof userTextMessage>[], tools: string[]) => provider.provideLanguageModelChatResponse(
+      model(),
+      messages,
+      {
+        ...options(),
+        tools: tools.map(name => ({ name, description: name })),
+        modelOptions: { _conversationId: 'chat' },
+      },
+      {
+        report: vi.fn(),
+      },
+      new CancellationTokenSource().token,
+    )
+
+    await send([
+      userTextMessage('task'),
+    ], ['tool_search'])
+    await send([
+      userTextMessage('task'),
+      userTextMessage('more'),
+    ], ['tool_search', 'semantic_search'])
+
+    const second = clientMocks.streamResponse.mock.calls[1]?.[0] as ProxyRequestBody
+    expect(second.tools).toEqual([
+      expect.objectContaining({ name: 'tool_search' }),
+    ])
+    expect(second.input.at(-1)).toEqual({
+      type: 'additional_tools',
+      role: 'developer',
+      tools: [
+        expect.objectContaining({ name: 'semantic_search' }),
+      ],
+    })
   })
 
   it('sends the effort picked from the model-config dropdown and logs it', async () => {

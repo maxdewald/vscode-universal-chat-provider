@@ -3,7 +3,7 @@
   "name": "universal-chat-provider",
   "displayName": "Universal Chat Provider",
   "type": "module",
-  "version": "1.17.1",
+  "version": "1.17.5",
   "packageManager": "pnpm@12.26.0",
   "volta": {
     "node": "24.23.0",
@@ -177,29 +177,24 @@
       ],
       "chat/input/status": [
         {
-          "command": "universalChatProvider.manage",
-          "when": "isSessionsWindow",
-          "group": "universalChatProvider@1"
-        },
-        {
           "command": "universalChatProvider.manage.label",
           "when": "isSessionsWindow",
-          "group": "universalChatProvider@2"
+          "group": "navigation@1"
         },
         {
           "command": "universalChatProvider.dictate",
           "when": "isSessionsWindow && config.universalChatProvider.dictation.engine && universalChatProvider.dictation == idle",
-          "group": "universalChatProvider@3"
+          "group": "navigation@2"
         },
         {
           "command": "universalChatProvider.dictate.stop",
           "when": "isSessionsWindow && universalChatProvider.dictation == recording",
-          "group": "universalChatProvider@3"
+          "group": "navigation@2"
         },
         {
           "command": "universalChatProvider.dictate.transcribing",
           "when": "isSessionsWindow && universalChatProvider.dictation == transcribing",
-          "group": "universalChatProvider@3"
+          "group": "navigation@2"
         }
       ]
     },
