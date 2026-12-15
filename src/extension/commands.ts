@@ -48,17 +48,6 @@ export function registerCommands(
       description: 'Remaining quota and limit resets for your accounts',
     },
     {
-      command: 'universalChatProvider.refresh',
-      run: async () => {
-        await controller.refreshModelCatalog()
-        const models = await provider.forceRefresh(true)
-        void window.showInformationMessage(`CLIProxyAPI exposed ${models.length} chat models.`)
-      },
-      group: 1,
-      label: '$(refresh) Refresh Models',
-      description: 'Reload models and capabilities',
-    },
-    {
       command: 'universalChatProvider.setUtilityModel',
       run: async () => setUtilityModel(provider),
       group: 1,
@@ -72,14 +61,26 @@ export function registerCommands(
       run: async () => selectImageModel(provider),
       group: 1,
       get label() {
-        return `$(file-media) Image Model: ${imageModel() || 'Off'}`
+        const id = imageModel()
+        return `$(file-media) Image Model: ${provider.imageModels.get(id) ?? (id || 'Off')}`
       },
       get description() {
         const model = imageModel()
-        return model && !provider.imageModels.includes(model)
+        return model && !provider.imageModels.has(model)
           ? 'Unavailable — change model or turn off'
           : 'Generate and edit images via CLIProxyAPI'
       },
+    },
+    {
+      command: 'universalChatProvider.refresh',
+      run: async () => {
+        await controller.refreshModelCatalog()
+        const models = await provider.forceRefresh(true)
+        void window.showInformationMessage(`CLIProxyAPI exposed ${models.length} chat models.`)
+      },
+      group: 1,
+      label: '$(refresh) Refresh Models',
+      description: 'Reload models and capabilities',
     },
     {
       command: 'universalChatProvider.selectDictationEngine',

@@ -73,7 +73,7 @@ interface ModelConfigurationSchema {
 
 export interface ModelMappingOptions {
   latestOnly?: boolean
-  onImageModel?: (id: string) => void
+  onImageModel?: (id: string, name: string) => void
   onSkipped?: (id: string, reason: string) => void
   onCollision?: (message: string) => void
 }
@@ -147,7 +147,10 @@ export function mapProxyModels(
       ? matchCatalogModel(entry.id, catalogs.router)
       : modelsDevModel
     if (entry.type === 'openai-image' || catalogModel?.type === 'openai-image' || /(?:^|\/)(?:gpt-image-|grok-imagine-image(?:-|$))/i.test(entry.id)) {
-      options.onImageModel?.(entry.id)
+      const name = [metadataById.get(entry.id)?.display_name, catalogModel?.display_name]
+        .map(value => value?.trim())
+        .find(value => value !== undefined && value !== '' && value !== entry.id)
+      options.onImageModel?.(entry.id, name ?? entry.id)
       continue
     }
     if (owner === 'openai' && isHiddenInCodexCatalog(detail)) {

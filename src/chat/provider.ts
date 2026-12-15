@@ -246,7 +246,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     return this.registry.refresh(interactive, token)
   }
 
-  get imageModels(): readonly string[] {
+  get imageModels(): ReadonlyMap<string, string> {
     return this.registry.imageModels
   }
 

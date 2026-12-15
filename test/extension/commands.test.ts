@@ -178,8 +178,12 @@ describe('manageProvider', () => {
     expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: Default', '$(file-media) Image Model: Off']))
 
     const id = 'codex/gpt-image-2.6'
-    provider.imageModels = [id]
-    window.showQuickPick.mockImplementationOnce(async items => (items as QuickPickItem[])[1])
+    provider.imageModels.set(id, 'GPT Image 2.6')
+    window.showQuickPick.mockImplementationOnce(async (items) => {
+      const item = (items as QuickPickItem[])[1]
+      expect(item).toMatchObject({ label: 'GPT Image 2.6', description: id })
+      return item
+    })
     await commands.executeCommand('universalChatProvider.selectImageModel')
     provider.cachedModel.mockImplementation(modelId => modelId === 'codex/gpt-6-luna:fast'
       ? { name: 'GPT 6.0 Luna (Fast Mode)' }
@@ -187,9 +191,15 @@ describe('manageProvider', () => {
     vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/codex/gpt-6-luna:fast:utility-low')
     window.showQuickPick.mockClear()
     await commands.executeCommand('universalChatProvider.manage')
-    expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: GPT 6.0 Luna (Fast Mode) · Low', `$(file-media) Image Model: ${id}`]))
+    const labels = quickPickLabels()
+    const start = labels.findIndex(label => label.includes('Utility Model:'))
+    expect(labels.slice(start, start + 3)).toEqual([
+      '$(sparkle) Utility Model: GPT 6.0 Luna (Fast Mode) · Low',
+      '$(file-media) Image Model: GPT Image 2.6',
+      '$(refresh) Refresh Models',
+    ])
 
-    provider.imageModels = []
+    provider.imageModels.clear()
     window.showQuickPick.mockClear()
     await commands.executeCommand('universalChatProvider.manage')
     expect(window.showQuickPick.mock.calls[0]?.[0]).toContainEqual(expect.objectContaining({
@@ -277,7 +287,7 @@ function createCommandHarness() {
     configure: vi.fn(async () => {}),
     getModels: vi.fn(async () => []),
     cachedModel: vi.fn<(id: string) => { name: string } | undefined>(),
-    imageModels: [] as string[],
+    imageModels: new Map<string, string>(),
     getUtilityEffort: vi.fn(() => undefined),
     updateUtilityEffort: vi.fn(async () => {}),
     clearCredentials: vi.fn(async () => {}),

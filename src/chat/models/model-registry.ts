@@ -28,7 +28,7 @@ interface ModelSnapshot {
 export class ModelRegistry {
   private readonly changeEmitter = new EventEmitter<void>()
   private cachedModels: ProviderModel[] = []
-  private cachedImageModels: string[] = []
+  private cachedImageModels = new Map<string, string>()
   private cachedFingerprint = ''
   private generation = 0
   private readonly loggedSkips = new Set<string>()
@@ -54,14 +54,14 @@ export class ModelRegistry {
     return this.cachedModels
   }
 
-  get imageModels(): readonly string[] {
+  get imageModels(): ReadonlyMap<string, string> {
     return this.cachedImageModels
   }
 
   reset(): void {
     this.generation++
     this.cachedModels = []
-    this.cachedImageModels = []
+    this.cachedImageModels.clear()
     this.cachedFingerprint = ''
     this.previousCollisions.clear()
     this.lastRefreshAt = 0
@@ -118,9 +118,9 @@ export class ModelRegistry {
       ])
       const collisions = new Set<string>()
       const skipped = new Map<string, string[]>()
-      const imageModels: string[] = []
+      const imageModels: [string, string][] = []
       const models = mapProxyModels(discovery.available, discovery.metadata, catalogs, {
-        onImageModel: id => imageModels.push(id),
+        onImageModel: (id, name) => imageModels.push([id, name]),
         latestOnly: workspace.getConfiguration('universalChatProvider').get<boolean>('models.showLatestOnly', false),
         onSkipped: (id, reason) => skipped.set(reason, [
           ...skipped.get(reason) ?? [],
@@ -141,10 +141,11 @@ export class ModelRegistry {
         if (!this.previousCollisions.has(collision))
           this.output.appendLine(collision)
       }
-      this.cachedImageModels = imageModels.sort()
+      imageModels.sort(([a], [b]) => a.localeCompare(b))
       this.previousCollisions = collisions
-      const fingerprint = JSON.stringify([models, this.cachedImageModels])
+      const fingerprint = JSON.stringify([models, imageModels])
       if (fingerprint !== this.cachedFingerprint) {
+        this.cachedImageModels = new Map(imageModels)
         const countChanged = models.length !== this.cachedModels.length
         this.cachedFingerprint = fingerprint
         this.cachedModels = models

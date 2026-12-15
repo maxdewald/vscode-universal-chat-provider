@@ -15,16 +15,18 @@ export async function selectImageModel(provider: UniversalChatProvider): Promise
   const models = provider.imageModels
   const current = imageModel()
   const selected = await window.showQuickPick(
-    ['', ...models].map(id => ({
-      id,
-      label: id || 'Off',
-      description: id === current
-        ? 'Current'
-        : '',
-    })),
+    [
+      '',
+      ...models.keys(),
+    ].map((id) => {
+      const label = models.get(id) ?? 'Off'
+      const description = [label !== id && id, id === current && 'Current'].filter(Boolean).join(' · ')
+      return { id, label, description }
+    }),
     {
       title: 'Image Model',
-      placeHolder: models.length === 0
+      matchOnDescription: true,
+      placeHolder: models.size === 0
         ? 'No image models found. Check your accounts and refresh models.'
         : 'Choose a CLIProxyAPI model for #ucpImage',
     },
@@ -66,7 +68,7 @@ export function registerImageTool(provider: Pick<UniversalChatProvider, 'generat
   return lm.registerTool<ImageInput>('image_generation', {
     prepareInvocation({ input }) {
       const model = imageModel()
-      if (!provider.imageModels.includes(model))
+      if (!provider.imageModels.has(model))
         throw new Error('Select an available image model in Manage Provider first.')
       if (prepared.size >= 64)
         prepared.delete(prepared.keys().next().value!)
@@ -85,12 +87,12 @@ export function registerImageTool(provider: Pick<UniversalChatProvider, 'generat
       prepared.delete(id)
       if (token.isCancellationRequested)
         return undefined
-      if (model === undefined || model !== imageModel() || !provider.imageModels.includes(model))
+      if (model === undefined || model !== imageModel() || !provider.imageModels.has(model))
         throw new Error('The image model changed or is unavailable. Select an image model and try again.')
       const source = input.edit
         ? await selectSource()
         : undefined
-      if ((input.edit && source === undefined) || token.isCancellationRequested || model !== imageModel() || !provider.imageModels.includes(model))
+      if ((input.edit && source === undefined) || token.isCancellationRequested || model !== imageModel() || !provider.imageModels.has(model))
         return undefined
       const data = await provider.generateImage(model, input.prompt, source, token)
       if (!data || token.isCancellationRequested)
