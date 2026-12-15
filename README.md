@@ -59,7 +59,7 @@
 2. **Add an account** — accept the **Add Account** prompt (or run `Universal Chat Provider: Add Account`), pick a provider, and sign in in your browser. Antigravity signs in with the [Antigravity CLI](https://antigravity.google) (`agy`) in a terminal, so any agy login works, including Google Cloud projects. Only the managed server supports this; on an external server, sign in with `agy` on the server yourself. Models refresh automatically.
 3. **Chat** — open Copilot Chat and select a model under **Universal Chat Provider**.
 
-Open *Manage Provider* from the status bar or below the Agents chat input to see the utility model and manage accounts, quota and the server. When a model generates an image through CLIProxyAPI, chat links to the file in extension storage. Generation can consume quota without a separate approval.
+Open *Manage Provider* from the status bar or below the Agents chat input. Choose **Image Model** to enable `#ucpImage` for generation and editing. It defaults to **Off** and leaves Copilot’s image setting alone. On external servers, set `multimedia.disable-image-generation` to `passthrough` to avoid a second image tool.
 
 ## Commit messages, titles, and summaries
 
@@ -109,6 +109,7 @@ All VS Code profiles share one managed server and its accounts, like GitHub sign
 | ▿ <b>Models</b>                                |
 | `universalChatProvider.models.showLatestOnly`  | Hide older versions of a model when a newer one is available, e.g. Claude Opus 4.8 once Opus 5.5 is out.                                                                                                                                                     | `boolean` | `false`                                                                                                                         |
 | `universalChatProvider.models.suggestFastMode` | Suggest Fast Mode when substantial quota remains shortly before a quota reset or an unused reset credit expires.                                                                                                                                             | `boolean` | `true`                                                                                                                          |
+| `universalChatProvider.imageGeneration.model`  | CLIProxyAPI model for `#ucpImage`. Empty is off. Independent of Copilot’s image setting. [$(file-media) Select Image Model…](command:universalChatProvider.selectImageModel)                                                                                 | `string`  | `""`                                                                                                                            |
 | ▿ <b>Dictation</b>                             |
 | `universalChatProvider.dictation.engine`       | Speech-to-text via unofficial endpoints; may break. Empty is off. Uses Codex transcription models (`gpt-transcribe`, `gpt-live-transcribe`). [$(mic) Select Engine…](command:universalChatProvider.selectDictationEngine)                                    | `string`  | `""`                                                                                                                            |
 | `universalChatProvider.dictation.microphone`   | Input device used for dictation. Leave empty for the system default. [$(record) Select Microphone…](command:universalChatProvider.selectMicrophone)                                                                                                          | `string`  | `""`                                                                                                                            |
@@ -142,6 +143,7 @@ All VS Code profiles share one managed server and its accounts, like GitHub sign
 | `universalChatProvider.configure`               | Universal Chat Provider: Configure Connection                                        |
 | `universalChatProvider.refresh`                 | Universal Chat Provider: Refresh Models                                              |
 | `universalChatProvider.setUtilityModel`         | Universal Chat Provider: Set Utility Model (commit messages, chat titles, summaries) |
+| `universalChatProvider.selectImageModel`        | Universal Chat Provider: Select Image Model                                          |
 | `universalChatProvider.clearCredentials`        | Universal Chat Provider: Clear Stored API Key                                        |
 | `universalChatProvider.showLogs`                | Universal Chat Provider: Show Logs                                                   |
 | `universalChatProvider.showServerLogs`          | Universal Chat Provider: Show Server Output                                          |

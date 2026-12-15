@@ -56,6 +56,30 @@ describe('model registry', () => {
     expect(changes).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps image endpoints out of chat and refreshes them even when chat models stay the same', async () => {
+    const registry = createRegistry('secret')
+    const first = discovery()
+    clientMocks.discover.mockResolvedValueOnce({
+      ...first,
+      available: [
+        ...first.available,
+        { id: 'codex/gpt-image-2.6', owned_by: 'openai' },
+        { id: 'codex/gpt-image-2.6', owned_by: 'openai' },
+        { id: 'grok/grok-imagine-image', owned_by: 'xai' },
+        { id: 'grok/grok-imagine-video', owned_by: 'xai' },
+        { id: 'external/paint', type: 'openai-image' },
+      ],
+    })
+    await expect(registry.refresh(true)).resolves.toHaveLength(1)
+    expect(registry.imageModels).toEqual(['codex/gpt-image-2.6', 'external/paint', 'grok/grok-imagine-image'])
+    const changed = vi.fn()
+    registry.onDidChange(changed)
+    clientMocks.discover.mockResolvedValueOnce(first)
+    await registry.forceRefresh()
+    expect(registry.imageModels).toEqual([])
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
   it('asks the proxy for models without waiting for the catalog download', async () => {
     const registry = createRegistry('secret')
     const catalog = Promise.withResolvers()

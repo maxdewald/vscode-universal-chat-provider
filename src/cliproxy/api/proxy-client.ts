@@ -3,8 +3,8 @@ import type {
   ProxyModelMetadata,
 } from '@src/chat/models/model'
 import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/request-builder'
-import type { StreamItem } from '@src/cliproxy/api/responses-stream'
 import type { BeforeErrorHook, KyInstance } from 'ky'
+import { Buffer } from 'node:buffer'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
 import { canReplayWebSearch } from '@src/chat/requests/request-builder'
@@ -32,7 +32,6 @@ export interface DiscoveryResult {
 
 export interface StreamCallbacks {
   onText: (delta: string) => void
-  onImage?: (base64: string) => Promise<void>
   // VS Code merges adjacent untimed thinking parts even across ids; an empty delta ends a block.
   onThinking?: (delta: string, id: string) => void
   onToolCall: (callId: string, name: string, input: object) => void
@@ -62,6 +61,12 @@ const ErrorBodySchema = Type.Object({
     }),
   ])),
   message: Type.Optional(Type.String()),
+})
+
+const ImageResponseSchema = Type.Object({
+  data: Type.Array(Type.Object({
+    b64_json: Type.String(),
+  })),
 })
 
 const ModelsListSchema = Type.Object({
@@ -129,6 +134,29 @@ export class CLIProxyClient {
     return { available, metadata }
   }
 
+  async generateImage(model: string, prompt: string, source: string | undefined, signal: AbortSignal): Promise<Uint8Array> {
+    const endpoint = source === undefined
+      ? '/v1/images/generations'
+      : '/v1/images/edits'
+    const payload = await this.http.post(endpoint, {
+      json: {
+        model,
+        prompt,
+        response_format: 'b64_json',
+        images: source === undefined
+          ? undefined
+          : [
+              { image_url: source },
+            ],
+      },
+      signal,
+    }).json()
+    const image = asValue(ImageResponseSchema, payload)?.data[0]?.b64_json
+    if (image === undefined || image.length === 0)
+      throw new Error('CLIProxyAPI returned no image.')
+    return Buffer.from(image, 'base64')
+  }
+
   async streamResponse(
     body: ProxyRequestBody,
     callbacks: StreamCallbacks,
@@ -164,25 +192,6 @@ export class CLIProxyClient {
       callbacks.onToolCall(callId, name, input)
     })
 
-    const emittedImages = new Set<string>()
-    const startImage = (key: string): void => {
-      if (!callbacks.onImage || thinkingId === key)
-        return
-      endThinking()
-      thinkingId = key
-      callbacks.onThinking?.('Generating image…', key)
-    }
-    const emitImage = async (item: StreamItem): Promise<void> => {
-      if (!callbacks.onImage || signal.aborted || typeof item.result !== 'string' || !item.result)
-        return
-      const key = item.id ?? item.result
-      if (emittedImages.has(key))
-        return
-      emittedImages.add(key)
-      endThinking()
-      await callbacks.onImage(item.result)
-    }
-
     const events = response.body
       .pipeThrough(new TextDecoderStream())
       .pipeThrough(new EventSourceParserStream())
@@ -216,11 +225,6 @@ export class CLIProxyClient {
           const item = asValue(StreamItemSchema, payload.item)
           if (item?.type === 'function_call')
             tools.add(streamKey(payload, item), item)
-          else if (item?.type === 'image_generation_call')
-            startImage(streamKey(payload, item))
-        }
-        else if (type === 'response.image_generation_call.in_progress' || type === 'response.image_generation_call.generating') {
-          startImage(streamKey(payload))
         }
         else if (type === 'response.function_call_arguments.delta') {
           tools.push(streamKey(payload), payload.delta ?? '')
@@ -240,9 +244,6 @@ export class CLIProxyClient {
               summary: item.summary ?? [],
               encrypted_content: item.encrypted_content,
             })
-          }
-          else if (item?.type === 'image_generation_call') {
-            await emitImage(item)
           }
           else if (item?.type === 'web_search_call') {
             endThinking()
@@ -267,13 +268,6 @@ export class CLIProxyClient {
         else if (type === 'response.completed') {
           tools.flush()
           const completed = asValue(StreamResponseSchema, payload.response)
-          if (callbacks.onImage && Array.isArray(completed?.output)) {
-            for (const output of completed.output) {
-              const item = asValue(StreamItemSchema, output)
-              if (item?.type === 'image_generation_call')
-                await emitImage(item)
-            }
-          }
           callbacks.onUsage?.(completed?.usage)
         }
         else if (type === 'response.incomplete') {

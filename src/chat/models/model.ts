@@ -7,6 +7,7 @@ import { capitalize, unique } from 'moderndash'
 
 export const ProxyModelListEntrySchema = Type.Object({
   id: Type.String(),
+  type: Type.Optional(Type.Unknown()),
   owned_by: Type.Optional(Type.String()),
   context_length: Type.Optional(Type.Number()),
   max_completion_tokens: Type.Optional(Type.Number()),
@@ -72,6 +73,7 @@ interface ModelConfigurationSchema {
 
 export interface ModelMappingOptions {
   latestOnly?: boolean
+  onImageModel?: (id: string) => void
   onSkipped?: (id: string, reason: string) => void
   onCollision?: (message: string) => void
 }
@@ -140,14 +142,18 @@ export function mapProxyModels(
     const detail = oauth
       ? metadataById.get(entry.id)
       : undefined
-    if (owner === 'openai' && isHiddenInCodexCatalog(detail)) {
-      options.onSkipped?.(entry.id, 'model is hidden upstream')
-      continue
-    }
     const modelsDevModel = matchCatalogModel(entry.id, catalogs.modelsDev)
     const catalogModel = oauth
       ? matchCatalogModel(entry.id, catalogs.router)
       : modelsDevModel
+    if (entry.type === 'openai-image' || catalogModel?.type === 'openai-image' || /(?:^|\/)(?:gpt-image-|grok-imagine-image(?:-|$))/i.test(entry.id)) {
+      options.onImageModel?.(entry.id)
+      continue
+    }
+    if (owner === 'openai' && isHiddenInCodexCatalog(detail)) {
+      options.onSkipped?.(entry.id, 'model is hidden upstream')
+      continue
+    }
     if (!oauth && catalogModel === undefined) {
       options.onSkipped?.(entry.id, 'model is not supported: models.dev metadata is unavailable')
       continue
@@ -403,8 +409,6 @@ function isHiddenInCodexCatalog(metadata: ProxyModelMetadata | undefined): boole
 }
 
 function isMediaOnly(id: string, model: CatalogModel | undefined): boolean {
-  if (model?.type === 'openai-image')
-    return true
   const outputs = model?.supportedOutputModalities?.map(value => value.toLowerCase())
   if (outputs !== undefined && outputs.length > 0 && !outputs.includes('text'))
     return true

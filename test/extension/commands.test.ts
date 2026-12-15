@@ -172,15 +172,33 @@ describe('manageProvider', () => {
     expect(labels).not.toContain('$(key) Import API Key from Config')
   })
 
-  it('reads the current utility model and thinking effort each time the menu opens', async () => {
-    createCommandHarness()
+  it('shows the current models on each open and lets the user disable a missing image model', async () => {
+    const { provider } = createCommandHarness()
     await commands.executeCommand('universalChatProvider.manage')
-    expect(quickPickLabels()).toContain('$(sparkle) Utility Model: Default')
+    expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: Default', '$(file-media) Image Model: Off']))
 
+    const id = 'codex/gpt-image-2.6'
+    provider.imageModels = [id]
+    window.showQuickPick.mockImplementationOnce(async items => (items as QuickPickItem[])[1])
+    await commands.executeCommand('universalChatProvider.selectImageModel')
     vscodeMock.settings.set('chat.utilityModel', 'universal-chat-provider/codex/gpt-5:utility-xhigh')
     window.showQuickPick.mockClear()
     await commands.executeCommand('universalChatProvider.manage')
-    expect(quickPickLabels()).toContain('$(sparkle) Utility Model: codex/gpt-5 (Extra High)')
+    expect(quickPickLabels()).toEqual(expect.arrayContaining(['$(sparkle) Utility Model: codex/gpt-5 (Extra High)', `$(file-media) Image Model: ${id}`]))
+
+    provider.imageModels = []
+    window.showQuickPick.mockClear()
+    await commands.executeCommand('universalChatProvider.manage')
+    expect(window.showQuickPick.mock.calls[0]?.[0]).toContainEqual(expect.objectContaining({
+      label: `$(file-media) Image Model: ${id}`,
+      description: 'Unavailable — change model or turn off',
+    }))
+    await commands.executeCommand('universalChatProvider.selectImageModel')
+    expect(vscodeMock.settings.get('universalChatProvider.imageGeneration.model')).toBe(id)
+    window.showQuickPick.mockImplementationOnce(async items => (items as QuickPickItem[])[0])
+    await commands.executeCommand('universalChatProvider.selectImageModel')
+    expect(vscodeMock.settings.get('universalChatProvider.imageGeneration.model')).toBe('')
+    expect(vscodeMock.settings.has('chat.copilot.imageGeneration.model')).toBe(false)
   })
 
   it('shows dictation settings only while an engine is on', async () => {
@@ -242,6 +260,7 @@ function createCommandHarness() {
     forceRefresh: vi.fn(async () => [] as Array<{ id: string }>),
     configure: vi.fn(async () => {}),
     getModels: vi.fn(async () => []),
+    imageModels: [] as string[],
     getUtilityEffort: vi.fn(() => undefined),
     updateUtilityEffort: vi.fn(async () => {}),
     clearCredentials: vi.fn(async () => {}),

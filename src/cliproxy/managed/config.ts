@@ -58,6 +58,7 @@ export function buildManagedConfig(options: ManagedConfigOptions): string {
       'api-keys': [options.apiKey],
     },
     'oauth': { 'auth-dir': options.authDir },
+    'multimedia': { 'disable-image-generation': 'passthrough' },
     'routing': {
       'strategy': 'round-robin',
       'session-affinity': true,

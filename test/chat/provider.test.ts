@@ -1,8 +1,6 @@
 import type { ProxyRequestBody } from '@src/chat/requests/request-builder'
 import type { StreamCallbacks } from '@src/cliproxy/api/proxy-client'
 import type { LanguageModelChatMessageRole, OutputChannel } from 'vscode'
-import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { fetchCatalog } from '@src/chat/models/catalog'
 import { UniversalChatProvider, utilityModelId } from '@src/chat/provider'
 import { estimateTokens } from '@src/chat/requests/estimate'
@@ -15,13 +13,9 @@ import {
   LanguageModelDataPart,
   LanguageModelTextPart,
   LanguageModelToolCallPart,
-  Uri,
 } from 'vscode'
 import { createProviderModel, decodeJsonDataPart, singleModelDiscovery, userTextMessage } from '../support/chat'
-import { useTempDirectories } from '../support/temp'
 import { createExtensionContext, LanguageModelThinkingPart, resetVSCodeMock, vscodeMock, window, workspace } from '../support/vscode'
-
-const tempDirectory = useTempDirectories()
 
 const clientMocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -116,26 +110,6 @@ describe('language model provider', () => {
     token.cancel()
     await expect(provider.provideTokenCount(model(), 'hello', token.token)).resolves.toBe(0)
     await expect(provider.provideLanguageModelChatInformation({ silent: true }, token.token)).resolves.toEqual([])
-  })
-
-  it('links to a saved hosted image without adding an image tool or exposing its bytes in chat', async () => {
-    const directory = await tempDirectory('generated images ')
-    const provider = createProvider('secret', undefined, Uri.file(directory))
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
-    clientMocks.streamResponse.mockImplementation(async (request: ProxyRequestBody, callbacks: StreamCallbacks) => {
-      expect(request.tools).toBeUndefined()
-      await callbacks.onImage!(png)
-    })
-    const report = vi.fn()
-    await provider.provideLanguageModelChatResponse(model(), [
-      userTextMessage('Draw a dot'),
-    ], options(), { report }, new CancellationTokenSource().token)
-    const files = await readdir(join(directory, 'images'))
-    expect(files).toHaveLength(1)
-    const image = join(directory, 'images', files[0]!)
-    expect(image).toMatch(/\.png$/)
-    expect((await readFile(image)).toString('base64')).toBe(png)
-    expect(report).toHaveBeenCalledExactlyOnceWith(new LanguageModelTextPart(`\n\n[Open generated image](<${Uri.file(image).toString()}>)\n\n`))
   })
 
   it('translates streaming callbacks into VS Code response parts and usage logs', async () => {
@@ -1266,16 +1240,11 @@ function compactionMessages() {
   ]
 }
 
-function createProvider(apiKey?: string, onSignIn?: () => Promise<void>, storage?: Uri): UniversalChatProvider {
+function createProvider(apiKey?: string, onSignIn?: () => Promise<void>): UniversalChatProvider {
   if (apiKey !== undefined)
     vscodeMock.secrets.set('universalChatProvider.apiKey', apiKey)
   return new UniversalChatProvider(
-    {
-      ...createExtensionContext({ globalState: vscodeMock.settings }),
-      ...(storage
-        ? { globalStorageUri: storage }
-        : {}),
-    },
+    createExtensionContext({ globalState: vscodeMock.settings }),
     vscodeMock.output as unknown as OutputChannel,
     {
       ensureReady: async () => {},

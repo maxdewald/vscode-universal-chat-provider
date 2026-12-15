@@ -15,14 +15,11 @@ import type {
   Progress,
   ProvideLanguageModelChatResponseOptions,
 } from 'vscode'
-import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
 import { CredentialFlows } from '@src/chat/credentials/credential-flows'
 import { CacheMetricsTracker, createContextUsagePart } from '@src/chat/diagnostics/cache-metrics'
 import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
-import { streamCompletion } from '@src/chat/requests/completion'
+import { streamCompletion, withProxyClient } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { buildRequest } from '@src/chat/requests/request-builder'
@@ -32,7 +29,6 @@ import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { remainingForModel } from '@src/cliproxy/quota/quota'
 import { runMigrations } from '@src/migrations/index'
 import { errorMessage } from '@src/shared/errors'
-import { fileTypeFromBuffer } from 'file-type'
 import * as vscode from 'vscode'
 import {
   LanguageModelTextPart,
@@ -73,7 +69,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   onSignInRequired: (() => void) | undefined
 
   constructor(
-    private readonly context: ExtensionContext,
+    context: ExtensionContext,
     private readonly output: OutputChannel,
     private readonly connection: ProxyConnection,
     private readonly onSignIn?: () => Promise<void>,
@@ -222,15 +218,7 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       toolLayouts: this.toolLayouts,
     })
     try {
-      const callbacks = this.streamCallbacks(target, request, options, progress)
-      if (!background) {
-        callbacks.onImage = async (base64) => {
-          const image = await saveGeneratedImage(this.context.globalStorageUri, base64)
-          if (!token.isCancellationRequested)
-            callbacks.onText(`\n\n[Open generated image](<${image.toString()}>)\n\n`)
-        }
-      }
-      await streamCompletion(this.completionDeps(), request, callbacks, token)
+      await streamCompletion(this.completionDeps(), request, this.streamCallbacks(target, request, options, progress), token)
     }
     catch (error) {
       throw this.requestFailure(error, target, request, background, hostOptions)
@@ -252,6 +240,14 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
 
   async getModels(interactive: boolean, token?: CancellationToken): Promise<readonly ProviderModel[]> {
     return this.registry.refresh(interactive, token)
+  }
+
+  get imageModels(): readonly string[] {
+    return this.registry.imageModels
+  }
+
+  async generateImage(model: string, prompt: string, source: string | undefined, token: CancellationToken): Promise<Uint8Array | undefined> {
+    return withProxyClient(this.completionDeps(), token, async (client, signal) => client.generateImage(model, prompt, source, signal))
   }
 
   async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
@@ -344,18 +340,6 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
       onSignInRequired: () => this.onSignInRequired?.(),
     }
   }
-}
-
-async function saveGeneratedImage(storage: vscode.Uri, base64: string): Promise<vscode.Uri> {
-  const data = Buffer.from(base64, 'base64')
-  const type = await fileTypeFromBuffer(data)
-  if (!type || !['png', 'jpg', 'webp'].includes(type.ext))
-    throw new Error('CLIProxyAPI returned an invalid or unsupported image.')
-  const directory = vscode.Uri.joinPath(storage, 'images')
-  const file = vscode.Uri.joinPath(directory, `${randomUUID()}.${type.ext}`)
-  await mkdir(directory.fsPath, { recursive: true })
-  await writeFile(file.fsPath, data, { flag: 'wx', mode: 0o600 })
-  return file
 }
 
 function isClaude(model: ProviderModel): boolean {
