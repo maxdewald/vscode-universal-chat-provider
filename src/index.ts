@@ -6,12 +6,12 @@ import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
 import { syncCopilotSubagentModels } from '@src/extension/copilot-subagents'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
-import { registerImageTool, updateImageToolAvailability } from '@src/extension/image-generation'
+import { registerImageTool } from '@src/extension/image-generation'
 import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
 import { checkUtilityModels, maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
 import { setJsonValidationErrorReporter } from '@src/shared/json'
-import { lm, window, workspace } from 'vscode'
+import { commands, lm, window, workspace } from 'vscode'
 
 const ACTIVITY_QUOTA_REFRESH_INTERVAL_MS = 60_000
 
@@ -73,7 +73,7 @@ export function activate(context: ExtensionContext): void {
     statusBar,
     provider,
     provider.onDidChangeLanguageModelChatInformation(() => {
-      updateImageToolAvailability(provider!)
+      void commands.executeCommand('setContext', 'universalChatProvider.imageModels', provider!.imageModels)
       void maybeSuggestUtilityModel(context, provider!)
         .catch(error => output.error('Utility model suggestion failed', error))
     }),
@@ -83,8 +83,6 @@ export function activate(context: ExtensionContext): void {
         renderStatusBar()
       if (event.affectsConfiguration('chat.utilityModel'))
         syncSubagentModels()
-      if (event.affectsConfiguration('universalChatProvider.imageGeneration.model'))
-        updateImageToolAvailability(provider!)
     }),
     lm.registerLanguageModelChatProvider('universal-chat-provider', provider),
     registerImageTool(provider),

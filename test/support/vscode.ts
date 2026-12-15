@@ -86,10 +86,6 @@ export class LanguageModelToolCallPart {
   ) {}
 }
 
-export class LanguageModelToolResult {
-  constructor(readonly content: unknown[]) {}
-}
-
 export class LanguageModelToolResultPart {
   constructor(
     readonly callId: string,

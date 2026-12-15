@@ -5,6 +5,7 @@ import { activate, deactivate } from '@src/index'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createProviderModel } from '../support/chat'
 import {
+  commands,
   createExtensionContext,
   extensions,
   outputChannelByName,
@@ -30,6 +31,7 @@ describe('extension activation', () => {
   it('waits for available chat models before suggesting a utility model', async () => {
     vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockReturnValue(new Promise(() => {}))
     const getModels = vi.spyOn(UniversalChatProvider.prototype, 'getModels').mockResolvedValue([])
+    const images = vi.spyOn(UniversalChatProvider.prototype, 'imageModels', 'get').mockReturnValue(['codex/gpt-image-2'])
     extensions.getExtension.mockReturnValue({})
     const context = createExtensionContext({ globalStoragePath: '/tmp/ucp-index-test' })
 
@@ -47,6 +49,7 @@ describe('extension activation', () => {
     }
     notifyModelInformationChange()
     await vi.waitFor(() => expect(getModels).toHaveBeenCalledTimes(1))
+    expect(commands.executeCommand).toHaveBeenCalledWith('setContext', 'universalChatProvider.imageModels', ['codex/gpt-image-2'])
     expect(getModels).toHaveBeenCalledWith(false)
     expect(window.showInformationMessage).not.toHaveBeenCalled()
     expect(context.globalState.get('universalChatProvider.utilityModelNudgeShown', false)).toBe(false)
@@ -54,8 +57,9 @@ describe('extension activation', () => {
     getModels.mockResolvedValue([
       createProviderModel(),
     ])
+    images.mockReturnValue([])
     notifyModelInformationChange()
-
+    expect(commands.executeCommand).toHaveBeenCalledWith('setContext', 'universalChatProvider.imageModels', [])
     await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledTimes(1))
     expect(context.globalState.get('universalChatProvider.utilityModelNudgeShown', false)).toBe(true)
 

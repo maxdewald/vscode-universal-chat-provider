@@ -3,7 +3,7 @@ import type { Disposable, WorkspaceConfiguration } from 'vscode'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { fileTypeFromBuffer } from 'file-type'
-import { commands, ConfigurationTarget, LanguageModelDataPart, LanguageModelToolResult, lm, window, workspace } from 'vscode'
+import { ConfigurationTarget, LanguageModelDataPart, lm, window, workspace } from 'vscode'
 
 const settings = (): WorkspaceConfiguration => workspace.getConfiguration('universalChatProvider')
 const modelKey = 'imageGeneration.model'
@@ -59,10 +59,6 @@ interface ImageInput {
   edit?: boolean
 }
 
-export function updateImageToolAvailability(provider: Pick<UniversalChatProvider, 'imageModels'>): void {
-  void commands.executeCommand('setContext', 'universalChatProvider.imageModelAvailable', provider.imageModels.includes(imageModel()))
-}
-
 export function registerImageTool(provider: Pick<UniversalChatProvider, 'generateImage' | 'imageModels'>): Disposable {
   // VS Code sends separate copies of the input and no shared invocation ID. Don't retain declined prompts.
   const prepared = new Map<string, string>()
@@ -99,9 +95,11 @@ export function registerImageTool(provider: Pick<UniversalChatProvider, 'generat
       const data = await provider.generateImage(model, input.prompt, source, token)
       if (!data || token.isCancellationRequested)
         return undefined
-      return new LanguageModelToolResult([
-        LanguageModelDataPart.image(data, await imageMime(data)),
-      ])
+      return {
+        content: [
+          LanguageModelDataPart.image(data, await imageMime(data)),
+        ],
+      }
     },
   })
 }

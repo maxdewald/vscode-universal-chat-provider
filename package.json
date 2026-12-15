@@ -76,7 +76,7 @@
         "displayName": "Generate or Edit Image (Universal Chat Provider)",
         "toolReferenceName": "ucpImage",
         "canBeReferencedInPrompt": true,
-        "when": "universalChatProvider.imageModelAvailable",
+        "when": "config.universalChatProvider.imageGeneration.model in universalChatProvider.imageModels",
         "userDescription": "Generate an image or choose a file to edit with the selected CLIProxyAPI image model.",
         "modelDescription": "Generate one image with the user's selected CLIProxyAPI image model. To edit an existing image, set edit to true and the user will select the source file in a dialog. Returns the image in chat.",
         "inputSchema": {

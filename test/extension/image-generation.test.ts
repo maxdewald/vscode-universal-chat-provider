@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { UniversalChatProvider } from '@src/chat/provider'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
-import { registerImageTool, updateImageToolAvailability } from '@src/extension/image-generation'
+import { registerImageTool } from '@src/extension/image-generation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CancellationTokenSource, commands, createExtensionContext, lm, resetVSCodeMock, Uri, vscodeMock, window, workspace } from '../support/vscode'
+import { CancellationTokenSource, createExtensionContext, lm, resetVSCodeMock, Uri, vscodeMock, window, workspace } from '../support/vscode'
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 const model = 'codex/gpt-image-2.6'
@@ -76,18 +76,6 @@ describe('image tool', () => {
       mimeType: 'image/png',
       data: Buffer.from(png, 'base64'),
     })
-  })
-
-  it('offers the tool only while the selected model is available', () => {
-    updateImageToolAvailability({
-      imageModels: [model],
-    })
-    updateImageToolAvailability({ imageModels: [] })
-    vscodeMock.settings.delete(setting)
-    updateImageToolAvailability({
-      imageModels: [model],
-    })
-    expect(commands.executeCommand.mock.calls.map(call => call[2])).toEqual([true, false, false])
   })
 
   it('never sends an approved prompt to a newly selected model', async () => {
