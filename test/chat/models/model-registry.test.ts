@@ -59,7 +59,7 @@ describe('model registry', () => {
   it('keeps image endpoints out of chat and refreshes them even when chat models stay the same', async () => {
     const registry = createRegistry('secret')
     const first = discovery()
-    clientMocks.discover.mockResolvedValueOnce({
+    const withImages = {
       ...first,
       available: [
         ...first.available,
@@ -69,14 +69,28 @@ describe('model registry', () => {
         { id: 'grok/grok-imagine-video', owned_by: 'xai' },
         { id: 'external/paint', type: 'openai-image' },
       ],
-    })
+    }
+    clientMocks.discover.mockResolvedValueOnce(withImages)
     await expect(registry.refresh(true)).resolves.toHaveLength(1)
-    expect(registry.imageModels).toEqual(['codex/gpt-image-2.6', 'external/paint', 'grok/grok-imagine-image'])
+    expect(registry.imageModels.get('codex/gpt-image-2.6')).toBe('codex/gpt-image-2.6')
+    clientMocks.discover.mockResolvedValueOnce({
+      ...withImages,
+      metadata: [
+        ...first.metadata,
+        { slug: 'codex/gpt-image-2.6', display_name: 'GPT Image 2.6' },
+      ],
+    })
+    await registry.forceRefresh()
+    expect([...registry.imageModels]).toEqual([
+      ['codex/gpt-image-2.6', 'GPT Image 2.6'],
+      ['external/paint', 'external/paint'],
+      ['grok/grok-imagine-image', 'grok/grok-imagine-image'],
+    ])
     const changed = vi.fn()
     registry.onDidChange(changed)
     clientMocks.discover.mockResolvedValueOnce(first)
     await registry.forceRefresh()
-    expect(registry.imageModels).toEqual([])
+    expect(registry.imageModels.size).toBe(0)
     expect(changed).toHaveBeenCalledOnce()
   })
 

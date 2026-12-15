@@ -31,7 +31,9 @@ describe('extension activation', () => {
   it('waits for available chat models before suggesting a utility model', async () => {
     vi.spyOn(UniversalChatProvider.prototype, 'initialize').mockReturnValue(new Promise(() => {}))
     const getModels = vi.spyOn(UniversalChatProvider.prototype, 'getModels').mockResolvedValue([])
-    const images = vi.spyOn(UniversalChatProvider.prototype, 'imageModels', 'get').mockReturnValue(['codex/gpt-image-2'])
+    const images = vi.spyOn(UniversalChatProvider.prototype, 'imageModels', 'get').mockReturnValue(new Map([
+      ['codex/gpt-image-2', 'GPT Image 2'],
+    ]))
     extensions.getExtension.mockReturnValue({})
     const context = createExtensionContext({ globalStoragePath: '/tmp/ucp-index-test' })
 
@@ -57,7 +59,7 @@ describe('extension activation', () => {
     getModels.mockResolvedValue([
       createProviderModel(),
     ])
-    images.mockReturnValue([])
+    images.mockReturnValue(new Map())
     notifyModelInformationChange()
     expect(commands.executeCommand).toHaveBeenCalledWith('setContext', 'universalChatProvider.imageModels', [])
     await vi.waitFor(() => expect(window.showInformationMessage).toHaveBeenCalledTimes(1))

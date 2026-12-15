@@ -20,7 +20,10 @@ function setup() {
     ensureReady: async () => {},
     baseUrl: () => 'http://proxy',
   })
-  vi.spyOn(provider, 'imageModels', 'get').mockReturnValue([model, 'grok/grok-imagine-image'])
+  vi.spyOn(provider, 'imageModels', 'get').mockReturnValue(new Map([
+    [model, 'GPT Image 2.6'],
+    ['grok/grok-imagine-image', 'Grok Imagine Image'],
+  ]))
   registerImageTool(provider)
   const tool = lm.registerTool.mock.calls[0]![1]
   const fetch = vi.fn<(request: Request) => Promise<Response>>()
