@@ -4,6 +4,7 @@ import type {
 } from '@src/chat/models/model'
 import type { ProxyRequestBody, ProxyRequestItem } from '@src/chat/requests/request-builder'
 import type { BeforeErrorHook, KyInstance } from 'ky'
+import { Buffer } from 'node:buffer'
 import { Type } from '@sinclair/typebox'
 import { ProxyModelListEntrySchema, ProxyModelMetadataSchema } from '@src/chat/models/model'
 import { canReplayWebSearch } from '@src/chat/requests/request-builder'
@@ -60,6 +61,12 @@ const ErrorBodySchema = Type.Object({
     }),
   ])),
   message: Type.Optional(Type.String()),
+})
+
+const ImageResponseSchema = Type.Object({
+  data: Type.Array(Type.Object({
+    b64_json: Type.String(),
+  })),
 })
 
 const ModelsListSchema = Type.Object({
@@ -125,6 +132,31 @@ export class CLIProxyClient {
       this.http.get('/v1/models?client_version=latest', { signal: signal ?? null }).json().then(payload => asValue(ModelsMetadataSchema, payload)?.models ?? []).catch(() => []),
     ])
     return { available, metadata }
+  }
+
+  async generateImage(model: string, prompt: string, source: string | undefined, signal: AbortSignal): Promise<Uint8Array> {
+    const endpoint = source === undefined
+      ? '/v1/images/generations'
+      : '/v1/images/edits'
+    const payload = await this.http.post(endpoint, {
+      json: {
+        model,
+        prompt,
+        response_format: 'b64_json',
+        ...(source !== undefined
+          ? {
+              images: [
+                { image_url: source },
+              ],
+            }
+          : {}),
+      },
+      signal,
+    }).json()
+    const image = asValue(ImageResponseSchema, payload)?.data[0]?.b64_json
+    if (image === undefined || !image)
+      throw new Error('CLIProxyAPI returned no image.')
+    return Buffer.from(image, 'base64')
   }
 
   async streamResponse(

@@ -66,6 +66,13 @@ export async function checkUtilityModels(provider: UniversalChatProvider): Promi
   }
 }
 
+export function utilityModelLabel(): string {
+  const value = workspace.getConfiguration('chat').get<string>('utilityModel', '').trim()
+  if (!value.startsWith(UCP_PREFIX))
+    return value || 'Default'
+  return value.slice(UCP_PREFIX.length).replace(/:utility-(.+)$/, (_, effort: string) => ` (${formatEffort(effort)})`)
+}
+
 export async function setUtilityModel(provider: UniversalChatProvider): Promise<void> {
   const models = await provider.getModels(true)
   if (models.length === 0) {

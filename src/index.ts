@@ -6,6 +6,7 @@ import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
 import { syncCopilotSubagentModels } from '@src/extension/copilot-subagents'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
+import { registerImageTool } from '@src/extension/image-generation'
 import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
 import { createStatusBar, updateStatusBar } from '@src/extension/ui/status-bar'
 import { checkUtilityModels, maybeSuggestUtilityModel } from '@src/extension/utility-model-nudge'
@@ -83,6 +84,7 @@ export function activate(context: ExtensionContext): void {
         syncSubagentModels()
     }),
     lm.registerLanguageModelChatProvider('universal-chat-provider', provider),
+    registerImageTool(provider),
     ...registerCommands(provider, controller, output, serverOutput, context),
   )
 

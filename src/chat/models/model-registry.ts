@@ -28,6 +28,7 @@ interface ModelSnapshot {
 export class ModelRegistry {
   private readonly changeEmitter = new EventEmitter<void>()
   private cachedModels: ProviderModel[] = []
+  private cachedImageModels: string[] = []
   private cachedFingerprint = ''
   private generation = 0
   private readonly loggedSkips = new Set<string>()
@@ -53,9 +54,15 @@ export class ModelRegistry {
     return this.cachedModels
   }
 
+  async imageModels(): Promise<readonly string[]> {
+    await this.refresh(true)
+    return this.cachedImageModels
+  }
+
   reset(): void {
     this.generation++
     this.cachedModels = []
+    this.cachedImageModels = []
     this.cachedFingerprint = ''
     this.previousCollisions.clear()
     this.lastRefreshAt = 0
@@ -112,7 +119,9 @@ export class ModelRegistry {
       ])
       const collisions = new Set<string>()
       const skipped = new Map<string, string[]>()
+      const imageModels: string[] = []
       const models = mapProxyModels(discovery.available, discovery.metadata, catalogs, {
+        onImageModel: id => imageModels.push(id),
         latestOnly: workspace.getConfiguration('universalChatProvider').get<boolean>('models.showLatestOnly', false),
         onSkipped: (id, reason) => skipped.set(reason, [
           ...skipped.get(reason) ?? [],
@@ -133,6 +142,7 @@ export class ModelRegistry {
         if (!this.previousCollisions.has(collision))
           this.output.appendLine(collision)
       }
+      this.cachedImageModels = imageModels.sort()
       this.previousCollisions = collisions
       const fingerprint = JSON.stringify(models)
       if (fingerprint !== this.cachedFingerprint) {

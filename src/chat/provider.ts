@@ -19,7 +19,7 @@ import { CredentialFlows } from '@src/chat/credentials/credential-flows'
 import { CacheMetricsTracker, createContextUsagePart } from '@src/chat/diagnostics/cache-metrics'
 import { ModelRegistry } from '@src/chat/models/model-registry'
 import { detectCompaction } from '@src/chat/requests/compaction'
-import { streamCompletion } from '@src/chat/requests/completion'
+import { streamCompletion, withProxyClient } from '@src/chat/requests/completion'
 import { estimateTokens } from '@src/chat/requests/estimate'
 import { isHistoryCutAtMarker, reasoningMarkerPart, reasoningThinkingMetadata } from '@src/chat/requests/reasoning-replay'
 import { buildRequest } from '@src/chat/requests/request-builder'
@@ -240,6 +240,14 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
 
   async getModels(interactive: boolean, token?: CancellationToken): Promise<readonly ProviderModel[]> {
     return this.registry.refresh(interactive, token)
+  }
+
+  async getImageModels(): Promise<readonly string[]> {
+    return this.registry.imageModels()
+  }
+
+  async generateImage(model: string, prompt: string, source: string | undefined, token: CancellationToken): Promise<Uint8Array | undefined> {
+    return withProxyClient(this.completionDeps(), token, async (client, signal) => client.generateImage(model, prompt, source, signal))
   }
 
   async forceRefresh(interactive = true, change?: ModelListChange): Promise<ProviderModel[]> {
