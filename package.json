@@ -70,26 +70,6 @@
         "managementCommand": "universalChatProvider.manage"
       }
     ],
-    "languageModelTools": [
-      {
-        "name": "ucp_image",
-        "displayName": "Generate or Edit Image (Universal Chat Provider)",
-        "toolReferenceName": "ucpImage",
-        "canBeReferencedInPrompt": true,
-        "when": "config.universalChatProvider.imageGeneration.model",
-        "userDescription": "Generate an image or choose a file to edit with the selected CLIProxyAPI image model.",
-        "modelDescription": "Generate one image with the user's selected CLIProxyAPI image model. To edit an existing image, set edit to true and the user will select the source file in a dialog. Returns the image in chat.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "prompt": { "type": "string", "minLength": 1, "description": "Describe the desired image or changes." },
-            "edit": { "type": "boolean", "description": "Ask the user to select an existing image to edit instead of generating a new one." }
-          },
-          "required": ["prompt"],
-          "additionalProperties": false
-        }
-      }
-    ],
     "commands": [
       {
         "command": "universalChatProvider.manage",
@@ -135,10 +115,6 @@
       {
         "command": "universalChatProvider.setUtilityModel",
         "title": "Universal Chat Provider: Set Utility Model (commit messages, chat titles, summaries)"
-      },
-      {
-        "command": "universalChatProvider.selectImageModel",
-        "title": "Universal Chat Provider: Select Image Model"
       },
       {
         "command": "universalChatProvider.clearCredentials",
@@ -351,13 +327,6 @@
             "default": true,
             "order": 2,
             "description": "Suggest Fast Mode when substantial quota remains shortly before a quota reset or an unused reset credit expires."
-          },
-          "universalChatProvider.imageGeneration.model": {
-            "type": "string",
-            "default": "",
-            "scope": "application",
-            "order": 3,
-            "markdownDescription": "CLIProxyAPI model for the `#ucpImage` tool. Empty is off. Does not change Copilot's image model. [$(file-media) Select Image Model…](command:universalChatProvider.selectImageModel)"
           }
         }
       },

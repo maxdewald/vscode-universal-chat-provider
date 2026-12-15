@@ -3,7 +3,6 @@ import type { ServerController } from '@src/cliproxy/controller'
 import type { ManageAction } from '@src/extension/ui/manage-menu'
 import type { Disposable, ExtensionContext, LogOutputChannel, OutputChannel } from 'vscode'
 import { createDictateCommand, dictationEngine, dictationLanguageLabel, dictationMicrophone, selectEngine, selectLanguage, selectMicrophone } from '@src/extension/dictation'
-import { imageModel, selectImageModel } from '@src/extension/image-generation'
 import { manageProvider } from '@src/extension/ui/manage-menu'
 import { showQuotaMenu } from '@src/extension/ui/quota-menu'
 import { setUtilityModel, utilityModelLabel } from '@src/extension/utility-model-nudge'
@@ -66,15 +65,6 @@ export function registerCommands(
         return `$(sparkle) Utility Model: ${utilityModelLabel()}`
       },
       description: 'Commit messages, titles & summaries',
-    },
-    {
-      command: 'universalChatProvider.selectImageModel',
-      run: async () => selectImageModel(provider),
-      group: 1,
-      get label() {
-        return `$(file-media) Image Model: ${imageModel() || 'Off'}`
-      },
-      description: 'Generate and edit images via CLIProxyAPI',
     },
     {
       command: 'universalChatProvider.selectDictationEngine',

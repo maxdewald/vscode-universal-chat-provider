@@ -20,31 +20,21 @@ export async function streamCompletion(
   callbacks: StreamCallbacks,
   token?: CancellationToken,
 ): Promise<void> {
-  await withProxyClient(deps, token, async (client, signal) => client.streamResponse(body, callbacks, signal))
-}
-
-export async function withProxyClient<T>(
-  deps: CompletionDeps,
-  token: CancellationToken | undefined,
-  request: (client: CLIProxyClient, signal: AbortSignal) => Promise<T>,
-): Promise<T | undefined> {
   await deps.connection.ensureReady()
   const apiKey = await deps.credentials.get()
   if (apiKey === undefined)
     throw LanguageModelError.NoPermissions('Configure a CLIProxyAPI API key first.')
 
-  if (token?.isCancellationRequested)
-    return undefined
   const controller = new AbortController()
   const cancellation = token?.onCancellationRequested(() => controller.abort())
 
   try {
     const client = new CLIProxyClient(deps.connection.baseUrl(), apiKey)
-    return await request(client, controller.signal)
+    await client.streamResponse(body, callbacks, controller.signal)
   }
   catch (error) {
     if (token?.isCancellationRequested)
-      return undefined
+      return
     if (isProxyCredentialRejection(error))
       deps.onCredentialsRejected()
     if (isUpstreamSignInRequired(error))

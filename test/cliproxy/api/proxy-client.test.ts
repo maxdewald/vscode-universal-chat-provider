@@ -399,6 +399,45 @@ describe('cLIProxyClient', () => {
     expect(bodies).toEqual([body, body, emptyBody])
   })
 
+  it('reports hosted image progress, skips previews and emits each completed image once', async () => {
+    const first = { id: 'ig_1', type: 'image_generation_call', result: 'first' }
+    const second = { id: 'ig_2', type: 'image_generation_call', result: 'second' }
+    const handlers = callbacks()
+    await stream([
+      event({
+        type: 'response.output_item.added',
+        item: { type: first.type, id: first.id, result: null },
+      }),
+      event({ type: 'response.image_generation_call.in_progress', item_id: first.id }),
+      event({ type: 'response.image_generation_call.partial_image', item_id: first.id, partial_image_b64: 'preview' }),
+      event({ type: 'response.output_item.done', item: first }),
+      event({ type: 'response.output_text.delta', delta: 'Here you go.' }),
+      event({ type: 'response.image_generation_call.generating', item_id: second.id }),
+      event({
+        type: 'response.completed',
+        response: {
+          output: [first, second],
+          usage: { output_tokens: 10 },
+        },
+      }),
+    ].join(''), handlers)
+
+    expect(handlers.onThinking.mock.calls).toEqual([
+      ['Generating image…', 'ig_1'],
+      ['', 'ig_1'],
+      ['Generating image…', 'ig_2'],
+      ['', 'ig_2'],
+    ])
+    expect(handlers.onImage.mock.calls).toEqual([
+      ['first'],
+      ['second'],
+    ])
+    expect(handlers.onImage).toHaveBeenCalledBefore(handlers.onText)
+    expect(handlers.onText).toHaveBeenCalledExactlyOnceWith('Here you go.')
+    expect(handlers.onUsage).toHaveBeenCalledWith({ output_tokens: 10 })
+    expect(handlers.onToolCall).not.toHaveBeenCalled()
+  })
+
   it('reports hosted search progress without emitting sources or a local tool call', async () => {
     const body = [
       event({
@@ -1001,6 +1040,7 @@ describe('cLIProxyClient', () => {
 function callbacks() {
   return {
     onText: vi.fn(),
+    onImage: vi.fn<(base64: string) => Promise<void>>().mockResolvedValue(undefined),
     onThinking: vi.fn<(delta: string, id: string) => void>(),
     onToolCall: vi.fn(),
     onUsage: vi.fn(),
