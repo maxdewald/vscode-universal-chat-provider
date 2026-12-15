@@ -3,7 +3,7 @@
   "name": "universal-chat-provider",
   "displayName": "Universal Chat Provider",
   "type": "module",
-  "version": "1.17.5",
+  "version": "1.18.0",
   "packageManager": "pnpm@12.26.0",
   "volta": {
     "node": "24.23.0",
@@ -82,10 +82,19 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "prompt": { "type": "string", "minLength": 1, "description": "Describe the desired image or changes." },
-            "edit": { "type": "boolean", "description": "Ask the user to select an existing image to edit instead of generating a new one." }
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Describe the desired image or changes."
+            },
+            "edit": {
+              "type": "boolean",
+              "description": "Ask the user to select an existing image to edit instead of generating a new one."
+            }
           },
-          "required": ["prompt"],
+          "required": [
+            "prompt"
+          ],
           "additionalProperties": false
         }
       }
