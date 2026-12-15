@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.18.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.5...v1.18.0) (2026-12-15)
+
+
+### Features
+
+* **chat:** let Antigravity models search the web ([#311](https://github.com/maxdewald/vscode-universal-chat-provider/issues/311)) ([1f9180a](https://github.com/maxdewald/vscode-universal-chat-provider/commit/1f9180ac21db284cd8d242ee8408a0460014ac5b))
+* pick an image model, use native Copilot image progress and show the utility model ([#327](https://github.com/maxdewald/vscode-universal-chat-provider/issues/327)) ([6971e0d](https://github.com/maxdewald/vscode-universal-chat-provider/commit/6971e0db336296a46e4060419d95994298ca5fbe))
+* show image model names and put Refresh Models below both selections ([#328](https://github.com/maxdewald/vscode-universal-chat-provider/issues/328)) ([28b8a00](https://github.com/maxdewald/vscode-universal-chat-provider/commit/28b8a00a5cd56ebacfb647a4dc0d81ab400f61b7))
+
 ## [1.17.5](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.4...v1.17.5) (2026-12-14)
 
 
