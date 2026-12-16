@@ -218,7 +218,10 @@ describe('fetchCatalog', () => {
     expect(modelsDev.get('anthropic/claude-sonnet-5')?.fastCostMultiplier).toBeUndefined()
   })
 
-  it('returns an empty catalog when the request fails and retries on the next call', async () => {
+  it('retries failed requests without reporting missing catalogs as validation errors', async () => {
+    const { setJsonValidationErrorReporter } = await import('@src/shared/json')
+    const report = vi.fn()
+    setJsonValidationErrorReporter(report)
     let online = false
     vi.stubGlobal('fetch', vi.fn(async () => {
       if (!online)
@@ -235,11 +238,26 @@ describe('fetchCatalog', () => {
       router: new Map(),
       modelsDev: new Map(),
     })
+    expect(report).not.toHaveBeenCalled()
     online = true
     const second = await fetchCatalog()
 
     expect(second.router.get('model-a')?.context_length).toBe(10)
     expect(await fetchCatalog()).toBe(second)
+  })
+
+  it('still reports invalid JSON values when the other catalog is unavailable', async () => {
+    const { setJsonValidationErrorReporter } = await import('@src/shared/json')
+    const report = vi.fn()
+    setJsonValidationErrorReporter(report)
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => input.url === catalogUrl
+      ? Response.json(null)
+      : new Response(null, { status: 404 })))
+    const { fetchCatalog } = await import('@src/chat/models/catalog')
+
+    await fetchCatalog()
+
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('got null'))
   })
 
   it('returns an empty catalog on a non-OK response', async () => {

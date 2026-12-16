@@ -103,6 +103,8 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<ModelCatalogs>
 
 export function flattenCatalog(payload: unknown): Map<string, CatalogModel> {
   const result = new Map<string, CatalogModel>()
+  if (payload === undefined)
+    return result
   const root = asValue(CatalogPayloadSchema, payload)
   if (root === undefined)
     return result
@@ -139,6 +141,8 @@ async function fetchPayload(url: string, signal?: AbortSignal): Promise<unknown 
 
 function flattenModelsDevCatalog(payload: unknown): Map<string, CatalogModel> {
   const result = new Map<string, CatalogModel>()
+  if (payload === undefined)
+    return result
   const modelsDev = asValue(ModelsDevCatalogSchema, payload)
   if (modelsDev === undefined)
     return result
