@@ -220,7 +220,17 @@ export const window = {
 }
 
 export const workspace = {
+  name: undefined as string | undefined,
+  isTrusted: true,
+  workspaceSettings: new Map<string, unknown>(),
   getConfiguration: vi.fn((section: string) => ({
+    inspect(key: string) {
+      const id = `${section}.${key}`
+      return {
+        globalValue: settings.get(id),
+        workspaceValue: workspace.workspaceSettings.get(id),
+      }
+    },
     get<T>(key: string, fallback?: T): T {
       const value = settings.get(`${section}.${key}`)
       return (value === undefined
@@ -333,6 +343,9 @@ export function resetVSCodeMock(): void {
       onCancellationRequested: () => new MockDisposable(),
     }))
   Object.assign(statusBarItem, createStatusBarItemMock())
+  workspace.name = undefined
+  workspace.isTrusted = true
+  workspace.workspaceSettings.clear()
   workspace.fs.stat.mockReset()
   workspace.fs.readFile.mockReset()
   workspace.fs.stat.mockResolvedValue({ size: 0 })

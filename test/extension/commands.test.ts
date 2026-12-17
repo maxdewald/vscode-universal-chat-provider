@@ -242,8 +242,11 @@ describe('manageProvider', () => {
     expect(window.showQuickPick.mock.calls[0]?.[0]).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: '$(mic-filled) Dictation: gpt-transcribe', description: 'Change engine or turn off' }),
       expect.objectContaining({ label: '$(record) Microphone: System Default' }),
-      expect.objectContaining({ label: '$(globe) Language: Automatic' }),
+      expect.objectContaining({ label: '$(globe) Languages: Automatic' }),
+      expect.objectContaining({ label: '$(book) Edit Vocabulary…' }),
     ]))
+    await commands.executeCommand('universalChatProvider.editDictationVocabulary')
+    expect(commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', '@id:universalChatProvider.dictation.vocabulary')
   })
 
   it('opens the dictation engine and language pickers', async () => {
@@ -254,7 +257,7 @@ describe('manageProvider', () => {
 
     expect(provider.getModels).toHaveBeenCalledWith(true)
     expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Dictation Engine' }))
-    expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Dictation Language' }))
+    expect(window.showQuickPick).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ title: 'Dictation Languages', canPickMany: true }))
   })
 
   it.each([

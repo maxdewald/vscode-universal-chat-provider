@@ -190,7 +190,11 @@
       },
       {
         "command": "universalChatProvider.selectDictationLanguage",
-        "title": "Universal Chat Provider: Select Dictation Language"
+        "title": "Universal Chat Provider: Select Dictation Languages"
+      },
+      {
+        "command": "universalChatProvider.editDictationVocabulary",
+        "title": "Universal Chat Provider: Edit Dictation Vocabulary"
       }
     ],
     "menus": {
@@ -391,8 +395,22 @@
           "universalChatProvider.dictation.language": {
             "type": "string",
             "default": "",
+            "description": "Legacy language hint. Used until you select languages.",
+            "deprecationMessage": "Use universalChatProvider.dictation.languages instead."
+          },
+          "universalChatProvider.dictation.languages": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
             "order": 3,
-            "markdownDescription": "Language you dictate in, as an ISO code such as `en` or `de`. Empty takes your system language and saves it on first use; `auto` sends no hint and lets the engine guess. [$(globe) Select Language…](command:universalChatProvider.selectDictationLanguage)"
+            "markdownDescription": "Choose one or more languages using ISO codes such as `en` and `de`. Clear all selections for automatic detection (`auto`). Defaults to your previous or system language. [$(globe) Select Languages…](command:universalChatProvider.selectDictationLanguage)"
+          },
+          "universalChatProvider.dictation.vocabulary": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[^<>\\r\\n]+$" },
+            "default": [],
+            "order": 4,
+            "description": "Words and phrases sent to the dictation engine. Combines your user terms with trusted workspace terms and the workspace name."
           }
         }
       },

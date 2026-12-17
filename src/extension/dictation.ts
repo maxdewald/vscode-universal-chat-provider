@@ -10,7 +10,7 @@ import { upstreamModelId } from '@src/chat/models/model'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
 import { errorMessage } from '@src/shared/errors'
 import { asValue } from '@src/shared/json'
-import { sleep } from 'moderndash'
+import { sleep, unique } from 'moderndash'
 import { commands, ConfigurationTarget, StatusBarAlignment, ThemeColor, window, workspace } from 'vscode'
 
 const SAMPLE_RATE = 16000
@@ -61,17 +61,29 @@ function systemLanguage(): string {
   return new Intl.Locale(new Intl.DateTimeFormat().resolvedOptions().locale).language
 }
 
-function configuredLanguage(): string {
-  return dictationSettings().get<string>('language', '').trim().toLowerCase()
-}
-
-function resolvedLanguage(): string {
-  return configuredLanguage() || systemLanguage()
+export function dictationLanguages(saveDefault = false): string[] {
+  const settings = dictationSettings()
+  const languages = settings.get<string[]>('languages', [])
+  const codes = Array.isArray(languages) && languages.length
+    ? languages
+    : [
+        settings.get<string>('language', ''),
+      ]
+  const selected = codes.filter(code => typeof code === 'string').map(code => code.trim().toLowerCase())
+  if (selected.includes('auto'))
+    return []
+  const valid = selected.filter(code => /^[a-z]{2,3}(?:-[a-z]{2})?$/.test(code))
+  if (valid.length)
+    return unique(valid)
+  const system = [
+    systemLanguage(),
+  ]
+  if (saveDefault)
+    void settings.update('languages', system, ConfigurationTarget.Global)
+  return system
 }
 
 function languageName(code: string): string {
-  if (code === 'auto')
-    return 'Automatic'
   const english = englishNames.of(code) ?? code
   const native = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
   return english === native
@@ -80,49 +92,47 @@ function languageName(code: string): string {
 }
 
 export function dictationLanguageLabel(): string {
-  return languageName(resolvedLanguage())
-}
-
-// Unset means not chosen yet: take the OS language once and save it, so it stays put until the user changes it.
-export function dictationLanguage(): string | undefined {
-  const language = resolvedLanguage()
-  if (!configuredLanguage())
-    void dictationSettings().update('language', language, ConfigurationTarget.Global)
-  return language === 'auto'
-    ? undefined
-    : language
+  return dictationLanguages().map(languageName).join(', ') || 'Automatic'
 }
 
 export async function selectLanguage(): Promise<void> {
   const system = systemLanguage()
-  const current = resolvedLanguage()
-  const mark = (code: string, note: string): string => [
-    note,
-    code === current
-      ? 'current'
-      : '',
-  ].filter(Boolean).join(' · ')
+  const current = dictationLanguages()
   const picked = await window.showQuickPick(
-    [
-      ...[
-        ...new Set([system, ...COMMON_LANGUAGES]),
-      ].map(code => ({
-        label: languageName(code),
-        code,
-        description: mark(code, code === system
-          ? 'system'
-          : ''),
-      })),
-      {
-        label: 'Automatic',
-        code: 'auto',
-        description: mark('auto', 'no hint, the engine guesses'),
-      },
-    ],
-    { title: 'Dictation Language', matchOnDescription: true },
+    unique([
+      system,
+      ...current,
+      ...COMMON_LANGUAGES,
+    ]).map(code => ({
+      label: languageName(code),
+      code,
+      picked: current.includes(code),
+      description: code === system
+        ? `${code} · system`
+        : code,
+    })),
+    {
+      title: 'Dictation Languages',
+      placeHolder: 'Select languages or clear all for automatic detection',
+      canPickMany: true,
+      matchOnDescription: true,
+    },
   )
-  if (picked !== undefined)
-    await dictationSettings().update('language', picked.code, ConfigurationTarget.Global)
+  if (picked !== undefined) {
+    await dictationSettings().update('languages', picked.length
+      ? picked.map(item => item.code)
+      : ['auto'], ConfigurationTarget.Global)
+  }
+}
+
+function dictationKeywords(): string[] {
+  const vocabulary = dictationSettings().inspect<string[]>('vocabulary')
+  const terms = [vocabulary?.globalValue]
+  if (workspace.isTrusted)
+    terms.push(vocabulary?.workspaceValue, [workspace.name ?? ''])
+  const strings = terms.filter(Array.isArray).flat().filter(value => typeof value === 'string')
+  const keywords = strings.map(value => value.trim()).filter(term => term !== '' && !/[<>\r\n]/.test(term))
+  return unique(keywords, (a, b) => a.toLowerCase() === b.toLowerCase())
 }
 
 const NATIVE_DIRS: Partial<Record<string, string>> = {
@@ -250,7 +260,8 @@ const LiveEventSchema = Type.Object({
   })),
 })
 
-export async function transcribeLive(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array> | Iterable<Int16Array>, language?: string): Promise<string> {
+export async function transcribeLive(baseUrl: string, apiKey: string, model: string, audio: AsyncIterable<Int16Array> | Iterable<Int16Array>, languages: string[] = [], keywords: string[] = []): Promise<string> {
+  const supportsHints = model in LIVE_ENGINES
   // Node's WebSocket (undici) accepts headers; the DOM typing does not know that.
   const socket = new WebSocket(`${baseUrl.replace(/^http/, 'ws')}/v1/realtime?model=gpt-realtime`, {
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -336,9 +347,13 @@ export async function transcribeLive(baseUrl: string, apiKey: string, model: str
             transcription: {
               model,
               prompt: VOCABULARY_HINT,
-              ...(language === undefined
-                ? {}
-                : { language }),
+              language: supportsHints ? undefined : languages[0],
+              languages: supportsHints && languages.length
+                ? languages
+                : undefined,
+              keywords: supportsHints && keywords.length
+                ? keywords
+                : undefined,
             },
             // Benchmarked: one commit at stop beat every VAD setting, which clipped word onsets and split sentences at pauses.
             turn_detection: null,
@@ -528,8 +543,9 @@ export function createDictateCommand(
     return liveFrames
   }
 
-  async function transcribe(engine: string, apiKey: string, audio: AsyncIterable<Int16Array>, language: string | undefined): Promise<string> {
+  async function transcribe(engine: string, apiKey: string, audio: AsyncIterable<Int16Array>, languages: string[]): Promise<string> {
     const baseUrl = connection.baseUrl()
+    const keywords = dictationKeywords()
     const recorded: Int16Array[] = []
     async function* keepCopy(): AsyncGenerator<Int16Array> {
       for await (const frame of audio) {
@@ -538,14 +554,14 @@ export function createDictateCommand(
       }
     }
     try {
-      return await transcribeLive(baseUrl, apiKey, engine, keepCopy(), language)
+      return await transcribeLive(baseUrl, apiKey, engine, keepCopy(), languages, keywords)
     }
     catch (error) {
       // CLIProxyAPI refreshes Codex tokens for chat requests but not for realtime sessions.
       if (!(error instanceof Error && error.cause === 'token_expired') || !await connection.refreshCodexCredentials())
         throw error
       output.warn(`Dictation failed (${errorMessage(error)}); retrying after refreshing Codex credentials.`)
-      return transcribeLive(baseUrl, apiKey, engine, recorded, language)
+      return transcribeLive(baseUrl, apiKey, engine, recorded, languages, keywords)
     }
   }
 
@@ -590,7 +606,7 @@ export function createDictateCommand(
     try {
       const microphone = dictationMicrophone()
       const microphoneName = microphone || 'the system default microphone'
-      const language = dictationLanguage()
+      const languages = dictationLanguages(true)
       microphoneFrames = record(context.extensionPath, recording.signal, microphoneIndex(microphone))
       const live = whenLive(microphoneFrames, recording.signal)
       live.catch(() => {})
@@ -603,9 +619,9 @@ export function createDictateCommand(
           yield frame
         }
       }
-      const text = await transcribe(engine, apiKey, metered(), language)
+      const text = await transcribe(engine, apiKey, metered(), languages)
       const elapsedMs = Date.now() - startedAt
-      output.debug(`Dictation (${engine}, ${microphoneName}, ${language ?? 'auto'}): ${text.length} chars, peak ${peak}, ${elapsedMs} ms.`)
+      output.debug(`Dictation (${engine}, ${microphoneName}, ${languages.join('+') || 'auto'}): ${text.length} chars, peak ${peak}, ${elapsedMs} ms.`)
       await showResult(text, peak, microphoneName, elapsedMs)
     }
     catch (error) {

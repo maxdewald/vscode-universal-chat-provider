@@ -112,8 +112,15 @@ export function registerCommands(
       run: async () => selectLanguage(),
       group: 2,
       get label() {
-        return `$(globe) Language: ${dictationLanguageLabel()}`
+        return `$(globe) Languages: ${dictationLanguageLabel()}`
       },
+      when: () => Boolean(dictationEngine()),
+    },
+    {
+      command: 'universalChatProvider.editDictationVocabulary',
+      run: async () => commands.executeCommand('workbench.action.openSettings', '@id:universalChatProvider.dictation.vocabulary'),
+      group: 2,
+      label: '$(book) Edit Vocabulary…',
       when: () => Boolean(dictationEngine()),
     },
     {
