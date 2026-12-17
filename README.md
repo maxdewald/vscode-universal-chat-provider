@@ -89,7 +89,7 @@ The extension runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) l
 <details>
 <summary>Settings</summary>
 
-All VS Code profiles share one managed server and its accounts, like GitHub sign-in, so server and debug settings apply to every profile.
+All VS Code profiles share the managed server, accounts and debug level. Dictation recording is a separate, opt-in setting on this machine.
 
 <!-- configs -->
 
@@ -122,6 +122,7 @@ All VS Code profiles share one managed server and its accounts, like GitHub sign
 | `universalChatProvider.antigravity.webSearch`  | Let Antigravity search the web. Search turns take longer and use more tokens.                                                                                                                                                                                | `boolean` | `true`                                                                                                                          |
 | ▿ <b>Advanced</b>                              |
 | `universalChatProvider.debugLevel`             | How much diagnostic data to collect.                                                                                                                                                                                                                         | `string`  | `"off"`                                                                                                                         |
+| `universalChatProvider.debugDictation`         | Save dictation audio (WAV) and transcripts (TXT) in extension storage for seven days. These files can contain sensitive speech. See Universal Chat Provider output for the location.                                                                         | `boolean` | `false`                                                                                                                         |
 
 <!-- configs -->
 

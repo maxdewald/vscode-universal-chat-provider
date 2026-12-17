@@ -454,7 +454,7 @@
               "Request Logging"
             ],
             "enumDescriptions": [
-              "Collect nothing.",
+              "Skip request diagnostics and logging.",
               "Show prompt cache stats and save redacted request details.",
               "Also save full requests and responses. These may contain prompts, files, and credentials. Restarts the managed server."
             ],
@@ -462,6 +462,13 @@
             "order": 1,
             "description": "How much diagnostic data to collect.",
             "scope": "application"
+          },
+          "universalChatProvider.debugDictation": {
+            "type": "boolean",
+            "default": false,
+            "scope": "machine",
+            "order": 2,
+            "description": "Save dictation audio (WAV) and transcripts (TXT) in extension storage for seven days. These files can contain sensitive speech. See Universal Chat Provider output for the location."
           }
         }
       }

@@ -1,9 +1,12 @@
 import type { LogOutputChannel } from 'vscode'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
 import { createDictateCommand, dictationLanguageLabel, dictationLanguages, engineChoices, listMicrophones, playRecordingSound, record, selectEngine, selectLanguage, selectMicrophone, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
+import { startRecordingCleanup } from '@src/extension/dictation-recordings'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { useTempDirectories } from '../support/temp'
 import { commands, createExtensionContext, resetVSCodeMock, ThemeColor, vscodeMock, window, workspace } from '../support/vscode'
 
 const execFile = vi.hoisted(() => vi.fn<(command: string, ...args: unknown[]) => void>())
@@ -327,6 +330,8 @@ function emptyTranscript(socket: FakeRealtimeSocket): void {
 
 describe('createDictateCommand', () => {
   const engineSetting = 'universalChatProvider.dictation.engine'
+  const debugSetting = 'universalChatProvider.debugDictation'
+  const tempDirectory = useTempDirectories()
 
   beforeEach(() => {
     resetVSCodeMock()
@@ -338,9 +343,9 @@ describe('createDictateCommand', () => {
       vscodeMock.settings.set(`accessibility.signals.voiceRecording${kind}`, { sound: 'off' })
   })
 
-  function setup() {
+  function setup(options: Parameters<typeof createExtensionContext>[0] = {}) {
     const context = {
-      ...createExtensionContext(),
+      ...createExtensionContext(options),
       extensionPath: '/ext',
     }
     const connection = {
@@ -350,6 +355,7 @@ describe('createDictateCommand', () => {
     }
     const output = {
       debug: vi.fn(),
+      info: vi.fn(),
       warn: vi.fn(),
       error: vi.fn(),
     }
@@ -513,6 +519,79 @@ describe('createDictateCommand', () => {
     expect(button.text).toBe('$(mic-filled) Dictate')
     await vi.advanceTimersByTimeAsync(500)
     expect(button.text).toBe('$(mic)')
+  })
+
+  it('only saves opted-in dictation, pairing the microphone frames with the returned text', async () => {
+    const storage = await tempDirectory('ucp-dictation-')
+    const { run } = setup({ globalStoragePath: storage })
+    fakeMicrophone(frame => 100 + frame)
+    await dictate(run, 150)
+    expect(await readdir(storage)).toEqual([])
+
+    vscodeMock.settings.set(debugSetting, true)
+    await dictate(run, 150)
+    const directory = join(storage, 'dictation-recordings')
+    const files = await readdir(directory)
+    expect(files).toHaveLength(2)
+    const file = join(directory, files.find(name => name.endsWith('.wav'))!)
+    const wav = await readFile(file)
+    expect(wav.toString('ascii', 0, 4)).toBe('RIFF')
+    expect(wav.toString('ascii', 8, 12)).toBe('WAVE')
+    expect(wav.readUInt32LE(24)).toBe(16000)
+    expect(wav.readUInt32LE(40)).toBe(6400)
+    expect(wav.readInt16LE(44)).toBe(102)
+    expect(wav.readInt16LE(wav.length - 2)).toBe(103)
+    expect(await readFile(file.replace(/\.wav$/, '.txt'), 'utf8')).toBe('Hello world.')
+  })
+
+  it('expires only seven-day-old recordings even after debug is switched off', async () => {
+    const storage = await tempDirectory('ucp-dictation-')
+    const { run, output } = setup({ globalStoragePath: storage })
+    const directory = join(storage, 'dictation-recordings')
+    fakeMicrophone(() => 100)
+    vscodeMock.settings.set(debugSetting, true)
+    await dictate(run, 150)
+    vi.setSystemTime(Date.now() + 7 * 24 * 60 * 60 * 1000 - 1000)
+    await dictate(run, 150)
+    const files = (await readdir(directory)).sort()
+    expect(files).toHaveLength(4)
+    await writeFile(join(directory, 'other.wav'), '')
+    vscodeMock.settings.set(debugSetting, false)
+    const cleanup = startRecordingCleanup(storage, output as unknown as LogOutputChannel)
+    onTestFinished(() => {
+      cleanup.dispose()
+    })
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    await vi.waitFor(async () => expect((await readdir(directory)).sort()).toEqual([
+      ...files.slice(2),
+      'other.wav',
+    ]))
+  })
+
+  it('keeps captured audio on transcription errors and still inserts text if saving fails', async () => {
+    const storage = await tempDirectory('ucp-dictation-')
+    const { run } = setup({ globalStoragePath: storage })
+    fakeMicrophone(() => 100)
+    vscodeMock.settings.set(debugSetting, true)
+    onCommit(socket => socket.emit({
+      type: 'error',
+      error: { message: 'Rate limited.' },
+    }))
+    await dictate(run, 150)
+    const directory = join(storage, 'dictation-recordings')
+    const files = await readdir(directory)
+    expect(files).toEqual([
+      expect.stringMatching(/\.wav$/),
+    ])
+
+    vi.stubGlobal('WebSocket', FakeRealtimeSocket)
+    const blocked = setup({
+      globalStoragePath: join(directory, files[0]!),
+    })
+    await dictate(blocked.run, 150)
+    expect(blocked.output.warn).toHaveBeenCalledWith(expect.stringContaining('Could not save dictation recording'))
+    expect(typed()).toHaveLength(1)
+    expect(commands.executeCommand).toHaveBeenCalledWith('type', { text: 'Hello world. ' })
   })
 
   it('sends selected languages and merges personal terms with trusted workspace hints', async () => {
