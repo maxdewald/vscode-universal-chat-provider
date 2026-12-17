@@ -2,7 +2,7 @@ import type { LogOutputChannel } from 'vscode'
 import { join } from 'node:path'
 import process from 'node:process'
 import { SECRET_KEY } from '@src/cliproxy/configuration/credentials'
-import { createDictateCommand, dictationLanguage, dictationLanguageLabel, engineChoices, listMicrophones, playRecordingSound, record, selectEngine, selectLanguage, selectMicrophone, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
+import { createDictateCommand, dictationLanguageLabel, dictationLanguages, engineChoices, listMicrophones, playRecordingSound, record, selectEngine, selectLanguage, selectMicrophone, transcribeLive, untilLive, upsample16kTo24k } from '@src/extension/dictation'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { commands, createExtensionContext, resetVSCodeMock, ThemeColor, vscodeMock, window, workspace } from '../support/vscode'
 
@@ -41,42 +41,38 @@ describe('engineChoices', () => {
 })
 
 describe('dictation settings', () => {
-  const languageSetting = 'universalChatProvider.dictation.language'
+  const languageSetting = 'universalChatProvider.dictation.languages'
 
   beforeEach(() => {
     resetVSCodeMock()
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ locale: 'de-DE' } as Intl.ResolvedDateTimeFormatOptions)
   })
 
-  it('saves the OS language once and lets Automatic send no hint', () => {
-    expect(dictationLanguage()).toBe('de')
-    expect(vscodeMock.settings.get(languageSetting)).toBe('de')
+  it('saves the OS language on first use, not when rendering the menu', () => {
     expect(dictationLanguageLabel()).toBe('German (Deutsch)')
-
-    vscodeMock.settings.set(languageSetting, 'auto')
-    expect(dictationLanguage()).toBeUndefined()
-    expect(dictationLanguageLabel()).toBe('Automatic')
-    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
-
-    vscodeMock.settings.set(languageSetting, 'EN')
-    expect(dictationLanguageLabel()).toBe('English')
+    expect(vscodeMock.settings.has(languageSetting)).toBe(false)
+    expect(dictationLanguages(true)).toEqual(['de'])
+    expect(vscodeMock.settings.get(languageSetting)).toEqual(['de'])
   })
 
-  it('lists the system language first, marks the current one, and saves the pick', async () => {
-    vscodeMock.settings.set(languageSetting, 'fr')
-    window.showQuickPick.mockImplementationOnce(async items => (items as Array<{ code: string }>).at(-1))
+  it('preselects the previous language, saves multiple picks, and distinguishes cancel from clearing', async () => {
+    vscodeMock.settings.set('universalChatProvider.dictation.language', 'EN')
+    window.showQuickPick.mockResolvedValueOnce([
+      { code: 'en' },
+      { code: 'de' },
+    ])
     await selectLanguage()
-
     const [items] = window.showQuickPick.mock.calls[0]!
-    expect(items).toEqual(expect.arrayContaining([
-      { label: 'French (français)', code: 'fr', description: 'current' },
-      { label: 'Automatic', code: 'auto', description: 'no hint, the engine guesses' },
-    ]))
-    expect((items as unknown[])[0]).toEqual({ label: 'German (Deutsch)', code: 'de', description: 'system' })
-    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
+    expect(items).toContainEqual(expect.objectContaining({ code: 'en', picked: true }))
+    expect((items as unknown[])[0]).toMatchObject({ code: 'de', picked: false })
+    expect(dictationLanguageLabel()).toBe('English, German (Deutsch)')
 
     await selectLanguage()
-    expect(vscodeMock.settings.get(languageSetting)).toBe('auto')
+    expect(vscodeMock.settings.get(languageSetting)).toEqual(['en', 'de'])
+    window.showQuickPick.mockResolvedValueOnce([])
+    await selectLanguage()
+    expect(dictationLanguages()).toEqual([])
+    expect(dictationLanguageLabel()).toBe('Automatic')
   })
 
   it('marks the current microphone and saves the pick', async () => {
@@ -519,6 +515,37 @@ describe('createDictateCommand', () => {
     expect(button.text).toBe('$(mic)')
   })
 
+  it('sends selected languages and merges personal terms with trusted workspace hints', async () => {
+    const key = 'universalChatProvider.dictation.vocabulary'
+    vscodeMock.settings.set('universalChatProvider.dictation.languages', ['EN', 'de', 'en'])
+    vscodeMock.settings.set(key, [
+      ' Copilot ',
+      'CLIProxyAPI',
+      '',
+      '<invalid>',
+    ])
+    workspace.workspaceSettings.set(key, ['copilot', 'UCP'])
+    workspace.name = 'Universal Chat Provider'
+    fakeMicrophone(() => 100)
+    const { run } = setup()
+    await dictate(run, 150)
+    const transcription = 'session.audio.input.transcription'
+    expect(FakeRealtimeSocket.instance.sent[0]).toHaveProperty(`${transcription}.languages`, ['en', 'de'])
+    expect(FakeRealtimeSocket.instance.sent[0]).not.toHaveProperty(`${transcription}.language`)
+    expect(FakeRealtimeSocket.instance.sent[0]).toHaveProperty(`${transcription}.keywords`, [
+      'Copilot',
+      'CLIProxyAPI',
+      'UCP',
+      'Universal Chat Provider',
+    ])
+
+    workspace.isTrusted = false
+    vscodeMock.settings.set('universalChatProvider.dictation.languages', ['auto'])
+    await dictate(run, 150)
+    expect(FakeRealtimeSocket.instance.sent[0]).not.toHaveProperty(`${transcription}.languages`)
+    expect(FakeRealtimeSocket.instance.sent[0]).toHaveProperty(`${transcription}.keywords`, ['Copilot', 'CLIProxyAPI'])
+  })
+
   it('stops dictation, inserts the transcript at the chat cursor, and returns to idle', async () => {
     fakeMicrophone(() => 100)
     const { run, button } = setup()
@@ -618,6 +645,15 @@ describe('transcribeLive', () => {
     expect(FakeRealtimeSocket.instance.sent.map(message => message.type)).toEqual(['session.update', 'input_audio_buffer.append', 'input_audio_buffer.commit'])
   })
 
+  it('keeps the single language hint for custom engines without keyword support', async () => {
+    vi.stubGlobal('WebSocket', FakeRealtimeSocket)
+    await transcribeLive('http://127.0.0.1:1', 'key', 'whisper-1', [], ['en', 'de'], ['Copilot'])
+    const update = FakeRealtimeSocket.instance.sent[0]
+    expect(update).toHaveProperty('session.audio.input.transcription.language', 'en')
+    expect(update).not.toHaveProperty('session.audio.input.transcription.languages')
+    expect(update).not.toHaveProperty('session.audio.input.transcription.keywords')
+  })
+
   it('marks an expired-token error so dictation can refresh and retry', async () => {
     class ExpiredSocket extends FakeRealtimeSocket {
       override send(): void {
@@ -639,7 +675,7 @@ describe('transcribeLive', () => {
 
   const transcribe = async () => transcribeLive('http://127.0.0.1:1', 'key', 'gpt-transcribe', [
     new Int16Array(1600),
-  ], 'de')
+  ], ['de'])
 
   it('returns an empty transcript when nothing was recorded', async () => {
     onCommit(socket => socket.emit({
@@ -680,14 +716,6 @@ describe('transcribeLive', () => {
     const transcribing = expect(transcribe()).rejects.toThrow('Timed out waiting for the final transcript.')
     await vi.advanceTimersByTimeAsync(15_000)
     await transcribing
-    expect(FakeRealtimeSocket.instance.sent[0]).toMatchObject({
-      session: {
-        audio: {
-          input: {
-            transcription: { language: 'de' },
-          },
-        },
-      },
-    })
+    expect(FakeRealtimeSocket.instance.sent[0]).toHaveProperty('session.audio.input.transcription.languages', ['de'])
   })
 })
