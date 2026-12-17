@@ -5,6 +5,7 @@ import { UniversalChatProvider } from '@src/chat/provider'
 import { ServerController } from '@src/cliproxy/controller'
 import { registerCommands } from '@src/extension/commands'
 import { syncCopilotSubagentModels } from '@src/extension/copilot-subagents'
+import { startRecordingCleanup } from '@src/extension/dictation-recordings'
 import { createFastModeNudge } from '@src/extension/fast-mode-nudge'
 import { registerImageTool } from '@src/extension/image-generation'
 import { createInitialChatModelSwitcher } from '@src/extension/initial-chat-model'
@@ -86,6 +87,7 @@ export function activate(context: ExtensionContext): void {
     }),
     lm.registerLanguageModelChatProvider('universal-chat-provider', provider),
     registerImageTool(provider),
+    startRecordingCleanup(context.globalStorageUri.fsPath, output),
     ...registerCommands(provider, controller, output, serverOutput, context),
   )
 

@@ -8,6 +8,7 @@ import process from 'node:process'
 import { Type } from '@sinclair/typebox'
 import { upstreamModelId } from '@src/chat/models/model'
 import { CredentialStore } from '@src/cliproxy/configuration/credentials'
+import { saveRecording } from '@src/extension/dictation-recordings'
 import { errorMessage } from '@src/shared/errors'
 import { asValue } from '@src/shared/json'
 import { sleep, unique } from 'moderndash'
@@ -543,18 +544,11 @@ export function createDictateCommand(
     return liveFrames
   }
 
-  async function transcribe(engine: string, apiKey: string, audio: AsyncIterable<Int16Array>, languages: string[]): Promise<string> {
+  async function transcribe(engine: string, apiKey: string, audio: AsyncIterable<Int16Array>, recorded: Int16Array[], languages: string[]): Promise<string> {
     const baseUrl = connection.baseUrl()
     const keywords = dictationKeywords()
-    const recorded: Int16Array[] = []
-    async function* keepCopy(): AsyncGenerator<Int16Array> {
-      for await (const frame of audio) {
-        recorded.push(frame)
-        yield frame
-      }
-    }
     try {
-      return await transcribeLive(baseUrl, apiKey, engine, keepCopy(), languages, keywords)
+      return await transcribeLive(baseUrl, apiKey, engine, audio, languages, keywords)
     }
     catch (error) {
       // CLIProxyAPI refreshes Codex tokens for chat requests but not for realtime sessions.
@@ -602,6 +596,9 @@ export function createDictateCommand(
       render('transcribing')
       playRecordingSound(context.extensionPath, 'Stopped', soundFailed)
     })
+    const debug = workspace.getConfiguration('universalChatProvider').get<boolean>('debugDictation') === true
+    const recorded: Int16Array[] = []
+    let text: string | undefined
     let microphoneFrames: AsyncGenerator<Int16Array> | undefined
     try {
       const microphone = dictationMicrophone()
@@ -614,12 +611,13 @@ export function createDictateCommand(
       let peak = 0
       async function* metered(): AsyncGenerator<Int16Array> {
         for await (const frame of await live) {
+          recorded.push(frame)
           for (const sample of frame)
             peak = Math.max(peak, Math.abs(sample))
           yield frame
         }
       }
-      const text = await transcribe(engine, apiKey, metered(), languages)
+      text = await transcribe(engine, apiKey, metered(), recorded, languages)
       const elapsedMs = Date.now() - startedAt
       output.debug(`Dictation (${engine}, ${microphoneName}, ${languages.join('+') || 'auto'}): ${text.length} chars, peak ${peak}, ${elapsedMs} ms.`)
       await showResult(text, peak, microphoneName, elapsedMs)
@@ -634,6 +632,15 @@ export function createDictateCommand(
       await microphoneFrames?.return(undefined)
       active = undefined
       render('idle')
+      if (debug && recorded.length) {
+        try {
+          const file = await saveRecording(context.globalStorageUri.fsPath, recorded, SAMPLE_RATE, text)
+          output.info(`Saved dictation recording: ${file}`)
+        }
+        catch (error) {
+          output.warn(`Could not save dictation recording: ${errorMessage(error)}`)
+        }
+      }
     }
   }
 
