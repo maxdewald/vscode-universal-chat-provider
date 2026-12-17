@@ -3,7 +3,7 @@
   "name": "universal-chat-provider",
   "displayName": "Universal Chat Provider",
   "type": "module",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "packageManager": "pnpm@12.26.0",
   "volta": {
     "node": "24.23.0",
@@ -400,14 +400,19 @@
           },
           "universalChatProvider.dictation.languages": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "default": [],
             "order": 3,
             "markdownDescription": "Choose one or more languages using ISO codes such as `en` and `de`. Clear all selections for automatic detection (`auto`). Defaults to your previous or system language. [$(globe) Select Languages…](command:universalChatProvider.selectDictationLanguage)"
           },
           "universalChatProvider.dictation.vocabulary": {
             "type": "array",
-            "items": { "type": "string", "pattern": "^[^<>\\r\\n]+$" },
+            "items": {
+              "type": "string",
+              "pattern": "^[^<>\\r\\n]+$"
+            },
             "default": [],
             "order": 4,
             "description": "Words and phrases sent to the dictation engine. Combines your user terms with trusted workspace terms and the workspace name."
