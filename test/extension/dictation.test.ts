@@ -343,11 +343,9 @@ describe('createDictateCommand', () => {
       vscodeMock.settings.set(`accessibility.signals.voiceRecording${kind}`, { sound: 'off' })
   })
 
-  function setup(globalStoragePath?: string) {
+  function setup(options: Parameters<typeof createExtensionContext>[0] = {}) {
     const context = {
-      ...createExtensionContext(globalStoragePath === undefined
-        ? {}
-        : { globalStoragePath }),
+      ...createExtensionContext(options),
       extensionPath: '/ext',
     }
     const connection = {
@@ -525,7 +523,7 @@ describe('createDictateCommand', () => {
 
   it('only saves opted-in dictation, pairing the microphone frames with the returned text', async () => {
     const storage = await tempDirectory('ucp-dictation-')
-    const { run } = setup(storage)
+    const { run } = setup({ globalStoragePath: storage })
     fakeMicrophone(frame => 100 + frame)
     await dictate(run, 150)
     expect(await readdir(storage)).toEqual([])
@@ -548,7 +546,7 @@ describe('createDictateCommand', () => {
 
   it('expires only seven-day-old recordings even after debug is switched off', async () => {
     const storage = await tempDirectory('ucp-dictation-')
-    const { run, output } = setup(storage)
+    const { run, output } = setup({ globalStoragePath: storage })
     const directory = join(storage, 'dictation-recordings')
     fakeMicrophone(() => 100)
     vscodeMock.settings.set(debugSetting, true)
@@ -572,7 +570,7 @@ describe('createDictateCommand', () => {
 
   it('keeps captured audio on transcription errors and still inserts text if saving fails', async () => {
     const storage = await tempDirectory('ucp-dictation-')
-    const { run } = setup(storage)
+    const { run } = setup({ globalStoragePath: storage })
     fakeMicrophone(() => 100)
     vscodeMock.settings.set(debugSetting, true)
     onCommit(socket => socket.emit({
@@ -587,15 +585,13 @@ describe('createDictateCommand', () => {
     ])
 
     vi.stubGlobal('WebSocket', FakeRealtimeSocket)
-    const blocked = setup(join(directory, files[0]!))
+    const blocked = setup({
+      globalStoragePath: join(directory, files[0]!),
+    })
     await dictate(blocked.run, 150)
     expect(blocked.output.warn).toHaveBeenCalledWith(expect.stringContaining('Could not save dictation recording'))
-    expect(typed()).toEqual([
-      [
-        'type',
-        { text: 'Hello world. ' },
-      ],
-    ])
+    expect(typed()).toHaveLength(1)
+    expect(commands.executeCommand).toHaveBeenCalledWith('type', { text: 'Hello world. ' })
   })
 
   it('sends selected languages and merges personal terms with trusted workspace hints', async () => {

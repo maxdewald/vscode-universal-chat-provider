@@ -14,24 +14,23 @@ function timestamp(time: number): string {
 }
 
 function monoWav(frames: Int16Array[], sampleRate: number): Buffer {
-  const size = frames.reduce((bytes, frame) => bytes + frame.byteLength, 0)
-  const header = Buffer.alloc(44)
-  header.write('RIFF')
-  header.writeUInt32LE(36 + size, 4)
-  header.write('WAVEfmt ', 8)
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20)
-  header.writeUInt16LE(1, 22)
-  header.writeUInt32LE(sampleRate, 24)
-  header.writeUInt32LE(sampleRate * 2, 28)
-  header.writeUInt16LE(2, 32)
-  header.writeUInt16LE(16, 34)
-  header.write('data', 36)
-  header.writeUInt32LE(size, 40)
-  return Buffer.concat([
-    header,
+  const wav = Buffer.concat([
+    Buffer.alloc(44),
     ...frames.map(frame => Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)),
   ])
+  wav.write('RIFF')
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20)
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(sampleRate, 24)
+  wav.writeUInt32LE(sampleRate * 2, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(wav.length - 44, 40)
+  return wav
 }
 
 export async function saveRecording(storage: string, frames: Int16Array[], sampleRate: number, transcript: string | undefined): Promise<string> {
