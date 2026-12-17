@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.19.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.18.0...v1.19.0) (2026-12-17)
+
+
+### Features
+
+* **dictation:** save debug recordings and transcripts for seven days ([#331](https://github.com/maxdewald/vscode-universal-chat-provider/issues/331)) ([2571d9c](https://github.com/maxdewald/vscode-universal-chat-provider/commit/2571d9ceb1d0252cf4e76efcc992cd235b1e4e06))
+* **dictation:** support multiple languages and custom vocabulary ([#330](https://github.com/maxdewald/vscode-universal-chat-provider/issues/330)) ([db19142](https://github.com/maxdewald/vscode-universal-chat-provider/commit/db19142eb08fdf9c64ca7f0a0cfe167b6b9dee1d))
+
+
+### Bug Fixes
+
+* **chat:** skip validation for unavailable model catalogs ([27adf64](https://github.com/maxdewald/vscode-universal-chat-provider/commit/27adf641b44a511478631174ba4e0915cc9386ad))
+
 ## [1.18.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.17.5...v1.18.0) (2026-12-15)
 
 
