@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.20.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.19.0...v1.20.0) (2026-12-19)
+
+
+### Features
+
+* add a setting to hide Fast Mode variants ([8cd3d23](https://github.com/maxdewald/vscode-universal-chat-provider/commit/8cd3d23060f7851788cd436a60a79081d64aa09e))
+
+
+### Bug Fixes
+
+* **quota:** hide Claude's seven_day_breakdown from quota rows ([5a96749](https://github.com/maxdewald/vscode-universal-chat-provider/commit/5a967495589d966ad554cdf781597499fc2ad92f))
+
+
+### Documentation
+
+* **dictation:** shorten debugDictation setting description ([e38b00a](https://github.com/maxdewald/vscode-universal-chat-provider/commit/e38b00a59229c376f3c2554ce6f190ec3236382b))
+
 ## [1.19.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.18.0...v1.19.0) (2026-12-17)
 
 
