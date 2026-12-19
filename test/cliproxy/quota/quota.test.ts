@@ -3,6 +3,7 @@ import { antigravityProvider } from '@src/cliproxy/providers/antigravity/quota'
 import { fetchQuotas, formatResetCountdown, remainingForModel } from '@src/cliproxy/quota/quota'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createManagementClientFake } from '../support/management'
+import { CLAUDE_USAGE_PAYLOAD, CODEX_USAGE_PAYLOAD } from './usage-payloads'
 
 const CODEX_BODY = JSON.stringify({
   plan_type: 'plus',
@@ -81,6 +82,22 @@ describe('fetchQuotas', () => {
     expect(report.windows).toEqual([
       { label: '5h Quota', remainingPercent: 99 },
       { label: '7d Quota', remainingPercent: 51 },
+    ])
+  })
+
+  it('parses a real codex usage payload into its 5h and 7d windows', async () => {
+    const { client } = createManagementClientFake([
+      { name: 'codex.json', provider: 'codex', auth_index: 'c1' },
+    ], () => ({
+      statusCode: 200,
+      body: JSON.stringify(CODEX_USAGE_PAYLOAD),
+    }))
+
+    const report = (await fetchQuotas(client))[0]!
+
+    expect(report.windows).toEqual([
+      { label: '5h Quota', remainingPercent: 5, resetsAt: 1_797_708_798_000 },
+      { label: '7d Quota', remainingPercent: 70, resetsAt: 1_798_053_069_000 },
     ])
   })
 
@@ -314,6 +331,32 @@ describe('fetchQuotas', () => {
         label: 'Extra Usage',
         remainingPercent: 75,
         balance: { amount: 15, currency: 'EUR', suffix: 'left' },
+      },
+    ])
+  })
+
+  it('parses a real claude usage payload without treating seven_day_breakdown as a limit', async () => {
+    const { client } = createManagementClientFake([
+      { name: 'claude.json', type: 'claude', auth_index: 'x1' },
+    ], () => ({
+      statusCode: 200,
+      body: JSON.stringify(CLAUDE_USAGE_PAYLOAD),
+    }))
+
+    const report = (await fetchQuotas(client))[0]!
+
+    expect(report.windows).toEqual([
+      {
+        key: 'five_hour',
+        label: '5h Quota',
+        remainingPercent: 71,
+        resetsAt: Date.parse('2026-12-19T20:30:00Z'),
+      },
+      {
+        key: 'seven_day',
+        label: '7d Quota',
+        remainingPercent: 95,
+        resetsAt: Date.parse('2026-12-26T09:00:00Z'),
       },
     ])
   })

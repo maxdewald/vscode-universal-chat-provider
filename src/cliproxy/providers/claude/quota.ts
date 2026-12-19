@@ -106,6 +106,9 @@ function parseWindows(data: unknown): QuotaWindow[] {
       continue
     const used = raw.utilization
     const resetsAt = parseReset(raw.resets_at)
+    // Non-limit siblings share the seven_day_ prefix (seven_day_breakdown splits usage by surface) and carry neither field.
+    if (used == null && resetsAt === undefined)
+      continue
     windows.push({
       key,
       label,
