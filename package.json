@@ -479,7 +479,7 @@
             "default": false,
             "scope": "machine",
             "order": 2,
-            "description": "Save dictation audio (WAV) and transcripts (TXT) in extension storage for seven days. These files can contain sensitive speech. See Universal Chat Provider output for the location."
+            "description": "Keep dictation recordings and transcripts for seven days. They may contain sensitive speech."
           }
         }
       }
