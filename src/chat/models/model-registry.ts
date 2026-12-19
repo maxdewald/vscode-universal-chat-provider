@@ -119,9 +119,11 @@ export class ModelRegistry {
       const collisions = new Set<string>()
       const skipped = new Map<string, string[]>()
       const imageModels: [string, string][] = []
+      const config = workspace.getConfiguration('universalChatProvider')
       const models = mapProxyModels(discovery.available, discovery.metadata, catalogs, {
         onImageModel: (id, name) => imageModels.push([id, name]),
-        latestOnly: workspace.getConfiguration('universalChatProvider').get<boolean>('models.showLatestOnly', false),
+        latestOnly: config.get<boolean>('models.showLatestOnly', false),
+        showFastMode: config.get<boolean>('models.showFastMode', true),
         onSkipped: (id, reason) => skipped.set(reason, [
           ...skipped.get(reason) ?? [],
           id,

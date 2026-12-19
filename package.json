@@ -359,17 +359,23 @@
             "order": 1,
             "description": "Hide older versions of a model when a newer one is available, e.g. Claude Opus 4.8 once Opus 5.5 is out."
           },
-          "universalChatProvider.models.suggestFastMode": {
+          "universalChatProvider.models.showFastMode": {
             "type": "boolean",
             "default": true,
             "order": 2,
+            "description": "Show Fast Mode variants for models with Fast Mode pricing in models.dev. Availability depends on your account."
+          },
+          "universalChatProvider.models.suggestFastMode": {
+            "type": "boolean",
+            "default": true,
+            "order": 3,
             "description": "Suggest Fast Mode when substantial quota remains shortly before a quota reset or an unused reset credit expires."
           },
           "universalChatProvider.imageGeneration.model": {
             "type": "string",
             "default": "",
             "scope": "application",
-            "order": 3,
+            "order": 4,
             "markdownDescription": "CLIProxyAPI model for `#ucpImage`. Empty is off. Independent of Copilot’s image setting. [$(file-media) Select Image Model…](command:universalChatProvider.selectImageModel)"
           }
         }

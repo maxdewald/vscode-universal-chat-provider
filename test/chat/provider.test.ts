@@ -662,6 +662,33 @@ describe('language model provider', () => {
     await vi.waitFor(() => expect(clientMocks.discover).toHaveBeenCalledTimes(1))
   })
 
+  it('hides Fast variants without removing standard models when Show Fast Mode is turned off', async () => {
+    const provider = createProvider('secret')
+    const catalog = {
+      router: new Map(),
+      modelsDev: new Map([
+        [
+          'model-a',
+          { id: 'model-a', fastCostMultiplier: 2 },
+        ],
+      ]),
+    }
+    vi.mocked(fetchCatalog).mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
+    clientMocks.discover.mockResolvedValue(discovery())
+    const [standard] = await provider.getModels(false)
+    expect(provider.fastModel(standard!)).toBeDefined()
+
+    const setting = 'universalChatProvider.models.showFastMode'
+    vscodeMock.settings.set(setting, false)
+    const listener = workspace.onDidChangeConfiguration.mock.calls.at(-1)?.[0]
+    listener?.({
+      affectsConfiguration: section => section === setting,
+    })
+
+    await vi.waitFor(() => expect(provider.fastModel(standard!)).toBeUndefined())
+    await expect(provider.getModels(false)).resolves.toEqual([standard])
+  })
+
   it('stops publishing model changes once disposed', () => {
     const provider = createProvider()
     const changed = vi.fn()

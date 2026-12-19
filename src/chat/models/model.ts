@@ -73,6 +73,7 @@ interface ModelConfigurationSchema {
 
 export interface ModelMappingOptions {
   latestOnly?: boolean
+  showFastMode?: boolean
   onImageModel?: (id: string, name: string) => void
   onSkipped?: (id: string, reason: string) => void
   onCollision?: (message: string) => void
@@ -212,7 +213,7 @@ export function mapProxyModels(
     return effortRank(a.model.reasoningEffort) - effortRank(b.model.reasoningEffort)
   })
   return models.flatMap(({ model, fastCostMultiplier }) =>
-    fastCostMultiplier === undefined
+    options.showFastMode === false || fastCostMultiplier === undefined
       ? [model]
       : [
           model,
