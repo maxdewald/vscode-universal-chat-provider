@@ -36,6 +36,16 @@ vi.mock('../../src/chat/models/catalog', () => ({
   })),
 }))
 
+const fastCatalog = {
+  router: new Map(),
+  modelsDev: new Map([
+    [
+      'model-a',
+      { id: 'model-a', fastCostMultiplier: 2 },
+    ],
+  ]),
+}
+
 beforeEach(() => {
   resetVSCodeMock()
   clientMocks.discover.mockReset()
@@ -664,16 +674,7 @@ describe('language model provider', () => {
 
   it('hides Fast variants without removing standard models when Show Fast Mode is turned off', async () => {
     const provider = createProvider('secret')
-    const catalog = {
-      router: new Map(),
-      modelsDev: new Map([
-        [
-          'model-a',
-          { id: 'model-a', fastCostMultiplier: 2 },
-        ],
-      ]),
-    }
-    vi.mocked(fetchCatalog).mockResolvedValueOnce(catalog).mockResolvedValueOnce(catalog)
+    vi.mocked(fetchCatalog).mockResolvedValueOnce(fastCatalog).mockResolvedValueOnce(fastCatalog)
     clientMocks.discover.mockResolvedValue(discovery())
     const [standard] = await provider.getModels(false)
     expect(provider.fastModel(standard!)).toBeDefined()
@@ -763,15 +764,7 @@ describe('language model provider', () => {
 
   it('reports the last used model quota and finds its Fast variant', async () => {
     const provider = createProvider('secret')
-    vi.mocked(fetchCatalog).mockResolvedValueOnce({
-      router: new Map(),
-      modelsDev: new Map([
-        [
-          'model-a',
-          { id: 'model-a', fastCostMultiplier: 2 },
-        ],
-      ]),
-    })
+    vi.mocked(fetchCatalog).mockResolvedValueOnce(fastCatalog)
     clientMocks.discover.mockResolvedValueOnce(discovery())
     clientMocks.streamResponse.mockResolvedValue(undefined)
     provider.setQuotas([
