@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.20.1](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.20.0...v1.20.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **dictation:** keep vocabulary editing in VS Code settings only ([208ad40](https://github.com/maxdewald/vscode-universal-chat-provider/commit/208ad40fd7308d9d250e8e7bb11c6b5d962899b4))
+* **dictation:** stop sooner in steady background noise ([#338](https://github.com/maxdewald/vscode-universal-chat-provider/issues/338)) ([4044d4f](https://github.com/maxdewald/vscode-universal-chat-provider/commit/4044d4f892d81d455fe2df19ba0286d2c12e4bcf))
+
 ## [1.20.0](https://github.com/maxdewald/vscode-universal-chat-provider/compare/v1.19.0...v1.20.0) (2026-12-19)
 
 
