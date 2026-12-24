@@ -158,7 +158,6 @@ All VS Code profiles share the managed server, accounts and debug level. Dictati
 | `universalChatProvider.selectMicrophone`        | Universal Chat Provider: Select Dictation Microphone                                 |
 | `universalChatProvider.selectDictationEngine`   | Universal Chat Provider: Select Dictation Engine                                     |
 | `universalChatProvider.selectDictationLanguage` | Universal Chat Provider: Select Dictation Languages                                  |
-| `universalChatProvider.editDictationVocabulary` | Universal Chat Provider: Edit Dictation Vocabulary                                   |
 
 <!-- commands -->
 

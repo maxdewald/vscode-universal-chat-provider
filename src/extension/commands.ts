@@ -117,13 +117,6 @@ export function registerCommands(
       when: () => Boolean(dictationEngine()),
     },
     {
-      command: 'universalChatProvider.editDictationVocabulary',
-      run: async () => commands.executeCommand('workbench.action.openSettings', '@id:universalChatProvider.dictation.vocabulary'),
-      group: 2,
-      label: '$(book) Edit Vocabulary…',
-      when: () => Boolean(dictationEngine()),
-    },
-    {
       command: 'universalChatProvider.restartServer',
       run: async () => controller.restartServer(),
       group: 3,

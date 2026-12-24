@@ -191,10 +191,6 @@
       {
         "command": "universalChatProvider.selectDictationLanguage",
         "title": "Universal Chat Provider: Select Dictation Languages"
-      },
-      {
-        "command": "universalChatProvider.editDictationVocabulary",
-        "title": "Universal Chat Provider: Edit Dictation Vocabulary"
       }
     ],
     "menus": {

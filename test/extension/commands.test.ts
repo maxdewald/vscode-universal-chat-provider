@@ -243,10 +243,8 @@ describe('manageProvider', () => {
       expect.objectContaining({ label: '$(mic-filled) Dictation: gpt-transcribe', description: 'Change engine or turn off' }),
       expect.objectContaining({ label: '$(record) Microphone: System Default' }),
       expect.objectContaining({ label: '$(globe) Languages: Automatic' }),
-      expect.objectContaining({ label: '$(book) Edit Vocabulary…' }),
     ]))
-    await commands.executeCommand('universalChatProvider.editDictationVocabulary')
-    expect(commands.executeCommand).toHaveBeenCalledWith('workbench.action.openSettings', '@id:universalChatProvider.dictation.vocabulary')
+    expect(quickPickLabels()).not.toContain('$(book) Edit Vocabulary…')
   })
 
   it('opens the dictation engine and language pickers', async () => {
