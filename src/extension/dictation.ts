@@ -20,8 +20,10 @@ const FRAME_MS = FRAME_LENGTH / SAMPLE_RATE * 1000
 const MAX_FRAMES = 120 * 1000 / FRAME_MS
 // After stop, recording continues while speech is still arriving (Bluetooth mics lag), until a short pause or the cap.
 const TRAILING_QUIET_FRAMES = 2
+const BACKGROUND_PAUSE_FRAMES = 4
 const MAX_TAIL_FRAMES = 10
 const MIN_SPEECH_LEVEL = 30
+const MAX_QUIET_LEVEL = 120
 const SPEECH_OVER_NOISE = 3
 const FINAL_TRANSCRIPT_TIMEOUT_MS = 15_000
 const SILENCE_PEAK = 50
@@ -171,6 +173,14 @@ export function engineChoices(models: readonly ModelRef[]): Array<{ id: string, 
   ]
 }
 
+function backgroundThreshold(levels: number[]): number {
+  // Skip mic startup and use the quietest decile so one near-silent frame can't hide steady room noise.
+  const sample = levels.filter(level => level > 0).slice(2).sort((a, b) => a - b)
+  if (sample.length < 10)
+    return MIN_SPEECH_LEVEL
+  return Math.min(MAX_QUIET_LEVEL, sample[Math.floor(sample.length / 10)]! * 2)
+}
+
 export async function* record(extensionPath: string, signal: AbortSignal, deviceIndex = -1): AsyncGenerator<Int16Array> {
   const native = loadRecorder(extensionPath)
   // 20 s of buffer, so a slow connection never drops the start of the recording.
@@ -181,19 +191,27 @@ export async function* record(extensionPath: string, signal: AbortSignal, device
     const startedAt = Date.now()
     let stopFrame = signal.aborted ? 0 : Infinity
     signal.addEventListener('abort', () => stopFrame = Math.ceil((Date.now() - startedAt) / FRAME_MS))
+    const levels: number[] = []
+    let background: number | undefined
     let noiseFloor = Infinity
     let quietFrames = TRAILING_QUIET_FRAMES
     for (let frame = 0; frame < MAX_FRAMES; frame++) {
-      if (frame >= stopFrame && (quietFrames >= TRAILING_QUIET_FRAMES || frame >= stopFrame + MAX_TAIL_FRAMES))
-        break
+      if (frame >= stopFrame) {
+        if (quietFrames >= TRAILING_QUIET_FRAMES || frame >= stopFrame + MAX_TAIL_FRAMES)
+          break
+        background ??= backgroundThreshold(levels)
+        if (frame - stopFrame >= BACKGROUND_PAUSE_FRAMES && Math.max(...levels.slice(-BACKGROUND_PAUSE_FRAMES)) <= background)
+          break
+      }
       // ponytail: read() blocks until a frame is buffered, so sleep until it nearly is; move to a worker if it stalls the host.
       await sleep(Math.max(0, startedAt + (frame + 1) * FRAME_MS - 5 - Date.now()))
       const pcm = new Int16Array(FRAME_LENGTH)
       check(native.read(handle, pcm), 'read audio')
       const level = pcm.reduce((sum, sample) => sum + Math.abs(sample), 0) / pcm.length
+      levels.push(level)
       if (level > 0)
         noiseFloor = Math.min(noiseFloor, level)
-      quietFrames = level > Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE)
+      quietFrames = level > Math.min(MAX_QUIET_LEVEL, Math.max(MIN_SPEECH_LEVEL, noiseFloor * SPEECH_OVER_NOISE))
         ? 0
         : quietFrames + 1
       yield pcm

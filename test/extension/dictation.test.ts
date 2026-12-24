@@ -245,6 +245,26 @@ describe('record', () => {
     ])
   })
 
+  it('recognizes steady background noise despite quiet mic startup and a low outlier', async () => {
+    const startup = [1, 2, 70, 80, 3]
+    fakeMicrophone(frame => startup[frame] ?? 85)
+    expect(await recordUntilStoppedAfter(1150)).toHaveLength(16)
+  })
+
+  it('keeps delayed speech after a brief gap in a noisy room', async () => {
+    const tail = [80, 80, 80, 170, 150]
+    fakeMicrophone(frame => frame === 0
+      ? 1
+      : tail[frame - 12] ?? 80)
+    const audio = await recordUntilStoppedAfter(1150)
+    expect(audio.slice(12)).toEqual([...tail, 80, 80, 80, 80])
+  })
+
+  it('does not learn uninterrupted speech as the noise floor', async () => {
+    fakeMicrophone(() => 500)
+    expect(await recordUntilStoppedAfter(1150)).toHaveLength(22)
+  })
+
   it('caps the extra recording when the speech never pauses', async () => {
     fakeMicrophone(frame => frame < 1
       ? 10
