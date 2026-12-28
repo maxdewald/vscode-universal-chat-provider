@@ -353,7 +353,7 @@
             "type": "boolean",
             "default": false,
             "order": 1,
-            "description": "Hide older versions of a model when a newer one is available, e.g. Claude Opus 4.8 once Opus 5.5 is out."
+            "description": "Hide older versions from the picker. Existing chats keep their original model while it’s available."
           },
           "universalChatProvider.models.showFastMode": {
             "type": "boolean",

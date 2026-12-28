@@ -198,13 +198,16 @@ export function mapProxyModels(
   }
 
   const visible = options.latestOnly
-    ? latestReleases(candidates, options)
+    ? latestReleases(candidates)
     : candidates
   const ambiguousNames = ambiguousDisplayNames(visible, options)
-  const models = visible.map(candidate => ({
-    model: toProviderModel(candidate, ambiguousNames.has(displayBaseKey(candidate))),
-    fastCostMultiplier: candidate.modelsDev?.fastCostMultiplier,
-  }))
+  const models = candidates.map((candidate) => {
+    const model = toProviderModel(candidate, ambiguousNames.has(displayBaseKey(candidate)))
+    // Copilot restores sessions by registered ID before the user can change models.
+    if (!visible.includes(candidate))
+      model.isUserSelectable = false
+    return { model, fastCostMultiplier: candidate.modelsDev?.fastCostMultiplier }
+  })
   models.sort((a, b) => {
     const nameOrder = a.model.name.replace(REASONING_NAME_SUFFIX, '')
       .localeCompare(b.model.name.replace(REASONING_NAME_SUFFIX, ''))
@@ -236,7 +239,7 @@ function toFastModel(model: ProviderModel, costMultiplier: number): ProviderMode
   }
 }
 
-function latestReleases(candidates: readonly ModelCandidate[], options: ModelMappingOptions): ModelCandidate[] {
+function latestReleases(candidates: readonly ModelCandidate[]): ModelCandidate[] {
   // models.dev families are inconsistent across vendors, so the version-stripped id groups releases instead.
   const lineKey = (candidate: ModelCandidate): string => `${candidate.providerName}\0${candidate.entry.id.toLowerCase().replace(/[\d.-]+/g, '')}`
   const newest = new Map<string, string>()
@@ -247,10 +250,7 @@ function latestReleases(candidates: readonly ModelCandidate[], options: ModelMap
   }
   return candidates.filter((candidate) => {
     const date = candidate.modelsDev?.release_date
-    if (date === undefined || date >= (newest.get(lineKey(candidate)) ?? ''))
-      return true
-    options.onSkipped?.(candidate.entry.id, 'superseded by a newer release')
-    return false
+    return date === undefined || date >= (newest.get(lineKey(candidate)) ?? '')
   })
 }
 

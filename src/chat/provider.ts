@@ -112,7 +112,10 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
   }
 
   fastModel(model: ProviderModel): ProviderModel | undefined {
-    return this.cachedModel(`${model.id}:fast`)
+    const fast = this.cachedModel(`${model.id}:fast`)
+    return fast?.isUserSelectable === false
+      ? undefined
+      : fast
   }
 
   currentModelQuota(): { name: string, remainingPercent: number } | undefined {
@@ -244,8 +247,9 @@ export class UniversalChatProvider implements LanguageModelChatProvider<Provider
     return estimateTokens(value)
   }
 
-  async getModels(interactive: boolean, token?: CancellationToken): Promise<readonly ProviderModel[]> {
-    return this.registry.refresh(interactive, token)
+  async getModels(interactive: boolean, scope: 'selectable' | 'all' = 'selectable'): Promise<readonly ProviderModel[]> {
+    const models = await this.registry.refresh(interactive)
+    return models.filter(model => scope === 'all' || model.isUserSelectable !== false)
   }
 
   get imageModels(): ReadonlyMap<string, string> {

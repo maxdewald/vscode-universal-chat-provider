@@ -660,6 +660,45 @@ describe('language model provider', () => {
     expect(changed).toHaveBeenCalledTimes(1)
   })
 
+  it('routes a restored hidden Fast session to its original release, not the latest', async () => {
+    const provider = createProvider('secret')
+    const old = 'claude/claude-opus-5-5'
+    const latest = 'claude/claude-opus-5-6'
+    vscodeMock.settings.set('universalChatProvider.models.showLatestOnly', true)
+    vi.mocked(fetchCatalog).mockResolvedValueOnce({
+      router: new Map(),
+      modelsDev: new Map([
+        [
+          old,
+          { id: old, release_date: '2026-10-01', fastCostMultiplier: 2 },
+        ],
+        [
+          latest,
+          { id: latest, release_date: '2026-11-01' },
+        ],
+      ]),
+    })
+    clientMocks.discover.mockResolvedValueOnce({
+      available: [old, latest].flatMap(id => singleModelDiscovery({ id, owned_by: 'anthropic' }).available),
+      metadata: [],
+    })
+    clientMocks.streamResponse.mockResolvedValue(undefined)
+    const token = new CancellationTokenSource().token
+    const models = await provider.provideLanguageModelChatInformation({ silent: true }, token)
+    const restored = models.find(model => model.id === `${old}:fast`)!
+    expect(restored).toMatchObject({ isUserSelectable: false })
+    expect((await provider.getModels(false)).map(model => model.id)).toEqual([latest])
+    expect(await provider.getModels(false, 'all')).toContain(restored)
+    expect(provider.fastModel(models.find(model => model.id === old)!)).toBeUndefined()
+
+    await provider.provideLanguageModelChatResponse(restored, [
+      userTextMessage('continue'),
+    ], options(), {
+      report: vi.fn(),
+    }, token)
+    expect(clientMocks.streamResponse.mock.calls[0]?.[0]).toMatchObject({ model: old, service_tier: 'priority' })
+  })
+
   it('re-discovers models when the latest-only filter changes', async () => {
     createProvider('secret')
     clientMocks.discover.mockResolvedValueOnce(discovery())
