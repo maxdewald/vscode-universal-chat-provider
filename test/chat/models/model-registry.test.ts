@@ -268,19 +268,13 @@ describe('model registry', () => {
       ]),
     })
     clientMocks.discover.mockResolvedValueOnce({
-      available: ['gpt-5.6-sol', 'gpt-6.1-sol']
-        .map(id => ({
-          id,
-          owned_by: 'openai',
-          context_length: 128_000,
-          max_completion_tokens: 20,
-        })),
+      available: ['gpt-5.6-sol', 'gpt-6.1-sol'].flatMap(id => singleModelDiscovery({ id, owned_by: 'openai' }).available),
       metadata: [],
     })
 
     const models = await createRegistry('secret').forceRefresh(false)
 
-    expect(models.map(model => model.id)).toEqual(['gpt-6.1-sol'])
+    expect(models.find(model => model.id === 'gpt-5.6-sol')).toMatchObject({ isUserSelectable: false })
   })
 
   it('retains cached models on discovery failure and reports interactive errors', async () => {

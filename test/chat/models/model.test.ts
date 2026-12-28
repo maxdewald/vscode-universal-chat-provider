@@ -516,8 +516,7 @@ describe('model mapping', () => {
     ])
   })
 
-  it('keeps only the newest release of each model line when latestOnly is set', () => {
-    const skipped: string[] = []
+  it('makes only superseded releases non-selectable when latestOnly is set', () => {
     const models = mapProxyModels(
       [
         'gpt-5.6-sol',
@@ -546,14 +545,15 @@ describe('model mapping', () => {
           { id: 'gpt-5.6-terra', release_date: '2026-07-09' },
         ],
       ]),
-      {
-        latestOnly: true,
-        onSkipped: id => skipped.push(id),
-      },
+      { latestOnly: true },
     )
 
-    expect(models.map(model => model.id).sort()).toEqual(['gpt-5.6-terra', 'gpt-6-luna', 'gpt-6.1-sol'])
-    expect(skipped).toEqual(['gpt-5.6-sol'])
+    expect(models.filter(model => model.isUserSelectable !== false).map(model => model.id).sort())
+      .toEqual(['gpt-5.6-terra', 'gpt-6-luna', 'gpt-6.1-sol'])
+    expect(models.find(model => model.id === 'gpt-5.6-sol')).toMatchObject({
+      isUserSelectable: false,
+      proxyModelId: 'gpt-5.6-sol',
+    })
   })
 
   it('does not add a Fast variant when no fast mode is advertised', () => {

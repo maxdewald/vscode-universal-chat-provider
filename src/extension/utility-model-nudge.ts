@@ -43,7 +43,7 @@ export async function maybeSuggestUtilityModel(context: ExtensionContext, provid
 }
 
 export async function checkUtilityModels(provider: UniversalChatProvider): Promise<void> {
-  const models = await provider.getModels(false)
+  const models = await provider.getModels(false, 'all')
   if (models.length === 0)
     return
 
